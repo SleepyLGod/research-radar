@@ -29,6 +29,12 @@ See the [release notes](releases/v0.3.0b1.md) for the published package and know
 local `config.yaml`. `config.yaml`, `.env`, `runs/`, `data/`, `cache/`, and scheduler outputs are
 local-only runtime state. Do not commit them.
 
+In the **unreleased source checkout**, before running a daily deep read, add an exact-model
+declaration under the Reader provider's `reader_contexts` in `config.yaml`.
+See [the configuration fields](#complete-reader-input-unreleased-source); do not copy the
+illustrative limits as defaults. A missing Reader declaration stops the daily CLI before
+credentials or discovery. Use `--deep-limit 0` if you only want to skip deep reading.
+
 If an older local config still contains `cadence`, `publishing`, or
 `security.encrypt_storage`, remove those keys before running ResearchRadar. Schedule time now comes
 from `schedule daily-draft`, publishing remains an explicit command, and ordinary run artifacts are
@@ -364,9 +370,10 @@ bytes**, not measured with the model tokenizer; a passing estimate cannot guaran
 acceptance. Unknown model capacity or insufficient estimated room stops the run, saves a
 diagnostic, and does not try excerpts, split the paper, or call downstream stages.
 
-Old configurations lacking these declarations now stop at Reader. Real configurations
-are not migrated. The source App can save the same exact-model declarations under
-**Full-paper reading limits**; installed Apps/packages are unchanged. Full-input cache
+The daily CLI checks for the selected Reader declaration before discovery when deep reading
+is enabled. Request sizes and the budgets used by later stages are still checked at use.
+Existing configurations are not migrated. The source App can save the same exact-model
+declarations under **Full-paper reading limits**; installed Apps/packages are unchanged. Full-input cache
 keys differ from old excerpt keys, so future authorized runs may incur new calls; existing
 cache files stay intact. Codex now receives the full prompt on stdin instead of argv.
 

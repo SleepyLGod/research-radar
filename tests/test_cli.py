@@ -1,8 +1,10 @@
 import json
 from argparse import Namespace
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from reader_fixtures import OFFLINE_READER_CONTEXTS
 
 from research_radar import cli
 from research_radar.analysis.cli_providers import CodexCliProvider
@@ -11,7 +13,7 @@ from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.application.wechat import article_draft_source_urls
 from research_radar.compose.draft import build_daily_draft
-from research_radar.config import parse_config
+from research_radar.config import AppConfig, parse_config
 from research_radar.exceptions import (
     ProviderTransportError,
     PublishError,
@@ -19,6 +21,7 @@ from research_radar.exceptions import (
     SecretError,
 )
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor, SourceCandidate, SourceType
+from research_radar.security.secrets import InMemorySecretBackend, SecretManager
 from research_radar.storage.files import read_json, read_jsonl, write_json, write_jsonl
 
 
@@ -650,6 +653,74 @@ def test_schedule_daily_draft_fails_when_uv_is_missing(
         )
 
 
+@pytest.mark.parametrize(
+    ("route_args", "provider", "model"),
+    [
+        ([], "deepseek", "deepseek-flash"),
+        (["--reader-model", "custom-reader"], "deepseek", "custom-reader"),
+        (["--deepseek-provider", "xiaomi"], "xiaomi", "mimo-v2.5-pro"),
+    ],
+)
+def test_run_daily_reports_missing_reader_context_before_starting(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    route_args: list[str],
+    provider: str,
+    model: str,
+) -> None:
+    example = Path(__file__).resolve().parents[1] / "config.example.yaml"
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("A missing Reader declaration must stop before credentials or research")
+
+    monkeypatch.setattr(cli, "_load_env_file", unexpected)
+    monkeypatch.setattr(cli, "_secret_manager", unexpected)
+    monkeypatch.setattr(cli, "run_daily_application", unexpected)
+
+    with pytest.raises(SystemExit) as result:
+        cli.main([
+            "run", "daily", "--config", str(example), "--topic", "example-topic",
+            "--root", str(tmp_path), "--env-file", str(tmp_path / "unused.env"), *route_args,
+        ])
+
+    assert result.value.code == 1
+    error = capsys.readouterr().err
+    assert "reader_context_unknown" in error
+    assert f"model_providers.{provider}.reader_contexts.{model}" in error
+    assert not (tmp_path / "runs").exists()
+
+
+def test_discovery_only_daily_does_not_require_reader_context(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    example = Path(__file__).resolve().parents[1] / "config.example.yaml"
+    launched = []
+
+    def run_daily(*args: object, **kwargs: object) -> Path:
+        launched.append(kwargs["deep_reader"])
+        return tmp_path / "runs" / "offline"
+
+    monkeypatch.setattr(cli, "run_daily", run_daily)
+    monkeypatch.setattr(cli, "_secret_manager", lambda _: SecretManager(InMemorySecretBackend()))
+    cli.main([
+        "run", "daily", "--config", str(example), "--topic", "example-topic",
+        "--root", str(tmp_path), "--deep-limit", "0", "--verifier-provider", "local",
+        "--secret-source", "env",
+    ])
+    assert launched == [None]
+
+
+def _with_offline_reader_context(config: AppConfig, provider: str, model: str) -> AppConfig:
+    return replace(config, model_providers={
+        **config.model_providers,
+        provider: replace(
+            config.model_providers[provider],
+            reader_contexts={model: OFFLINE_READER_CONTEXTS["fake-reader"]},
+        ),
+    })
+
+
 def test_run_daily_can_write_run_dir_output(
     monkeypatch,
     tmp_path: Path,
@@ -971,6 +1042,7 @@ def test_run_daily_can_use_deepseek_verifier_from_env(
             "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
         }
     )
+    config = _with_offline_reader_context(config, "deepseek", "deepseek-flash")
     captured: dict[str, object] = {}
     env_file = tmp_path / ".env"
     env_file.write_text("DEEPSEEK_API_KEY='fake-deepseek-key'\n", encoding="utf-8")
@@ -1039,6 +1111,7 @@ def test_run_daily_deepseek_provider_replacement_uses_xiaomi(
             },
         }
     )
+    config = _with_offline_reader_context(config, "xiaomi", "mimo-v2.5-pro")
     captured: dict[str, object] = {}
     env_file = tmp_path / ".env"
     env_file.write_text("XIAOMI_API_KEY='fake-xiaomi-key'\n", encoding="utf-8")
@@ -1110,6 +1183,7 @@ def test_run_daily_task_specific_override_beats_deepseek_provider_replacement(
             },
         }
     )
+    config = _with_offline_reader_context(config, "deepseek", "deepseek-v4-pro")
     captured: dict[str, object] = {}
     env_file = tmp_path / ".env"
     env_file.write_text(
@@ -1213,6 +1287,7 @@ def test_run_daily_model_cache_wraps_model_routes(
             "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
         }
     )
+    config = _with_offline_reader_context(config, "deepseek", "deepseek-flash")
     captured: dict[str, object] = {}
     env_file = tmp_path / ".env"
     env_file.write_text("DEEPSEEK_API_KEY='fake-deepseek-key'\n", encoding="utf-8")
@@ -1274,6 +1349,7 @@ def test_run_daily_supports_task_specific_provider_routes(
             },
         }
     )
+    config = _with_offline_reader_context(config, "deepseek", "deepseek-flash")
     captured: dict[str, object] = {}
 
     def fake_run_daily(*args, **kwargs):

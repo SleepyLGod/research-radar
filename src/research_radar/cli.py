@@ -1057,9 +1057,21 @@ def handle_run_daily(args: argparse.Namespace) -> None:
         raise ResearchRadarError("--limit must be at least 1.")
     if args.deep_limit < 0:
         raise ResearchRadarError("--deep-limit cannot be negative.")
+    config = load_config(args.config)
+    if args.deep_limit > 0:
+        reader = _resolve_route_preview(args, config, "deep_reading", default_local=True)
+        if (
+            reader.model is not None
+            and reader.model not in config.model_providers[reader.provider_name].reader_contexts
+        ):
+            raise ConfigError(
+                "reader_context_unknown: Add a context declaration at "
+                f"model_providers.{reader.provider_name}.reader_contexts.{reader.model} "
+                f"in {args.config.name} before running daily deep reads. "
+                "Use --deep-limit 0 to skip deep reading."
+            )
     if args.env_file is not None:
         _load_env_file(args.env_file)
-    config = load_config(args.config)
     manager = _secret_manager(args.secret_source)
     run_dir = run_daily_application(
         DailyRunOptions(

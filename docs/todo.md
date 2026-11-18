@@ -237,8 +237,8 @@ is retained for background, not as a requirement to repeat completed tests.
 - **Confirmed scope: cross-day topic research workspace, with a graph as well as a list.**
   For one topic, accumulate papers across reports, preserve versions and first/latest inclusion,
   and return from each paper to its report, public reading and evidence. This is requested work,
-  not an optional visual enhancement. The ledger source candidate above is implemented separately
-  from the earlier per-paper progress slice; native graph/link records are still future work.
+  not an optional visual enhancement. The ledger, native graph, and link evidence are implemented
+  in unreleased source; see the dated checkpoints below.
 - **Topic paper map / research-question map:** browse the same accumulated records as a list and
   an interactive graph. Paper nodes, question/category groupings and explicitly recorded links
   should support selection, filtering and source/evidence lookup. Incremental updates must retain
@@ -1591,8 +1591,8 @@ alone is not treated as proof that the frozen research engine can produce a repo
    gate is normal-configuration CLI discovery/Reader-to-report acceptance, not another replay
    of the same final paragraphs. Agree routes, budget and known capacity evidence beforehand;
    do not present conservative byte estimates as exact token counts or a runtime measurement.
-2. Run the approved agent-memory/semantic-query-processing batches and inspect their accumulated
-   organization with the user; do not substitute more UI polish for research-quality acceptance.
+2. After normal CLI acceptance, consider broader agent-memory and semantic-query-processing
+   evaluation as a separate task. Earlier approvals do not authorize another live batch.
 3. Evaluate a small NVIDIA-hosted candidate set before recommending or automating model selection.
 4. Revisit report-scope controls, incremental/automatic organization and periodic consolidation only
    as separately scoped tasks. Weekly and additional scheduled delivery remain lower-priority work.
