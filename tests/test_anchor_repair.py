@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from research_radar.analysis.anchor_repair import (
     apply_anchor_repair,
     apply_anchor_resolution,
@@ -286,6 +288,29 @@ def test_numeric_claim_requires_numeric_anchor() -> None:
 
     assert resolutions[0].status == "failed"
     assert resolutions[0].reason == "numeric anchor missing claim values"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The evaluation uses K=5 and k=3, with 600 queries per cell.", "matched"),
+        ("The evaluation uses k=4.", "failed"),
+        ("The evaluation has 3600 queries per cell.", "failed"),
+    ],
+)
+def test_memory_evaluation_keeps_top_k_separate_from_query_count(
+    text: str, expected: str,
+) -> None:
+    # Table 1 of arXiv:2610.00366v1, as extracted from the saved PDF.
+    quote = (
+        "Table 1: Required-fact recall (%) underinformativequeries, "
+        "K=5, k=3, 600 queries per cell on\n"
+        "the same 300 episodes."
+    )
+    artifact = _artifact(f"[page 3]\n{quote}")
+    claim = Claim(text=text, evidence=[EvidenceAnchor(artifact.source.url, quote)])
+
+    assert resolve_claim_anchors([claim], artifact)[0].status == expected
 
 
 def test_metric_and_model_names_are_not_treated_as_numeric_values() -> None:

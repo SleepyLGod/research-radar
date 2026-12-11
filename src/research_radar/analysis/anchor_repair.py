@@ -1131,6 +1131,8 @@ def _compact_key(text: str) -> str:
 
 def _numbers(text: str) -> list[str]:
     numbers = []
+    # A spaced comma after a K/k assignment separates the next quantity, not its digits.
+    text = re.sub(r"(\bk[ \t]*=[ \t]*\d+),[ \t]+(?=\d)", r"\1; ", text, flags=re.IGNORECASE)
     # Consume whole decimals before checking boundaries: a unit must not turn 23.8pp into 23.
     number = r"\d+(?:,[ \t]*\d{3}(?!\d))*(?:[ \t]*\.[ \t]*\d+)?(?:[eE][+-]?\d+)?"
     # Only an explicit two-ended percentage range shares its final percent sign.
