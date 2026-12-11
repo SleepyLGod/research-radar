@@ -207,8 +207,9 @@ def test_fresh_schema_does_not_fall_back_to_legacy_method_roles() -> None:
         def complete_with_schema(self, messages, *, model, response_schema):
             body_schema = response_schema["properties"]["deep_readings"]["items"]["properties"]
             assert set(body_schema["method_flow"]["properties"]) == {"operations", "links", "gaps"}
-            assert set(body_schema["claim_units"]["items"]["properties"]["evidence"][
-                "items"]["properties"]) == {"source_id"}
+            for variant in body_schema["claim_units"]["items"]["anyOf"]:
+                assert set(variant["properties"]["evidence"]["items"]["properties"]) == {
+                    "source_id"}
             calls.append(messages)
             body = json.loads(source_response(_claim_units_fixture([artifact.text]), messages))
             body["deep_readings"]["method_flow"] = {"input_claim_ids": [],
@@ -300,16 +301,27 @@ def test_source_operations_reach_chinese_body_through_actual_pipeline(
         return daily.run_daily(tmp_path, config, "memory", [Connector()], deep_reader=reader,
             deep_model="offline", deep_limit=1, figure_extractor=lambda *_a, **_k: [], **options)
 
-    if decision != "supported":
+    if decision != "supported" and (entry == "daily" or decision == "wrong_link"):
         with pytest.raises(AnalysisError):
             execute()
-        assert order == ["reader", "verifier"]
+        if entry == "paper":
+            assert order == ["reader", "verifier", "writer"]
+            assert not list(tmp_path.rglob("paper.md"))
+        else:
+            assert order == ["reader", "verifier"]
         assert not list(tmp_path.rglob("article_draft.json"))
         reviewed_facts = read_jsonl(next(tmp_path.rglob("fact_claims.jsonl")))
         assert reviewed_facts and all(c["status"] == "supported" for c in reviewed_facts)
         return
     run = execute()
     assert order == ["reader", "verifier", "writer", "verifier"]
+    if decision == "wrong_role":
+        gaps, = json.loads((run / "publication_gaps.json").read_text()).values()
+        assert set(gaps) == {"method_flow"}
+        assert "deployed autonomous research assistants" not in writer.requests[0][1].content
+        assert "deployed autonomous research assistants" not in (run / "paper.md").read_text()
+        assert "方法流程还有未核实" in (run / "paper.md").read_text()
+        return
     loaded = read_jsonl(run / "localized_readings.jsonl")[0]
     saved_operations = loaded["method_flow"]["operations"]
     assert [{key: value for key, value in op.items() if key != "review"}

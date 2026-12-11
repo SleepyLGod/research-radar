@@ -151,13 +151,18 @@ def test_daily_invalid_verifier_has_no_public_deep_read(
     assert len(reader.messages) == len(verifier.messages) == 1
 
 
-def test_daily_bad_numeric_translation_keeps_original_for_audit_and_stops_publication(
+@pytest.mark.parametrize("keep_prose", [True, False])
+def test_daily_keeps_only_approved_chinese_prose_and_audits_originals(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    keep_prose: bool,
 ) -> None:
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     payload = json.loads(_deep_reading_claim_units_json())
     text = "The authors report accuracy of 70.0%."
+    raw_summary = "The preliminary Reader summary claims 88.8%."
+    approved = "作者报告的准确率为 70.0%。"
+    payload["deep_readings"]["experiment_summary"] = raw_summary
     payload["deep_readings"]["claim_units"] = [
         {
             "claim_id": "c1",
@@ -169,42 +174,65 @@ def test_daily_bad_numeric_translation_keeps_original_for_audit_and_stops_public
         }
     ]
     reader = SequenceProvider([json.dumps(payload)])
+    paragraphs = [{"text": "作者报告准确率为 99.9%。", "supporting_claim_ids": ["c1"]}]
+    decisions = [{"paragraph_id": "p1.experiment_interpretation.1",
+        "status": "unsupported", "reason": "The paper reports 70%, not 99.9%."}]
+    if keep_prose:
+        paragraphs.append({"text": approved, "supporting_claim_ids": ["c1"]})
+        decisions.append({"paragraph_id": "p1.experiment_interpretation.2",
+                          "status": "supported", "reason": "Matches the source."})
     verifier = SequenceProvider([json.dumps({"decisions": [
         {"claim_index": 1, "status": "supported"},
         {"claim_index": 2, "status": "needs_review",
-         "reason": "Offline method-context rejection isolates the translation check."},
-    ]})])
-    localizer = SequenceProvider(
-        [
-            '{"reader_explanation": {"experiment_interpretation": [{"text": '
-            '"作者报告准确率为 70.0%。", "supporting_claim_ids": ["c1"]}]},'
-            '"claims": [{"claim_id": "c1", "text": "Experiment: 作者报告准确率为99.9%。"}]}',
-        ]
-    )
+         "reason": "Offline method-context rejection isolates the numeric check."},
+    ]}), json.dumps({"decisions": [{"claim_index": 1, "status": "supported"}],
+        "explanation_decisions": decisions,
+    })])
+    localizer = SequenceProvider([json.dumps(
+        {"reader_explanation": {"experiment_interpretation": paragraphs}},
+        ensure_ascii=False,
+    )])
 
     def ingest(source: SourceCandidate, _directory: Path) -> Artifact:
         return Artifact(source=source, text=f"{DEEP_READING_FIXTURE_TEXT}\n{text}")
 
     monkeypatch.setattr(daily, "ingest_source", ingest)
-    with pytest.raises(AnalysisError, match="Chinese report localization failed"):
-        daily.run_daily(
-            tmp_path, config, "memory", [FakeConnector()], deep_reader=reader, deep_limit=1,
-            verifier=verifier, localizer=localizer, localization_model="offline",
-            language="zh", figure_extractor=lambda *_args, **_kwargs: [],
-        )
-    run = next((tmp_path / "runs").iterdir())
-    assert not (run / "article_draft.json").exists()
-    assert not (run / "wechat.html").exists()
+    run = daily.run_daily(
+        tmp_path, config, "memory", [FakeConnector()], deep_reader=reader, deep_limit=1,
+        verifier=verifier, localizer=localizer, localization_model="offline",
+        language="zh", figure_extractor=lambda *_args, **_kwargs: [],
+    )
+    draft = read_json(run / "article_draft.json")
+    assert draft["metadata"]["deep_read_count"] == int(keep_prose)
+    entries, = [s["metadata"]["deep_reads"] for s in draft["sections"]
+                if s["metadata"]["kind"] == "deep_reads"]
+    if keep_prose:
+        entry, = entries
+        assert entry["reader_explanation"]["experiment_interpretation"] == approved
+        assert not entry.get("diagram")
+    else:
+        assert not entries
+        assert draft["metadata"]["research_outcome"]["status"] == "incomplete"
+    for name in ("daily.md", "wechat.html", "deep_reading.md"):
+        output = (run / name).read_text()
+        assert raw_summary not in output and "99.9%" not in output
+        assert (approved in output) is keep_prose
+    audit = read_jsonl(run / "readings.jsonl")
+    assert audit[0]["experiment_summary"] == raw_summary
+    candidate = read_jsonl(run / "localized_readings.jsonl")[0]
+    rejected = candidate["reader_explanation"]["experiment_interpretation"][0]
+    assert "99.9%" in rejected["text"] and rejected["review"]["status"] == "unsupported"
+    evidence, = [s for s in draft["sections"] if s["metadata"]["kind"] == "references"]
+    assert text in evidence["body"]
     assert read_jsonl(run / "claims.jsonl")[0]["text"] == f"Experiment: {text}"
     assert read_jsonl(run / "publication_claims.jsonl")[0]["text"] == f"Experiment: {text}"
-    assert read_json(run / "manifest.json")["metadata"]["failure"]["stage"] == "localization"
-    assert len(reader.messages) == len(verifier.messages) == 1
+    assert len(reader.messages) == 1 and len(verifier.messages) == 2
     assert len(localizer.messages) == 1
 
 
-@pytest.mark.parametrize("entries", [[], [{"index": True}], [{"index": 0}, {"index": 0}]])
-def test_daily_invalid_localization_index_cannot_publish_chinese_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[dict[str, object]],
+@pytest.mark.parametrize("ids", [[], [True], ["c1", "c1"], ["not-in-this-paper"]])
+def test_daily_invalid_paragraph_support_cannot_publish_chinese_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ids: list[object],
 ) -> None:
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     monkeypatch.setattr(daily, "ingest_source", lambda source, _directory: Artifact(
@@ -221,8 +249,8 @@ def test_daily_invalid_localization_index_cannot_publish_chinese_report(
     ]})])
     localizer = SequenceProvider([
         json.dumps({"reader_explanation": {"problem_walkthrough": [{
-            "text": "这个基准奖励缺少证据的答案。", "supporting_claim_ids": ["c1"],
-        }]}, "claims": entries}),
+            "text": "这个基准奖励缺少证据的答案。", "supporting_claim_ids": ids,
+        }]}}),
     ])
 
     with pytest.raises(AnalysisError, match="Chinese report localization failed"):

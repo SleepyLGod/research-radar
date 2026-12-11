@@ -35,6 +35,7 @@ from research_radar.application.wechat import (
 from research_radar.compose.archive import export_archive_run
 from research_radar.compose.draft_io import load_article_draft
 from research_radar.compose.wechat import (
+    compose_wechat_html,
     render_wechat_html,
 )
 from research_radar.compose.zhihu import export_zhihu_run
@@ -1260,9 +1261,15 @@ def handle_compose_wechat(args: argparse.Namespace) -> None:
         print(f"Wrote {args.run_dir / 'wechat.html'}")
         return
 
+    # These runs retain pre-final claims for diagnosis, not legacy composition.
+    if any((args.run_dir / name).exists() for name in (
+        "run_error.json", "localization_error.json", "publication_gaps.json",
+    )):
+        raise ResearchRadarError(
+            "No completed article draft: cannot compose WeChat HTML from an incomplete run."
+        )
     claims = load_claims(args.run_dir / "claims.jsonl")
     topic_id = args.topic or args.run_dir.name
-    from research_radar.compose.wechat import compose_wechat_html
     write_text(args.run_dir / "wechat.html", compose_wechat_html(topic_id, claims))
     print(f"Wrote {args.run_dir / 'wechat.html'}")
 

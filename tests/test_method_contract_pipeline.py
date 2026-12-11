@@ -39,12 +39,9 @@ class Reading:
                 for identity in response_schema["properties"]["revisions"]["properties"]
             }}), model)
         self.order.append("reader")
-        assert (
-            "method"
-            in response_schema["properties"]["deep_readings"]["items"]["properties"]["claim_units"][
-                "items"
-            ]["required"]
-        )
+        body = response_schema["properties"]["deep_readings"]["items"]["properties"]
+        assert all("method" in variant["required"]
+                   for variant in body["claim_units"]["items"]["anyOf"])
         return ModelResponse(source_response(json.dumps(self.response), messages), model)
 
 
@@ -72,13 +69,13 @@ class Reviewing(SchemaReviewer):
         return super().complete_with_schema(*args, **kwargs)
 
 
-def execute(root, name, monkeypatch, *, artifact=None, bad=""):
+def execute(root, name, monkeypatch, *, artifact=None, bad="", writer=Writing, reviewer_type=None):
     """Exercise the production entry with source excerpts or a supplied complete source."""
     excerpt, response, chinese = control(name)
     artifact = artifact or excerpt
     artifact = replace(artifact, source=replace(artifact.source, score=1))
     order = []
-    reviewer = Reviewing(order, bad)
+    reviewer = (reviewer_type or Reviewing)(order, bad)
     monkeypatch.setattr(paper, "ingest_source", lambda *_args: artifact)
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     run = paper.run_paper(
@@ -90,11 +87,92 @@ def execute(root, name, monkeypatch, *, artifact=None, bad=""):
         model="offline",
         verifier=reviewer,
         verifier_model="offline",
-        localizer=Writing(chinese, order),
+        localizer=writer(chinese, order),
         localization_model="offline",
         language="zh",
     )
     return run, reviewer, order
+
+
+def test_chinese_writer_keeps_original_facts_and_publishes_only_approved_prose(
+    tmp_path, monkeypatch,
+):
+    withheld = "这一整段是离线构造的错误正文，不可发布。"
+
+    class ProseOnly(Writing):
+        def complete(self, messages, *, model):
+            self.response = {"reader_explanation": self.response["reader_explanation"]}
+            self.response["reader_explanation"]["experiment_interpretation"][0]["text"] = withheld
+            return super().complete(messages, model=model)
+
+    class RejectOneParagraph(Reviewing):
+        def complete_with_schema(self, messages, *, model, response_schema):
+            response = super().complete_with_schema(messages, model=model,
+                                                     response_schema=response_schema)
+            decisions = json.loads(response.content)["decisions"]
+            for key, target in self.requests[-1][2].items():
+                if target["kind"] == "paragraph" and target["text"] == withheld:
+                    decisions[key].update(
+                        status="unsupported", reason="Not supported by the source.",
+                    )
+            return ModelResponse(json.dumps({"decisions": decisions}), model)
+
+    run, reviewer, order = execute(tmp_path, "memconflict", monkeypatch, writer=ProseOnly,
+                                   reviewer_type=RejectOneParagraph)
+    assert order == ["reader", "review", "writer", "review"]
+    fact_bytes = (run / "fact_claims.jsonl").read_bytes()
+    assert (run / "publication_claims.jsonl").read_bytes() == fact_bytes
+    assert withheld in (run / "publication_candidates.jsonl").read_text()
+    manifest = json.loads((run / "manifest.json").read_text())
+    assert manifest["metadata"]["publication_status"] == "partial"
+    gaps, = json.loads((run / "publication_gaps.json").read_text()).values()
+    assert gaps["final_prose_sections"] == ["experiment_interpretation"]
+    fact = next(target["text"] for _, _, targets in reviewer.requests for target in targets.values()
+                if target["kind"] == "fact" and target["claim_id"] == "e2")
+    for name in ("paper.md", "deep_reading.md"):
+        rendered = (run / name).read_text()
+        assert withheld not in rendered
+        body, evidence = rendered.split("## 证据链")
+        assert "不含未来会话" in body
+        assert fact.removeprefix("Experiment:").strip() not in body
+        assert fact.removeprefix("Experiment:").strip() in evidence
+        assert "Experiment:" not in evidence
+
+
+def test_missing_method_review_does_not_block_independent_experiment(tmp_path, monkeypatch):
+    class Reviewer(Reviewing):
+        def complete_with_schema(self, messages, *, model, response_schema):
+            response = super().complete_with_schema(
+                messages, model=model, response_schema=response_schema,
+            )
+            if len(self.requests) != 1:
+                return response
+            decisions = json.loads(response.content)
+            key = next(k for k, target in self.requests[-1][2].items()
+                       if target["kind"] == "operation")
+            decisions["decisions"][key].update(
+                status="needs_review", reason="Offline control: the operation was not verified.",
+            )
+            return ModelResponse(json.dumps(decisions), model)
+
+    class ExperimentWriter(Writing):
+        def complete(self, messages, *, model):
+            payload = json.loads(messages[-1].content.split(
+                "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
+            assert not any(payload["method_flow"].values())
+            assert "solution_walkthrough" not in payload["required_coverage"]
+            experiment = self.response["reader_explanation"]["experiment_interpretation"]
+            self.response = {"reader_explanation": {"experiment_interpretation": experiment}}
+            return super().complete(messages, model=model)
+
+    run, _, order = execute(tmp_path, "memconflict", monkeypatch, writer=ExperimentWriter,
+                            reviewer_type=Reviewer)
+    assert order == ["reader", "review", "writer", "review"]
+    gaps, = json.loads((run / "publication_gaps.json").read_text()).values()
+    assert set(gaps) == {"method_flow"}
+    body = (run / "paper.md").read_text().split("## 证据链")[0]
+    assert all(s in body for s in ("部分完成", "方法流程还有未核实", "top-3", "宏平均"))
+    assert "不含未来会话" not in body
 
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])

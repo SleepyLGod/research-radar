@@ -31,9 +31,11 @@ from research_radar.analysis.paper_sections import build_reading_packet
 from research_radar.analysis.providers import LLMProvider
 from research_radar.analysis.public_style import audit_public_writing_text
 from research_radar.analysis.reader_input import ReaderInputError
+from research_radar.analysis.reading_review import plan_publication_reading
 from research_radar.analysis.research_outcome import assess_research_outcome
 from research_radar.analysis.research_plan import build_research_plan, research_plan_to_dict
 from research_radar.analysis.review import (
+    fact_is_reviewed,
     model_review_publishable_claims,
     review_publication_facts,
     reviewed_analysis_claims,
@@ -526,6 +528,8 @@ def run_daily(
     findings.extend(policy_findings)
 
     verified_facts = report_language == "zh" and any(r.claim_units for r in readings)
+    required_coverage = None
+    blocked = {}
     if verified_facts:
         if verifier is None:
             exc = AnalysisError("Chinese factual composition requires a Verifier before writing.")
@@ -562,6 +566,22 @@ def run_daily(
         write_text(run_dir / "fact_review.json", fact_review.raw_feedback or "{}")
         progress.record("verifier", "succeeded", scope="facts",
                         reviewed_count=fact_review.reviewed_count)
+        reviewed = [claim for claim in claims if fact_is_reviewed(claim)]
+        plans = {r.source_url: plan_publication_reading(reviewed, r, source_claims=claims)
+                 for r in readings}
+        blocked = {url: gaps for url, plan in plans.items() if (gaps := plan.gaps)}
+        required_coverage = {
+            url: plan.required for url, plan in plans.items() if url not in blocked
+        }
+        if blocked:
+            write_json(run_dir / "publication_gaps.json", blocked)
+            readings = [r for r in readings if r.source_url not in blocked]
+            claims = [c for c in claims if not any(a.source_url in blocked for a in c.evidence)]
+            if not readings:
+                exc = AnalysisError("No complete deep read remained; see publication_gaps.json.")
+                progress.record("artifacts", "failed", scope="publication_coverage", error=str(exc))
+                write_failed_run(run_dir, manifest, "compose", None, None, exc)
+                raise exc
 
     display_readings = readings
     display_claims = claims
@@ -589,6 +609,7 @@ def run_daily(
             model=localization_model,
             language=report_language,
             verified_facts=verified_facts,
+            required_coverage=required_coverage,
         )
         display_readings = localization.readings
         display_claims = localization.claims
@@ -644,6 +665,7 @@ def run_daily(
                 artifacts=deep_artifacts,
                 analysis_claims=claims,
                 require_fact_receipts=report_language == "zh",
+                required_coverage=required_coverage,
             )
             display_claims = review_result.claims
             display_readings = review_result.readings
@@ -680,6 +702,24 @@ def run_daily(
             verifier_skipped_claim_count=review_result.skipped_count,
             **provider_cache_delta(verifier_cache_before, verifier),
         )
+
+    if blocked:
+        kept_sources = [source for source in display_sources if source.url not in blocked]
+        preview = build_daily_draft(topic_id, kept_sources, display_claims,
+            language=report_language, readings=display_readings, deep_read_sources=[
+                source for source in selected_deep_candidates if source.url not in blocked],
+            reviewed_prose_only=verified_facts)
+        filename = "publication_gaps.json"
+        if preview.metadata.get("deep_read_count", 0):
+            filename = "local_review_preview.md"
+            notes = "\n".join(f"- {url}：实验依据或口径未核实，未纳入精读。" for url in blocked)
+            write_text(run_dir / filename, "# 本地核验预览（不可投递）\n\n"
+                + render_markdown(preview) + "\n\n## 未纳入精读\n\n" + notes + "\n")
+        message = f"Incomplete experimental evidence or evaluation scope; see {filename}."
+        exc = AnalysisError(message)
+        progress.record("artifacts", "failed", scope="publication_coverage", error=message)
+        write_failed_run(run_dir, manifest, "compose", None, None, exc)
+        raise exc
 
     figures_by_source_url, figure_findings = _extract_deep_read_figures(
         deep_artifacts,
@@ -856,6 +896,7 @@ def run_daily(
             deep_read_sources=display_deep_sources,
             seen_sources=seen_sources,
             figures_by_source_url=display_figures_by_source_url,
+            reviewed_prose_only=verified_facts,
         )
         outcome_fields = {}
         if deep_required:
@@ -892,10 +933,8 @@ def run_daily(
                 findings.append(
                     ReviewFinding(
                         severity="warning" if dropped_count else "info",
-                        message=(
-                            "Public explanation policy filtered reader prose and used "
-                            "verified atomic-claim fallbacks where needed."
-                        ),
+                        message="Public explanation policy filtered reader prose."
+                        + (" Verified atomic-claim fallbacks were used." if fallback_count else ""),
                         metadata={
                             "kind": "public_explanation_policy",
                             **explanation_audit,
@@ -935,14 +974,16 @@ def run_daily(
             progress.record("public_style", "passed", language=report_language)
         write_text(run_dir / "daily.md", daily_markdown)
         write_text(run_dir / "wechat.html", wechat_html)
-        write_text(
-            run_dir / "deep_reading.md",
-            render_deep_reading_report(
-                display_readings,
-                display_claims,
-                language=report_language,
-            ),
-        )
+        if verified_facts:
+            deep_reads = [s for s in draft.sections if s.metadata.get("kind") == "deep_reads"]
+            deep_reading_report = render_markdown(replace(
+                draft, title="深度阅读报告", lede="", sections=deep_reads,
+            ))
+        else:
+            deep_reading_report = render_deep_reading_report(
+                display_readings, display_claims, language=report_language,
+            )
+        write_text(run_dir / "deep_reading.md", deep_reading_report)
         write_text(
             run_dir / "review_report.md",
             render_review_report(

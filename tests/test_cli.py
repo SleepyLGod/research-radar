@@ -1692,6 +1692,30 @@ def test_compose_wechat_prefers_article_draft_when_present(
     assert "Legacy claim-only output." not in html
 
 
+@pytest.mark.parametrize("marker", [
+    None, "run_error.json", "localization_error.json", "publication_gaps.json",
+])
+def test_compose_wechat_claim_fallback_only_for_unmarked_legacy_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], marker: str | None,
+) -> None:
+    write_jsonl(tmp_path / "claims.jsonl", [
+        Claim("Legacy claim-only output.", ClaimStatus.SUPPORTED,
+              [EvidenceAnchor("https://example.com", "Legacy claim-only output.")]),
+    ])
+    args = ["compose", "wechat", "--run", str(tmp_path)]
+    html = tmp_path / "wechat.html"
+    if marker is None:
+        cli.main(args)
+        assert "Legacy claim-only output." in html.read_text(encoding="utf-8")
+    else:
+        write_json(tmp_path / marker, {})
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(args)
+        assert stopped.value.code == 1
+        assert "No completed article draft" in capsys.readouterr().err
+        assert not html.exists()
+
+
 def test_publish_wechat_draft_posts_rendered_article_draft(
     monkeypatch,
     tmp_path: Path,

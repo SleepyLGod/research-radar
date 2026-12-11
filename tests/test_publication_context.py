@@ -285,23 +285,16 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
             order.append("writer")
             payload = json.loads(messages[1].content.split("FACT-REVIEWED CANDIDATES (JSON):\n")[1])
             by_text = {fact["text"]: fact["claim_id"] for fact in payload["candidate_facts"]}
-            assert set(by_text) == {"Experiment: " + BASE, "Solution: " + FLOW,
-                                    "Experiment: " + DEPTH, "Experiment: " + MACRO}
-            chinese = {"Experiment: " + BASE: "Experiment: 这是记忆评测。",
-                       "Solution: " + FLOW: "Solution: " + method,
-                       "Experiment: " + DEPTH: "Experiment: 白盒检索取前3条记忆。",
-                       "Experiment: " + MACRO: "Experiment: 分数按冲突类型做宏平均。"}
-            return ModelResponse(model=model, content=json.dumps({"claims": [
-                {"claim_id": identity, "text": chinese[text]} for text, identity in by_text.items()
-            ], "reader_explanation": {
+            assert set(by_text) == {BASE, FLOW, DEPTH, MACRO}
+            return ModelResponse(model=model, content=json.dumps({"reader_explanation": {
                 "solution_walkthrough": [{"text": method,
-                    "supporting_claim_ids": [by_text["Solution: " + FLOW]]}],
+                    "supporting_claim_ids": [by_text[FLOW]]}],
                 "experiment_interpretation": [{
                     "text": ("白盒检索取前3条。"
                              if mode == "writer_missing_condition" else experiment),
-                    "supporting_claim_ids": ([by_text["Experiment: " + DEPTH]]
+                    "supporting_claim_ids": ([by_text[DEPTH]]
                         if mode == "writer_missing_condition" else [
-                            by_text["Experiment: " + DEPTH], by_text["Experiment: " + MACRO]])}],
+                            by_text[DEPTH], by_text[MACRO]])}],
             }}, ensure_ascii=False))
 
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
@@ -317,6 +310,14 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
         return daily.run_daily(tmp_path, config, "memory", [FakeConnector()], deep_reader=reader,
             deep_model="offline", deep_limit=1, figure_extractor=lambda *_args, **_kwargs: [],
             **options)
+    if entry == "paper" and mode == "final_missing_coverage":
+        run = execute()
+        body, evidence = (run / "paper.md").read_text().split("## 证据链")
+        assert method in body and experiment not in body and MACRO not in body
+        assert MACRO in evidence
+        assert "正文已略去未通过终审的段落" in body
+        assert order == ["reader", "verifier", "writer", "verifier"]
+        return
     if mode != "complete":
         with pytest.raises(AnalysisError) as failure:
             execute()
@@ -341,8 +342,7 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
             assert len(final_claims) == 4
             assert all(c["metadata"]["model_review"]["reviewed_text"] == c["text"]
                        for c in final_claims)
-            assert any(c["text"] == "Experiment: 分数按冲突类型做宏平均。"
-                       for c in final_claims)
+            assert any(c["text"] == "Experiment: " + MACRO for c in final_claims)
             final_reading, = read_jsonl(run / "final_review_readings.jsonl")
             explanation = final_reading["reader_explanation"]
             assert explanation["solution_walkthrough"][0]["text"] == method

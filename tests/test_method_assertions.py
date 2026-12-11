@@ -86,7 +86,7 @@ def test_explicit_wrong_roles_and_relation_bindings_fail_without_language_guessi
 def test_reader_schema_requires_method_assertions_and_single_relation_fact_identity():
     body = paper_reading_response_schema(facts_only=True)["properties"]["deep_readings"]["items"]
     unit = body["properties"]["claim_units"]["items"]
-    assert "method" in unit["required"]
+    assert all("method" in variant["required"] for variant in unit["anyOf"])
     link = body["properties"]["method_flow"]["properties"]["links"]["items"]
     assert set(link["required"]) == {"from_claim_id", "to_claim_id", "relation_claim_id"}
 

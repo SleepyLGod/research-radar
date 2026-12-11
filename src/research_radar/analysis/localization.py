@@ -177,6 +177,7 @@ def localize_report_content(
     model: str | None = None,
     language: str = "en",
     verified_facts: bool = False,
+    required_coverage: dict[str, dict[str, list[str]]] | None = None,
 ) -> ReportLocalizationResult:
     """Translate existing prose or compose fact-only readings without changing evidence."""
 
@@ -235,12 +236,12 @@ def localize_report_content(
                     metadata={"kind": "publication_method_context_unavailable",
                               "source_url": reading.source_url, **gap}))
             try:
-                explanation, translations = _compose_reading(
+                explanation = _compose_reading(
                     reading, claims, provider, model=model, verified_facts=True,
+                    required_coverage=(required_coverage[reading.source_url]
+                                       if required_coverage is not None else None),
                 )
                 localized_readings[index] = replace(reading, reader_explanation=explanation)
-                for claim_index, text in translations.items():
-                    localized_claims[claim_index] = replace(claims[claim_index], text=text)
                 attempts.append(LocalizationAttempt(provider=provider.name, model=model,
                     language=language, status="succeeded", scope="reading", index=index))
             except AnalysisError as exc:
@@ -359,32 +360,35 @@ def compose_reading(
     reading: PaperReading, claims: list[Claim], provider: LLMProvider, *, model: str,
 ) -> ReaderExplanation:
     """Compose unapproved Chinese prose from same-source, anchor-eligible candidates."""
-    return _compose_reading(reading, claims, provider, model=model)[0]
+    return _compose_reading(reading, claims, provider, model=model)
 
 
 def _compose_reading(
     reading: PaperReading, claims: list[Claim], provider: LLMProvider, *, model: str,
     verified_facts: bool = False,
-) -> tuple[ReaderExplanation, dict[int, str]]:
-    """Compose and, for the reviewed path, translate the same fact ledger in one call."""
+    required_coverage: dict[str, list[str]] | None = None,
+) -> ReaderExplanation:
+    """Compose Chinese paragraphs without rewriting the underlying facts."""
     candidates = [claim for claim in claims if claim.is_publishable()
                   and {anchor.source_url for anchor in claim.evidence} == {reading.source_url}]
     if not candidates:
-        if verified_facts:
+        if verified_facts and required_coverage is None:
             context_coverage_requirements([], source_url=reading.source_url,
                                           evaluation_context=reading.evaluation_context,
                                           source_claims=claims)
         if verified_facts and method_claim_ids(reading.method_flow):
             raise AnalysisError("Method flow has no available reviewed facts.")
-        return ReaderExplanation(), {}
+        return ReaderExplanation()
     if verified_facts and not all(fact_is_reviewed(c) for c in candidates):
         raise AnalysisError("Chinese composition requires exact reviewed facts, not local matches.")
     ids = [claim.metadata.get("paper_reading", {}).get("claim_id") for claim in candidates]
     if (any(not isinstance(item, str) or not item.strip() for item in ids)
             or len(set(ids)) != len(ids)):
         raise AnalysisError("Composition requires unique, explicit same-paper claim ids.")
-    required = (publication_coverage_requirements(candidates, reading, source_claims=claims)
-                if verified_facts else {})
+    required = required_coverage
+    if required is None:
+        required = (publication_coverage_requirements(candidates, reading, source_claims=claims)
+                    if verified_facts else {})
     method = (reviewed_method_flow(reading.method_flow, candidates, source_url=reading.source_url)
               if verified_facts else {})
     method_ids = method_claim_ids(reading.method_flow) if verified_facts else []
@@ -411,7 +415,7 @@ def _compose_reading(
                    "claim_id": claim.metadata["paper_reading"]["claim_id"],
                    "section": claim.metadata["paper_reading"].get("section"),
                    "context_field": claim.metadata["paper_reading"].get("context_field"),
-                   "text": claim.text,
+                   "text": claim.text.removeprefix(_claim_prefix(claim.text)).lstrip(),
                    "source_bindings": claim_source_bindings(claim),
                    "evidence": [{"quote": anchor.quote, "location": anchor.location}
                                 for anchor in claim.evidence],
@@ -420,16 +424,7 @@ def _compose_reading(
                    reading.evaluation_context),
                "experimental_result_proposals": [dataclass_to_dict(r)
                                                  for r in reading.experimental_results]}
-    status = "UNVERIFIED CANDIDATES"
-    translation_contract = "Do not return translations, new claims or approval decisions."
-    if verified_facts:
-        status = "FACT-REVIEWED CANDIDATES"
-        example["claims"] = [{"claim_id": ids[0], "text": "<Chinese fact with unchanged prefix>"}]
-        translation_contract = """The supplied facts passed a separate factual review.
-Return a claims array with exactly one
-{"claim_id":"supplied-id","text":"Chinese fact with unchanged prefix"}
-for EVERY supplied fact, including those not used in prose. Never translate evidence quotes.
-Translations do not inherit the original factual approval and must undergo final review."""
+    status = "FACT-REVIEWED CANDIDATES" if verified_facts else "UNVERIFIED CANDIDATES"
     prompt = f"""Compose a coherent Simplified Chinese research reading, not a second list of notes.
 Input status: {status}. Local quote presence is not entailment. New evaluation_context_proposals
 index existing fact IDs by role; explain only the supplied candidate facts, not a second summary.
@@ -439,12 +434,10 @@ required_coverage is the same checklist used before and after final verification
 fact-reviewed method, evaluation conditions and assertions indexed by experimental_results.
 Explain the declared results in connected experimental prose, including mixed or negative
 findings and unresolved source conflicts. Related results can share a paragraph; do not copy
-the fact ledger or write one bullet per claim. A fact translation alone is not body coverage.
-These facts must be
-explained naturally in the indicated body section, using their exact supporting_claim_ids.
+the fact ledger or write one bullet per claim. Explain these facts naturally in the indicated
+body section, using their exact supporting_claim_ids.
 Evaluation conditions may instead appear with method/setup in solution_walkthrough; explain
 each fact once and cite all applicable IDs rather than repeating equivalent facts.
-Translating them in the separate claims array or listing their IDs is not prose coverage.
 unavailable_context records lack approved support; do not reconstruct their missing steps.
 method_flow supplies reviewed operations, not a certified exhaustive workflow. method_scope
 marks indexed_facts_only even when every supplied operation passed review and gaps is empty.
@@ -487,7 +480,7 @@ reader_explanation is an object whose optional keys are drawn from {json.dumps(s
 Each section is a list of {{"text":"Chinese paragraph","supporting_claim_ids":["supplied-id"]}}.
 Use only supplied IDs, without duplicates in a paragraph. Do not return a second reading or
 commentary. If no grounded paragraph is possible use an empty reader_explanation.
-{translation_contract}
+Do not return a translated fact ledger, new claims or approval decisions.
 
 Complete JSON shape (replace placeholder prose, retain nesting):
 {json.dumps(example, ensure_ascii=False)}
@@ -497,12 +490,11 @@ Complete JSON shape (replace placeholder prose, retain nesting):
     messages = [Message("system", "Write source-bound Chinese research prose; return strict JSON."),
                 Message("user", prompt)]
     check_reader_input(messages, provider, model=model)
-    def parse(content: str) -> tuple[ReaderExplanation, dict[int, str]]:
+    def parse(content: str) -> ReaderExplanation:
         result = _load_json_object(content)
         raw = result.get("reader_explanation")
-        expected_keys = ({"reader_explanation", "claims"}
-                         if verified_facts else {"reader_explanation"})
-        if set(result) != expected_keys or not isinstance(raw, dict) or set(raw) - sections:
+        if ((not verified_facts and set(result) != {"reader_explanation"})
+                or not isinstance(raw, dict) or set(raw) - sections):
             raise AnalysisError("Composition returned an invalid explanation structure.")
         parsed = {}
         for section, paragraphs in raw.items():
@@ -527,34 +519,7 @@ Complete JSON shape (replace placeholder prose, retain nesting):
         if missing := uncovered_context(required, parsed):
             raise AnalysisError("Composition omitted required context coverage: "
                                 + json.dumps(missing, ensure_ascii=False))
-        translations: dict[int, str] = {}
-        if verified_facts:
-            entries = result.get("claims")
-            if not isinstance(entries, list) or len(entries) != len(ids):
-                raise AnalysisError("Composition must retain every reviewed fact exactly once.")
-            translated = {}
-            for entry in entries:
-                if (not isinstance(entry, dict) or set(entry) != {"claim_id", "text"}
-                        or not isinstance(entry["claim_id"], str) or entry["claim_id"] not in ids
-                        or entry["claim_id"] in translated or not isinstance(entry["text"], str)
-                        or not entry["text"].strip()):
-                    raise AnalysisError("Composition returned invalid fact translations.")
-                translated[entry["claim_id"]] = entry["text"].strip()
-            for index, claim in enumerate(claims):
-                if claim not in candidates:
-                    continue
-                text = translated[claim.metadata["paper_reading"]["claim_id"]]
-                findings: list[ReviewFinding] = []
-                checked = _preserve_quantities(claim.text, text, findings=findings, field="claims",
-                                               source_identifiers=_source_identifiers(claim))
-                prefix = next((p for p in CANONICAL_CLAIM_PREFIXES
-                               if claim.text.startswith(p)), None)
-                if findings or (prefix and not checked.startswith(prefix)):
-                    raise AnalysisError(
-                        "Composition changed a reviewed fact's quantities or prefix.")
-                translations[index] = checked
-        return ReaderExplanation(**parsed), translations
-
+        return ReaderExplanation(**parsed)
 
     validation = {"validate_response": parse} if isinstance(provider, CachedLLMProvider) else {}
     response = provider.complete(messages, model=model, **validation)
@@ -1212,15 +1177,13 @@ def _localized_figures(
 
 def _preserve_quantities(
     original: str, localized: str, *, findings: list[ReviewFinding], field: str,
-    source_identifiers: tuple[str, ...] = (),
 ) -> str:
-    if _same_quantities(_quantities(original, source_identifiers),
-                        _quantities(localized, source_identifiers)):
+    if _same_quantities(_quantities(original), _quantities(localized)):
         return localized
     # A standalone numeric zero may be written as a word; do not match non-zero,
     # identifiers or zero-shot, or relax ordering/units for other quantities.
     canonical = [_quantities(re.sub(r"(?<![\w-])zero(?![\w-])", "0", value,
-                                    flags=re.IGNORECASE), source_identifiers)
+                                    flags=re.IGNORECASE))
                  for value in (original, localized)]
     if _same_quantities(*canonical):
         return localized
@@ -1263,18 +1226,7 @@ def _equivalent_count_scale(before: tuple[str, str, str], after: tuple[str, str,
         return False
 
 
-def _source_identifiers(claim: Claim) -> tuple[str, ...]:
-    """Use supplied literal table headers for versioned identities, not inferred aliases."""
-    return tuple(dict.fromkeys(label
-        for context in claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", [])
-        if (positioned := context.get("positioned"))
-        for cell in positioned["table"]["cells"]
-        if cell["cell_id"] in positioned["selected_cell_ids"]
-        for label in [*cell["row_headers"], *cell["column_headers"]]
-        if any(c.isalpha() for c in label) and any(c.isdigit() for c in label)))
-
-
-def _quantities(text: str, source_identifiers: tuple[str, ...] = ()) -> list[tuple[str, str, str]]:
+def _quantities(text: str) -> list[tuple[str, str, str]]:
     """Compare lexical invariants, not arbitrary number sets or semantic entailment.
 
     Dates and explicit parameter/value pairs stay ordered and bound. Reference numbers
@@ -1318,11 +1270,6 @@ def _quantities(text: str, source_identifiers: tuple[str, ...] = ()) -> list[tup
         identifiers.append(("identifier", match[0], ""))
         return " "
 
-    if source_identifiers:
-        names = [unicodedata.normalize("NFKC", name) for name in source_identifiers]
-        normalized = re.sub(r"(?<![A-Za-z0-9_])(?:" + "|".join(
-            re.escape(name) for name in sorted(names, key=len, reverse=True))
-            + r")(?![A-Za-z0-9_])", identifier, normalized)
     # Keep alphanumeric names intact (including their order), separate from measured values.
     # This is lexical, not a provider/model allowlist or a license to reorder quantities.
     normalized = re.sub(

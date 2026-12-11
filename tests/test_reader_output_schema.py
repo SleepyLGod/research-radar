@@ -24,8 +24,12 @@ def test_schema_has_one_paper_and_complete_paragraph_and_context_shapes() -> Non
     assert papers["minItems"] == papers["maxItems"] == 1
     assert schema["additionalProperties"] is False
     body = papers["items"]["properties"]
-    assert set(body["evaluation_context"]["properties"]) == {
-        "data_construction", "available_inputs", "outcome_measurement",
+    fact, other = body["claim_units"]["items"]["anyOf"]
+    assert fact["properties"]["claim_kind"] == {"type": "string", "enum": ["fact"]}
+    kind = other["properties"]["claim_kind"]
+    assert kind["type"] == "string"
+    assert set(kind["enum"]) == {
+        "interpretation", "novelty", "limitation", "critique", "essence",
     }
     paragraph = body["reader_explanation"]["properties"]["opening_context"]["items"]
     assert "review" not in paragraph["properties"]

@@ -51,7 +51,7 @@ def test_table_ambiguity_reaches_factual_review_without_being_public_before_it(t
     artifact, reading, original, pending = pending_input(tmp_path)
     assert pending.status == ClaimStatus.NEEDS_REVIEW
     assert not pending.is_publishable()
-    assert pending.metadata["evidence_review_candidate"]["code"] == "table_semantics"
+    assert pending.metadata["evidence_review_candidate"]["code"] == "anchor_semantics"
     reviewer = BoundaryReviewer()
     result = review_publication_facts([pending], reviewer, model="offline",
                                      readings=[reading], artifacts=[artifact])
@@ -188,14 +188,12 @@ def test_invalid_pending_decisions_cannot_escape_as_public_claims(tmp_path: Path
 
 
 def test_pending_evidence_cannot_fall_back_to_an_unconstrained_reviewer(tmp_path: Path):
-    from research_radar.exceptions import AnalysisError
-
     artifact, reading, _, pending = pending_input(tmp_path)
     reviewer = BoundaryReviewer()
     reviewer.supports_response_schema = False
-    with pytest.raises(AnalysisError, match="structured"):
-        review_publication_facts([pending], reviewer, model="offline",
-                                 readings=[reading], artifacts=[artifact])
+    result = review_publication_facts([pending], reviewer, model="offline",
+                                     readings=[reading], artifacts=[artifact])
+    assert result.claims == [pending]
     assert not reviewer.requests
 
 

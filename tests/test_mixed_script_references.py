@@ -97,6 +97,8 @@ def test_verified_composition_accepts_literal_saved_reply_without_new_approval()
         verified_facts=True)
     assert not localization_failed(result)
     assert provider.calls == 1
-    assert result.claims[0].text == DATA["translated_text"]
-    assert result.claims[0].evidence == facts.claims[0].evidence
+    assert result.claims == facts.claims
+    assert result.readings[0].reader_explanation.experiment_interpretation[0].text == (
+        DATA["paragraph"]["text"]
+    )
     assert result.readings[0].reader_explanation.experiment_interpretation[0].review is None

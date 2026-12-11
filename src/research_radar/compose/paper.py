@@ -16,6 +16,7 @@ def render_paper_brief(
     claims: list[Claim],
     *,
     language: str = "en",
+    reviewed_prose_only: bool = False,
 ) -> str:
     """Render a conservative, evidence-backed paper brief."""
 
@@ -27,62 +28,44 @@ def render_paper_brief(
         reading.reader_explanation,
         verified,
         source_url=reading.source_url,
+        include_fallbacks=not reviewed_prose_only,
     )
     labels = _paper_labels(language)
     lines = [
         f"# {labels['title']}: {reading.title}",
         "",
         f"## {labels['essence']}",
-        explanation["core_thesis"] or _claim_body(verified, "Essence:")
-        or "No verified essence claim.",
+        explanation["core_thesis"] or labels["no_essence"],
         "",
         f"## {labels['background']}",
         explanation["opening_context"] or labels["no_background"],
         "",
         f"## {labels['problem']}",
-        explanation["problem_walkthrough"]
-        or _claim_body(verified, "Problem:")
-        or labels["no_problem"],
+        explanation["problem_walkthrough"] or labels["no_problem"],
         "",
         f"## {labels['solution']}",
-        explanation["solution_walkthrough"]
-        or _claim_body(verified, "Solution:")
-        or labels["no_solution"],
+        explanation["solution_walkthrough"] or labels["no_solution"],
         "",
         f"## {labels['experiment']}",
-        explanation["experiment_interpretation"]
-        or _claim_body(verified, "Experiment:")
-        or "No verified experiment claim.",
+        explanation["experiment_interpretation"] or labels["no_experiment"],
         "",
         f"## {labels['plain_example']}",
         explanation["plain_language_story"] or labels["no_example"],
         "",
         f"## {labels['related_work']}",
-        explanation["related_work_context"]
-        or _claim_body(verified, "Related work:")
-        or labels["no_related_work"],
+        explanation["related_work_context"] or labels["no_related_work"],
         "",
         f"## {labels['limitations']}",
-        explanation["limitations_discussion"]
-        or _claim_body(verified, "Limitations:")
-        or labels["no_limitations"],
+        explanation["limitations_discussion"] or labels["no_limitations"],
         "",
         f"## {labels['critique']}",
-        claim_section_text(verified, "critical_assessment") or labels["no_critique"],
+        ("" if reviewed_prose_only else claim_section_text(verified, "critical_assessment"))
+        or labels["no_critique"],
         "",
         f"## {labels['evidence']}",
         _evidence_trail(verified, language=language),
     ]
     return "\n".join(lines).strip() + "\n"
-
-
-def _claim_body(claims: list[Claim], prefix: str) -> str:
-    bodies = [
-        claim.text[len(prefix) :].strip()
-        for claim in claims
-        if claim.text.startswith(prefix)
-    ]
-    return "\n".join(bodies)
 
 
 def _paper_labels(language: str) -> dict[str, str]:
@@ -111,6 +94,8 @@ def _paper_labels(language: str) -> dict[str, str]:
             "missing_ablations": "缺失消融",
             "no_example": "没有可发布的通俗例子。",
             "no_background": "没有已核验的背景陈述。",
+            "no_essence": "没有已核验的本质判断。",
+            "no_experiment": "没有可发布的实验说明。",
             "no_problem": "没有已核验的问题陈述。",
             "no_solution": "没有已核验的方法陈述。",
             "no_related_work": "没有已核验的相关工作判断。",
@@ -141,6 +126,8 @@ def _paper_labels(language: str) -> dict[str, str]:
         "missing_ablations": "Missing ablations",
         "no_example": "No grounded example is available.",
         "no_background": "No verified background claim.",
+        "no_essence": "No verified essence claim.",
+        "no_experiment": "No verified experiment claim.",
         "no_problem": "No verified problem claim.",
         "no_solution": "No verified solution claim.",
         "no_related_work": "No verified related-work claim.",

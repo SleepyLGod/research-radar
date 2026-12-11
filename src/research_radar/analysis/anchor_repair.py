@@ -57,7 +57,7 @@ def is_evidence_review_candidate(claim: Claim, artifact: Artifact) -> bool:
     marker = claim.metadata.get("evidence_review_candidate", {})
     return (claim.status == ClaimStatus.NEEDS_REVIEW
         and not any(key in claim.metadata for key in ("model_review", "fact_review"))
-        and marker.get("code") in {"table_semantics", "reader_proposal"}
+        and marker.get("code") in {"anchor_semantics", "reader_proposal"}
         and marker.get("binding_sha256") == _candidate_binding(claim)
         and marker.get("source_url") == artifact.source.url
         and marker.get("source_text_sha256") == hashlib.sha256(artifact.text.encode()).hexdigest()
@@ -289,13 +289,13 @@ def apply_anchor_resolution(
             proposal = (resolution.status == "matched" and claim.status == ClaimStatus.NEEDS_REVIEW
                         and claim.metadata.get("paper_reading", {}).get("publishable_default")
                         is False)
-            table_candidate = resolution.status == "needs_review" and claim.is_publishable()
-            if ((table_candidate or proposal)
+            ambiguous = resolution.status == "needs_review" and claim.is_publishable()
+            if ((ambiguous or proposal)
                     and claim.metadata.get("paper_reading", {}).get("claim_id")
                     and not any(key in claim.metadata for key in ("model_review", "fact_review"))):
                 candidate = replace(candidate, metadata={**candidate.metadata,
                     "evidence_review_candidate": {
-                        "code": "reader_proposal" if proposal else "table_semantics",
+                        "code": "reader_proposal" if proposal else "anchor_semantics",
                         "source_url": artifact.source.url,
                         "source_text_sha256": hashlib.sha256(artifact.text.encode()).hexdigest(),
                         "binding_sha256": _candidate_binding(candidate)}})
@@ -853,7 +853,7 @@ def _key_entity_anchor_failure(
                  and re.search(r"\d+", entity)[0] in depths)
     ]
     if missing:
-        return _AnchorIssue("anchor missing key entities: " + ", ".join(missing))
+        return _AnchorIssue("anchor missing key entities: " + ", ".join(missing), True)
     return table_failure
 
 
@@ -929,57 +929,40 @@ def _table_anchor_row_failure(
         return column_failure
     headers = " ".join(str(header) for r in resolutions if r.table
                        for header in r.table["headers"])
-    method_entities = [entity for entity in _key_entities(claim.text)
-                       if _is_method_like_entity(entity) and not _entity_in_text(entity, headers)]
-    if not method_entities:
-        return None
-    # Table labels also identify lowercase names such as "cosine similarity".
-    for row in rows:
-        label = re.split(r"\s+(?=[+−-]?\d)", row.strip(), maxsplit=1)[0]
-        label = re.sub(r"\([^)]*\)", "", label).strip()
-        if (
-            label and not _is_table_signal_line(row)
-            and _entity_in_text(label, claim.text)
-            and not any(_compact_key(label) == _compact_key(entity) for entity in method_entities)
-        ):
-            method_entities.append(label)
-    method_rows = {
-        entity: [row for row in rows if _entity_in_text(entity, row)]
-        for entity in method_entities
-    }
-    # Only a mapped table can defer caption/header roles; missing columns stay unresolved.
-    scope_text = "\n".join(
-        segment["text"]
-        for resolution in resolutions
-        if resolution.table and resolution.table["columns"]
-        for segment in resolution.table["segments"]
-        if segment["role"] in {"header", "caption"}
-    )
-    known_rows = [
+    offered_labels = [
         parsed[0] for resolution in resolutions if resolution.table
         for segment in resolution.table["segments"] if segment["role"] == "rows"
         for line in segment["text"].splitlines() if (parsed := numeric_row(line))
     ]
-    uncertain_roles = []
-    for entity, matching in method_rows.items():
-        if not matching:
-            if (_entity_in_text(entity, scope_text)
-                    and not any(_entity_in_text(entity, row) for row in known_rows)):
-                uncertain_roles.append(entity)
-                continue
+    selected = [parsed for row in rows if (parsed := numeric_row(row))]
+    names = [name for name in _key_entities(claim.text) if not _entity_in_text(name, headers)]
+    labels = [*offered_labels, *(label for label, _ in selected)]
+    if not any(_entity_in_text(name, label) for name in names for label in labels):
+        return None
+    method_rows = {}
+    for label in labels:
+        if (_entity_in_text(label, claim.text)
+                and not any(_entity_in_text(name, label) for name in names)):
+            names.append(label)
+    for entity in names:
+        matching = [values for label, values in selected if _entity_in_text(entity, label)]
+        if matching:
+            method_rows[entity] = matching
+        elif len(resolutions) == 1 and any(
+            _entity_in_text(entity, label) for label in offered_labels
+        ):
             return _AnchorIssue(f"table anchor row missing method entity: {entity}")
-    method_entities = [entity for entity in method_entities if entity not in uncertain_roles]
 
-    # Compare each local assertion with its method's quoted row, not the whole table.
+    # Bind known row names only. A new, unbound name breaks carry-over from the last clause.
     clauses = re.split(
         r"(?<!\d),|,(?!\d)|;|\b(?:versus|vs\.?|whereas|while|and)\b",
         claim.text, flags=re.IGNORECASE,
     )
     active: list[str] = []
     for clause in clauses:
-        mentioned = [entity for entity in method_entities if _entity_in_text(entity, clause)]
+        mentioned = [entity for entity in names if _entity_in_text(entity, clause)]
         if mentioned:
-            active = mentioned
+            active = [entity for entity in mentioned if entity in method_rows]
         values = set(_numbers(re.sub(
             r"\b(?:table|figure|page)\s+\d+\b", "", clause, flags=re.IGNORECASE,
         )))
@@ -988,9 +971,9 @@ def _table_anchor_row_failure(
         if len(active) != 1:
             return _AnchorIssue("table comparison has ambiguous method-value binding", True)
         entity = active[0]
-        if not any(values.issubset(set(_numbers(row))) for row in method_rows[entity]):
+        if not any(values.issubset(_numbers(" ".join(row))) for row in method_rows[entity]):
             return _AnchorIssue(f"table anchor row missing method values: {entity}")
-    if uncertain_roles:
+    if set(names) - method_rows.keys():
         return _AnchorIssue("table entity roles require semantic review", True)
     return None
 
@@ -1106,32 +1089,6 @@ def _positioned_rows(positioned: dict) -> list[str]:
         if cell["cell_id"] in positioned["selected_cell_ids"]:
             rows.setdefault(tuple(cell["row_headers"]), []).append(cell["value"])
     return [" ".join([*headers, *values]) for headers, values in rows.items()]
-
-
-def _is_method_like_entity(entity: str) -> bool:
-    key = _compact_key(entity)
-    if not key:
-        return False
-    blocked = {
-        "aime",
-        "bleu",
-        "bleu1",
-        "f1",
-        "gpqa",
-        "locomo",
-        "longmemeval",
-        "math",
-    }
-    model_markers = (
-        "bert",
-        "embedding",
-        "gpt",
-        "instruct",
-        "llama",
-        "minilm",
-        "qwen",
-    )
-    return key not in blocked and not any(marker in key for marker in model_markers)
 
 
 def _key_entities(text: str) -> list[str]:

@@ -121,7 +121,20 @@ def run_control(
                         actual_reader if geometry else lambda *_: None)
     monkeypatch.setattr(paper, "ingest_source", lambda *_: artifact)
     order = []
-    reviewing = Reviewing(order)
+    class TableReviewer(Reviewing):
+        def complete_with_schema(self, *args, **kwargs):
+            reply = super().complete_with_schema(*args, **kwargs)
+            if geometry or len(self.requests) != 1:
+                return reply
+            decisions = json.loads(reply.content)
+            for key, target in self.requests[-1][2].items():
+                if target.get("claim_id", "").startswith("table-fact-"):
+                    decisions["decisions"][key].update(
+                        status="needs_review", reason="Offline control: no bound table columns.",
+                    )
+            return replace(reply, content=json.dumps(decisions))
+
+    reviewing = TableReviewer(order)
     writing = EditorialWriting(chinese, paragraph, order)
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     result = paper.run_paper(root, config, "memory", artifact.source.url,
@@ -170,7 +183,7 @@ def test_pending_compound_result_reaches_chinese_only_after_exact_target_review(
     assert order == ["reader", "review", "writer", "review"]
     claims = [json.loads(line) for line in (run / "fact_claims.jsonl").read_text().splitlines()]
     fact, = [c for c in claims if c["metadata"]["paper_reading"]["claim_id"] == "table-fact-0"]
-    assert fact["metadata"]["fact_review_admission"]["code"] == "table_semantics"
+    assert fact["metadata"]["fact_review_admission"]["code"] == "anchor_semantics"
     assert fact["metadata"]["fact_review"]["status"] == "supported"
     assert "0.80" in (run / "paper.md").read_text()
     assert "1.21" in (run / "paper.md").read_text()

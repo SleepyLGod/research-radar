@@ -136,7 +136,7 @@ def test_cutoffs_do_not_supply_other_indices_aliases_or_measured_values(text: st
     assert numeric_failure(text, SAVED["c35"]["evidence"]) is not None
 
 
-def test_saved_count_translation_reaches_composition_without_inheriting_final_approval() -> None:
+def test_saved_count_prose_does_not_change_facts_or_inherit_final_approval() -> None:
     reading, base = candidates()
     claim = replace(base, text=SAVED["c19"]["original"],
         evidence=[replace(base.evidence[0], quote=SAVED["c19"]["original"])])
@@ -148,15 +148,12 @@ def test_saved_count_translation_reaches_composition_without_inheriting_final_ap
     facts = review_publication_facts([claim], reviewer, model="offline",
                                     readings=[reading], artifacts=[artifact])
     chinese = SAVED["c19"]["chinese"]
-    writer = Composer({"claims": [{"claim_id": "c1", "text": chinese}],
-        "reader_explanation": {"experiment_interpretation": [
+    writer = Composer({"reader_explanation": {"experiment_interpretation": [
             {"text": chinese.removeprefix("Experiment: "), "supporting_claim_ids": ["c1"]}]}})
     result = localize_report_content(readings=facts.readings, claims=facts.claims,
         sources=[source], provider=writer, model="offline", language="zh", verified_facts=True)
     assert not localization_failed(result)
     assert len(writer.requests) == 1
-    assert result.claims[0].text == chinese
-    assert result.claims[0].evidence == facts.claims[0].evidence
-    assert result.claims[0].metadata == facts.claims[0].metadata
-    assert not fact_is_reviewed(result.claims[0])
+    assert result.claims == facts.claims
+    assert fact_is_reviewed(result.claims[0])
     assert result.readings[0].reader_explanation.experiment_interpretation[0].review is None

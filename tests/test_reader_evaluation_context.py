@@ -1,6 +1,7 @@
 """Evaluation conditions stay source-bound proposals, never public claims by themselves."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from test_paper_reading import _artifact, _claim_units_fixture
@@ -9,10 +10,13 @@ from research_radar.analysis.paper_reading import (
     EvaluationContext,
     ReaderContextError,
     parse_paper_reading,
+    reading_to_claims,
     validate_paper_reading,
 )
+from research_radar.analysis.reading_review import context_coverage_requirements
 from research_radar.analysis.source_references import build_source_index
 from research_radar.exceptions import AnalysisError
+from research_radar.models import Artifact
 
 
 def test_old_reading_has_unknown_not_invented_evaluation_context() -> None:
@@ -80,7 +84,9 @@ def test_fresh_context_keeps_exact_fact_identity_and_source_block(dimension: str
 
 
 @pytest.mark.parametrize("dimension", ["available_inputs", "outcome_measurement"])
-@pytest.mark.parametrize("kind,has_evidence", [("interpretation", True), ("fact", False)])
+@pytest.mark.parametrize("kind,has_evidence", [
+    ("condition", True), ("interpretation", True), ("fact", False),
+])
 def test_context_failure_identifies_target_kind_and_evidence_without_repair(
     dimension: str, kind: str, has_evidence: bool,
 ) -> None:
@@ -117,3 +123,58 @@ def test_context_failure_redacts_and_bounds_untrusted_identity_and_kind() -> Non
     assert "claim_id=" in diagnostic
     assert identity not in diagnostic
     assert len(diagnostic) < 400
+
+
+def _frugalgpt_roles() -> tuple[Artifact, dict]:
+    """Synthetic Reader answer using distinct passages from FrugalGPT v1, not c36."""
+    inputs = "a reliability score given a query and an answer produced by an LLM API."
+    limitation = "we need some labeled examples."
+    artifact = replace(_artifact(), text=f"{inputs}\n\n{limitation}")
+    payload = _referenced_context_payload("available_inputs")
+    body = payload["deep_readings"]
+    index = build_source_index(artifact)
+    evidence = [index.reference_for_span(0, len(inputs))]
+    limitation_evidence = [index.reference_for_span(len(inputs) + 2, len(artifact.text))]
+    for key in ("area_context", "problem_solution", "related_work", "limitations",
+                "critical_assessment"):
+        body[key]["evidence"] = evidence
+    body.pop("evaluation_context")
+    body["claim_units"] = [
+        {"claim_id": "input", "section": "experiment", "claim_kind": "fact",
+         "text": "The scorer receives the query and generated answer.", "evidence": evidence,
+         "evaluation_roles": ["available_inputs"]},
+        {"claim_id": "limit", "section": "limitations", "claim_kind": "limitation",
+         "text": "Training the cascade requires labeled examples.",
+         "evidence": limitation_evidence},
+    ]
+    return artifact, payload
+
+
+def test_inline_role_indexes_the_fact_without_reclassifying_the_limitation() -> None:
+    artifact, payload = _frugalgpt_roles()
+    reading = parse_paper_reading(json.dumps(payload), artifact, require_source_references=True)
+    assert reading.evaluation_context.claim_references == {
+        "data_construction": [], "available_inputs": ["input"], "outcome_measurement": [],
+    }
+    assert [unit.claim_kind for unit in reading.claim_units] == ["fact", "limitation"]
+    assert reading.claim_units[0].evidence != reading.claim_units[1].evidence
+    claims = reading_to_claims(reading)
+    assert context_coverage_requirements(claims, source_url=reading.source_url,
+        evaluation_context=reading.evaluation_context) == {"experiment_interpretation": ["input"]}
+
+
+@pytest.mark.parametrize("case", ["nonfact", "unanchored", "unknown", "mixed"])
+def test_invalid_inline_evaluation_roles_are_never_repaired(case: str) -> None:
+    artifact, payload = _frugalgpt_roles()
+    body = payload["deep_readings"]
+    fact, limitation = body["claim_units"]
+    if case == "nonfact":
+        limitation["evaluation_roles"] = ["available_inputs"]
+    elif case == "unanchored":
+        fact["evidence"] = []
+    elif case == "unknown":
+        fact["evaluation_roles"] = ["training_requirement"]
+    else:
+        body["evaluation_context"] = {"available_inputs": ["input"]}
+    with pytest.raises(ReaderContextError):
+        parse_paper_reading(json.dumps(payload), artifact, require_source_references=True)

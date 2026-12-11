@@ -172,9 +172,17 @@ def test_pipeline_reviews_actual_chinese_before_publication(
                    localization_model="fake-localizer", language="zh")
     if entry == "paper":
         monkeypatch.setattr(paper, "ingest_source", ingest)
-        run = paper.run_paper(tmp_path, config, "memory", "https://example.invalid/paper",
-                              reader, model="fake-reader", **options)
-        public = (run / "paper.md").read_text()
+        if kept:
+            run = paper.run_paper(tmp_path, config, "memory", "https://example.invalid/paper",
+                                  reader, model="fake-reader", **options)
+            public = (run / "paper.md").read_text()
+        else:
+            with pytest.raises(AnalysisError, match="approved no Chinese prose"):
+                paper.run_paper(tmp_path, config, "memory", "https://example.invalid/paper",
+                               reader, model="fake-reader", **options)
+            assert not list(tmp_path.rglob("paper.md"))
+            assert order == ["reader", "verifier", "translation", "verifier"]
+            return
     else:
         class Connector:
             name = "offline"
@@ -192,7 +200,8 @@ def test_pipeline_reviews_actual_chinese_before_publication(
 
     assert order == ["reader", "verifier", "translation", "verifier"]
     request = verifier.messages[1][1].content
-    assert CHINESE_CLAIM in request and CHINESE_PARAGRAPH in request
+    assert CHINESE_CLAIM not in request and CHINESE_PARAGRAPH in request
+    assert FACT in request
     assert "FULL ORIGINAL: this is not a deployment evaluation." in request
     context = json.loads(request.split("FULL SOURCE CONTEXT AND PARAGRAPHS (JSON):\n", 1)[1])
     assert full_text in context["full_sources"][0]["reading_packet"]

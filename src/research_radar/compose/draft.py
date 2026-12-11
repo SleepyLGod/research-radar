@@ -29,6 +29,7 @@ def build_daily_draft(
     deep_read_sources: list[SourceCandidate] | None = None,
     seen_sources: list[dict[str, Any]] | None = None,
     figures_by_source_url: dict[str, list[dict[str, Any]]] | None = None,
+    reviewed_prose_only: bool = False,
 ) -> ArticleDraft:
     """Build a platform-neutral daily monitoring draft."""
 
@@ -43,6 +44,7 @@ def build_daily_draft(
             deep_read_sources=deep_read_sources or [],
             seen_sources=seen_sources or [],
             figures_by_source_url=figures_by_source_url or {},
+            reviewed_prose_only=reviewed_prose_only,
         )
 
     source_entries = [_source_entry(source, language=language) for source in sources]
@@ -93,22 +95,28 @@ def _build_long_form_daily_draft(
     deep_read_sources: list[SourceCandidate],
     seen_sources: list[dict[str, Any]],
     figures_by_source_url: dict[str, list[dict[str, Any]]],
+    reviewed_prose_only: bool,
 ) -> ArticleDraft:
     labels = _long_form_labels(language)
-    deep_urls = {source.url for source in deep_read_sources}
-    source_entries = [
-        _source_entry(source, language=language, deep_read=source.url in deep_urls)
-        for source in sources
-    ]
     deep_read_entries = _deep_read_entries(
         readings,
         deep_read_sources,
         verified,
         language=language,
         figures_by_source_url=figures_by_source_url,
+        reviewed_prose_only=reviewed_prose_only,
     )
     explanation_audit = _explanation_audit(deep_read_entries)
-    deep_read_entries = [entry for entry in deep_read_entries if entry["claims"]]
+    deep_read_entries = [
+        entry for entry in deep_read_entries if entry["claims"]
+        and (not reviewed_prose_only or any(entry["reader_explanation"].values()))
+    ]
+    deep_urls = ({entry["source"]["url"] for entry in deep_read_entries if entry["source"]}
+                 if reviewed_prose_only else {source.url for source in deep_read_sources})
+    source_entries = [
+        _source_entry(source, language=language, deep_read=source.url in deep_urls)
+        for source in sources
+    ]
     other_source_entries = [entry for entry in source_entries if not entry.get("deep_read")]
     seen_entries = _seen_source_entries(seen_sources)
     lede = _long_form_lede(verified, deep_read_entries, source_entries, seen_entries, language)
@@ -357,6 +365,7 @@ def _deep_read_entries(
     *,
     language: str,
     figures_by_source_url: dict[str, list[dict[str, Any]]],
+    reviewed_prose_only: bool,
 ) -> list[dict[str, Any]]:
     entries = []
     for index, reading in enumerate(readings):
@@ -367,15 +376,22 @@ def _deep_read_entries(
             reading_claims,
             source_url=(source.url if source
                         and getattr(reading, "source_url", "") == source.url else ""),
+            include_fallbacks=not reviewed_prose_only,
         )
-        entries.append(
-            {
-                "title": str(getattr(reading, "title", "") or getattr(source, "title", "")),
-                "source": _source_entry(source, language=language, deep_read=True)
-                if source
-                else None,
+        source_entry = _source_entry(source, language=language, deep_read=True) if source else None
+        if reviewed_prose_only and source_entry:
+            source_entry.pop("gist")
+        entry = {
+            "title": str(getattr(reading, "title", "") or getattr(source, "title", "")),
+            "source": source_entry,
+            "reader_explanation": reader_explanation,
+            "figures": _figure_entries(source, figures_by_source_url),
+            "claims": [_claim_entry(claim, language=language) for claim in reading_claims],
+            "explanation_audit": explanation_audit,
+        }
+        if not reviewed_prose_only:
+            entry.update({
                 "essence": reader_explanation.get("core_thesis", ""),
-                "reader_explanation": reader_explanation,
                 "problem": {"core": reader_explanation.get("problem_walkthrough", "")},
                 "solution": {"core": reader_explanation.get("solution_walkthrough", "")},
                 "experiments": {
@@ -400,12 +416,9 @@ def _deep_read_entries(
                 "plain_language_example": reader_explanation.get(
                     "plain_language_story", ""
                 ),
-                "figures": _figure_entries(source, figures_by_source_url),
                 "diagram": build_mechanism_diagram(reading_claims, language=language),
-                "claims": [_claim_entry(claim, language=language) for claim in reading_claims],
-                "explanation_audit": explanation_audit,
-            }
-        )
+            })
+        entries.append(entry)
     return entries
 
 

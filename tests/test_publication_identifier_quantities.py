@@ -35,16 +35,3 @@ def test_parameters_and_measurements_are_not_misclassified_as_model_names() -> N
     findings = []
     assert _preserve_quantities(original, wrong, findings=findings, field="claims") == original
     assert findings
-
-
-def test_dataset_version_is_an_explicit_source_identity_not_an_outcome_value() -> None:
-    original = "JGA is 0.846 on SGD and 0.879 on MultiWOZ 2.2."
-    chinese = "SGD 上 JGA 为 0.846，MultiWOZ 2.2 上为 0.879。"
-    findings = []
-    assert _preserve_quantities(original, chinese, findings=findings, field="claims",
-                               source_identifiers=("MultiWOZ 2.2",)) == chinese
-    assert not findings
-    wrong = chinese.replace("MultiWOZ 2.2", "MultiWOZ 3.0")
-    assert _preserve_quantities(original, wrong, findings=findings, field="claims",
-                               source_identifiers=("MultiWOZ 2.2",)) == original
-    assert findings

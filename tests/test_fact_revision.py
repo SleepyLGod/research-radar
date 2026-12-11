@@ -326,9 +326,11 @@ def test_minimized_lotus_amendments_reach_chinese_report_with_explicit_evidence(
             if first:
                 rows = json.loads(response.content)
                 for key, target in self.requests[-1][2].items():
-                    if target["kind"] == "fact" and target["claim_id"] == "c8":
+                    if target["kind"] == "fact" and target["claim_id"] in {"c8", "c35"}:
                         rows["decisions"][key].update(status="needs_review",
-                            reason=SAVED["cases"]["c8"]["review_reason"])
+                            reason=(SAVED["cases"]["c8"]["review_reason"]
+                                    if target["claim_id"] == "c8"
+                                    else "The quoted metric needs explicit BioDEX context."))
                 return replace(response, content=json.dumps(rows))
             return response
 

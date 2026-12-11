@@ -101,9 +101,10 @@ def test_concrete_source_ids_are_bound_once_in_the_actual_schema() -> None:
     schema = paper_reading_response_schema(facts_only=True, source_ids=ids)
     assert schema["$defs"]["source_id"]["enum"] == ids
     body = schema["properties"]["deep_readings"]["items"]["properties"]
-    assert body["claim_units"]["items"]["properties"]["evidence"]["items"]["properties"] == {
-        "source_id": {"$ref": "#/$defs/source_id"}
-    }
+    for variant in body["claim_units"]["items"]["anyOf"]:
+        assert variant["properties"]["evidence"]["items"]["properties"] == {
+            "source_id": {"$ref": "#/$defs/source_id"}
+        }
     assert not any("[" in identity for identity in ids)
 
 

@@ -44,18 +44,16 @@ def test_invalid_fact_review_stops_before_writing() -> None:
     assert len(provider.requests) == 0  # Missing original source must fail locally.
 
 
-def test_one_writer_call_translates_facts_and_composes_prose() -> None:
+def test_one_writer_call_composes_prose_without_rewriting_reviewed_facts() -> None:
     reading, claim = approved_fact()
     provider = Composer({"reader_explanation": {"experiment_interpretation": [
         {"text": "作者用 12 个模拟用户做评估。", "supporting_claim_ids": ["c1"]},
-    ]}, "claims": [{"claim_id": "c1", "text": "Experiment: 作者评估 12 个模拟用户。"}]})
+    ]}})
     result = localization.localize_report_content(readings=[reading], claims=[claim], sources=[],
         provider=provider, model="offline", language="zh", verified_facts=True)
     assert not localization.localization_failed(result)
     assert len(provider.requests) == 1
-    assert result.claims[0].text == "Experiment: 作者评估 12 个模拟用户。"
-    assert result.claims[0].evidence == claim.evidence
-    assert result.claims[0].metadata == claim.metadata
+    assert result.claims == [claim]
     assert result.readings[0].reader_explanation.experiment_interpretation[0].review is None
     assert "Chinese public writing style" in provider.requests[0][-1].content
     prompt = provider.requests[0][-1].content
@@ -63,27 +61,19 @@ def test_one_writer_call_translates_facts_and_composes_prose() -> None:
     example = json.loads(prompt.split(
         "Complete JSON shape (replace placeholder prose, retain nesting):\n", 1,
     )[1].split("\n\nFACT-REVIEWED CANDIDATES", 1)[0])
-    assert set(example) == {"reader_explanation", "claims"}
+    assert set(example) == {"reader_explanation"}
+    facts = json.loads(prompt.split("FACT-REVIEWED CANDIDATES (JSON):\n")[1])["candidate_facts"]
+    assert facts[0]["text"] == claim.text.removeprefix("Experiment:").strip()
 
 
-@pytest.mark.parametrize("bad", ["missing", "duplicate", "foreign", "changed_quantity"])
-def test_combined_writer_cannot_drop_or_reassign_facts(bad: str) -> None:
+def test_unused_fact_translation_cannot_change_reviewed_facts_or_block_prose() -> None:
     reading, claim = approved_fact()
-    translations = [{"claim_id": "c1", "text": "Experiment: 作者评估 12 个模拟用户。"}]
-    if bad == "missing":
-        translations = []
-    elif bad == "duplicate":
-        translations *= 2
-    elif bad == "foreign":
-        translations[0]["claim_id"] = "other"
-    else:
-        translations[0]["text"] = "Experiment: 作者评估 120 个模拟用户。"
     provider = Composer({"reader_explanation": {"experiment_interpretation": [
         {"text": "作者评估 12 个模拟用户。", "supporting_claim_ids": ["c1"]},
-    ]}, "claims": translations})
+    ]}, "claims": [{"claim_id": "c1", "text": "作者评估 120 个模拟用户。"}]})
     result = localization.localize_report_content(readings=[reading], claims=[claim], sources=[],
         provider=provider, model="offline", language="zh", verified_facts=True)
-    assert localization.localization_failed(result)
+    assert not localization.localization_failed(result)
     assert result.claims == [claim]
     assert len(provider.requests) == 1
 

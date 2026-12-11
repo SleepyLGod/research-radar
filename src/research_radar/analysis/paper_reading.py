@@ -29,7 +29,11 @@ from research_radar.analysis.prompts import RESEARCH_RADAR_RUNTIME_CONTRACT
 from research_radar.analysis.providers import LLMProvider, Message
 from research_radar.analysis.public_style import READER_PUBLIC_WRITING_STYLE_CONTRACT
 from research_radar.analysis.reader_input import ReaderInputError, check_reader_input
-from research_radar.analysis.reader_schema import paper_reading_response_schema
+from research_radar.analysis.reader_schema import (
+    EVALUATION_DIMENSIONS,
+    NON_FACT_CLAIM_KINDS,
+    paper_reading_response_schema,
+)
 from research_radar.analysis.source_references import (
     SourceReferenceError,
     build_source_index,
@@ -152,9 +156,6 @@ class EvaluationContext:
     claim_references: dict[str, list[str]] | None = None
 
 
-EVALUATION_DIMENSIONS = ("data_construction", "available_inputs", "outcome_measurement")
-
-
 def evaluation_context_payload(context: EvaluationContext) -> dict:
     """Serialize new role references or historical proposals without converting between them."""
     if context.claim_references is not None:
@@ -234,10 +235,11 @@ class ReaderExplanationError(AnalysisError):
 
 
 class ReaderContextError(AnalysisError):
-    """Invalid evaluation references cannot be repaired by another syntax-only request."""
+    """Invalid evaluation context, optionally limited to an output-format error."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, format_error: bool = False) -> None:
         super().__init__(f"Reader evaluation context invalid: {message}")
+        self.format_error = format_error
         self.reader_attempts: list[dict[str, object]] = []
 
 
@@ -276,9 +278,6 @@ def _reading_response_example(
             "source_kind": "text", "source_label": "<table/figure/section label>",
             "physical_page": None, "binding_status": "text_bound",
         }],
-        "evaluation_context": {key: [] for key in (
-            "data_construction", "available_inputs", "outcome_measurement",
-        )},
         "method_flow": {"operations": [{"scope": "<task performed by this operation>",
             "operation_claim_id": "c1", "inputs": [],
             "outputs": [{"name": "<artifact produced by the operation described in c1>",
@@ -298,21 +297,21 @@ def _reading_response_example(
         "claim_units": [{
             "claim_id": "c1", "section": "solution", "claim_kind": "fact",
             "text": "<one atomic method assertion>", "evidence": evidence,
-            "publishable_default": True,
+            "publishable_default": True, "evaluation_roles": [],
             "method": {"kind": "operation", "from_claim_id": None, "to_claim_id": None},
         }, {
             "claim_id": "c2", "section": "experiment", "claim_kind": "fact",
             "text": "<one scoped experimental observation>", "evidence": evidence,
-            "publishable_default": True,
+            "publishable_default": True, "evaluation_roles": [],
             "method": None,
         }, {
             "claim_id": "c3", "section": "experiment", "claim_kind": "fact",
             "text": "<one evaluation metric or aggregation definition>", "evidence": evidence,
             "publishable_default": True, "method": None,
+            "evaluation_roles": ["outcome_measurement"],
         }],
         "reader_explanation": {} if facts_only else explanation,
     }
-    reading["evaluation_context"]["outcome_measurement"] = ["c3"]
     return json.dumps({
         "deep_readings": [reading],
         "unsupported_or_rejected_claims": ["<considered but ungrounded claim>"],
@@ -435,14 +434,13 @@ Rules:
   independently bound to a method/legend remains unresolved. Cite conflicting source statements
   separately and mark source_conflict; do not silently choose one. These records propose context;
   only separately verified claims and exact final paragraphs can become public.
-- evaluation_context separates data construction (selection and exclusions), available
-  inputs (what the system and evaluator receive), and outcome measurement (unit,
-  aggregation and stage, including clarification/correction). Each dimension is a list of
-  existing factual claim_id strings from claim_units. Extract each condition once in
-  claim_units with its own evidence, then index it here; do not create a second summary,
-  text/evidence object or new context claim. A fact may serve more than one dimension.
-  Leave a dimension empty when unstated. References organize verification and prose coverage,
-  not approval; every referenced fact and the final explanation still require verification.
+- Each fact carries evaluation_roles: select data_construction (selection and exclusions),
+  available_inputs (what the system and evaluator receive in the stated setup), or
+  outcome_measurement (unit, aggregation and stage, including clarification/correction).
+  Use [] for unrelated facts; a fact may have multiple roles. Non-facts omit the field.
+  State each condition once with its own evidence. Do not return a separate evaluation_context
+  index or use limitations as run-time inputs. Roles guide review and prose coverage;
+  they approve neither the fact nor the final explanation.
 - Return string arrays for active_questions, common_baselines, hidden_assumptions,
   prior_work, explicit_limitations, inferred_weaknesses, future_work, weak_evaluations,
   missing_ablations, and unsupported_or_rejected_claims; do not replace them with prose strings.
@@ -645,7 +643,10 @@ def model_paper_reading_with_attempts(
                     input_budget=input_budget,
                 )
             )
-            if isinstance(exc, (ReaderExplanationError, ReaderContextError, SourceReferenceError)):
+            if isinstance(exc, (ReaderExplanationError, SourceReferenceError)) or (
+                isinstance(exc, ReaderContextError)
+                and (not exc.format_error or response_schema is not None or attempt_index == 2)
+            ):
                 exc.reader_attempts = [dataclass_to_dict(attempt) for attempt in attempts]
                 raise
             if response_schema is not None:
@@ -759,8 +760,8 @@ def parse_paper_reading(
         reader_explanation=_parse_reader_explanation(
             reading_data.get("reader_explanation", {}),
         ),
-        evaluation_context=_parse_evaluation_context(
-            reading_data.get("evaluation_context"), artifact,
+        evaluation_context=_reader_evaluation_context(
+            reading_data, claim_unit_data, artifact,
             claim_units={unit.claim_id: unit for unit in claim_units
                          if unit.claim_id in explicit_ids},
             require_references=require_source_references,
@@ -814,6 +815,62 @@ def _require_explanation_bindings(
                 raise ReaderExplanationError(
                     f"{section.name} has duplicate or unknown support IDs."
                 )
+
+
+def _reader_evaluation_context(
+    reading_data: dict, claim_data: object, artifact: Artifact, *,
+    claim_units: dict[str, ClaimUnit], require_references: bool,
+) -> EvaluationContext:
+    items = claim_data if isinstance(claim_data, list) else []
+    inline = any(isinstance(item, dict) and "evaluation_roles" in item for item in items)
+    if "evaluation_context" in reading_data or not (require_references or inline):
+        if inline:
+            raise ReaderContextError("Do not mix inline roles and a separate evaluation index.")
+        return _parse_evaluation_context(
+            reading_data.get("evaluation_context"), artifact, claim_units=claim_units,
+            require_references=require_references,
+        )
+
+    references: dict[str, list[str]] = {key: [] for key in EVALUATION_DIMENSIONS}
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        field_name = f"claim_units[{index}].evaluation_roles"
+        kind = item.get("claim_kind")
+        if "evaluation_roles" not in item:
+            if kind == "fact":
+                raise ReaderContextError(f"{field_name} is required on facts.", format_error=True)
+            continue
+        roles = item["evaluation_roles"]
+        if kind in NON_FACT_CLAIM_KINDS and roles == []:
+            continue
+        shape = f"roles_type={type(roles).__name__}"
+        if isinstance(roles, list):
+            shape += f", roles_count={len(roles)}"
+        if kind != "fact":
+            raise ReaderContextError(
+                f"{field_name} is only allowed on facts ({shape}).", format_error=True,
+            )
+        if not isinstance(roles, list):
+            raise ReaderContextError(
+                f"{field_name} must be an array ({shape}).", format_error=True,
+            )
+        if any(role not in EVALUATION_DIMENSIONS for role in roles):
+            raise ReaderContextError(
+                f"{field_name} contains an unknown role ({shape}).", format_error=True,
+            )
+        if not roles:
+            continue
+        identity = item.get("claim_id")
+        unit = claim_units.get(identity.strip()) if isinstance(identity, str) else None
+        if unit is None or unit.claim_kind != "fact" or not unit.evidence:
+            raise ReaderContextError(
+                f"{field_name} requires an explicit anchored fact ({shape})."
+            )
+        # A repeated role adds no fact, evidence, or coverage requirement.
+        for role in dict.fromkeys(roles):
+            references[role].append(unit.claim_id)
+    return EvaluationContext(claim_references=references)
 
 
 def _parse_evaluation_context(
@@ -1440,8 +1497,14 @@ def _claim_unit_text(unit: ClaimUnit) -> str:
     return f"{prefix} {text}"
 
 
-def _claim_unit_prefix(section: str) -> str:
+def canonical_claim_section(section: str) -> str:
+    """Use the same experimental section for presentation and coverage checks."""
     normalized = section.strip().casefold().replace("-", "_").replace(" ", "_")
+    return "experiment" if normalized in {"experiments", "evaluation"} else normalized
+
+
+def _claim_unit_prefix(section: str) -> str:
+    normalized = canonical_claim_section(section)
     prefixes = {
         "problem": "Problem:",
         "problem_solution": "Problem:",
@@ -1449,8 +1512,6 @@ def _claim_unit_prefix(section: str) -> str:
         "solution": "Solution:",
         "mechanism": "Solution:",
         "experiment": "Experiment:",
-        "experiments": "Experiment:",
-        "evaluation": "Experiment:",
         "related_work": "Related work:",
         "related_work_analysis": "Related work:",
         "novelty": "Related work:",

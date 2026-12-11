@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+EVALUATION_DIMENSIONS = ("data_construction", "available_inputs", "outcome_measurement")
+NON_FACT_CLAIM_KINDS = ("interpretation", "novelty", "limitation", "critique", "essence")
+
 
 def paper_reading_response_schema(
     *, facts_only: bool = False, source_ids: list[str] | None = None,
@@ -31,9 +34,6 @@ def paper_reading_response_schema(
     )})
     if facts_only:
         explanation = obj()
-    context = obj(**{key: texts for key in (
-        "data_construction", "available_inputs", "outcome_measurement",
-    )})
     role_values = array(obj(name=text, supporting_claim_ids=texts))
     method_flow = obj(operations=array(obj(scope=text, operation_claim_id=text,
         inputs=role_values, outputs=role_values, conditions=role_values)),
@@ -44,6 +44,13 @@ def paper_reading_response_schema(
         obj(kind={"type": "string", "enum": ["operation", "condition", "precedes"]},
             from_claim_id={"type": ["string", "null"]},
             to_claim_id={"type": ["string", "null"]}),
+    ]}
+    claim_fields = dict(claim_id=text, section=text, text=text, evidence=evidence,
+                        publishable_default={"type": "boolean"}, method=method_assertion)
+    claim = {"anyOf": [
+        obj(**claim_fields, claim_kind={"type": "string", "enum": ["fact"]},
+            evaluation_roles=array({"type": "string", "enum": list(EVALUATION_DIMENSIONS)})),
+        obj(**claim_fields, claim_kind={"type": "string", "enum": list(NON_FACT_CLAIM_KINDS)}),
     ]}
     reading = obj(
         title=text,
@@ -62,16 +69,13 @@ def paper_reading_response_schema(
             binding_status={"type": "string",
                             "enum": ["text_bound", "unresolved", "source_conflict"]},
         )),
-        evaluation_context=context,
         method_flow=method_flow,
         limitations=obj(explicit_limitations=texts, inferred_weaknesses=texts, future_work=texts,
                         evidence=evidence),
         critical_assessment=obj(overclaiming_risk=text, weak_evaluations=texts,
                                 missing_ablations=texts, bottom_line=text, evidence=evidence),
         plain_language_example=text, essence=text,
-        claim_units=array(obj(claim_id=text, section=text, claim_kind=text, text=text,
-                              evidence=evidence, publishable_default={"type": "boolean"},
-                              method=method_assertion)),
+        claim_units=array(claim),
         reader_explanation=explanation,
     )
     return {**obj(deep_readings={**array(reading), "minItems": 1, "maxItems": 1},

@@ -58,7 +58,9 @@ def source_response(content: str, messages: list[Message]) -> str:
         if isinstance(body, dict) and "method_flow" not in body:
             # Old doubles with no method proposal still propose no operations.
             body["method_flow"] = {"operations": [], "links": [], "gaps": []}
-        if isinstance(body, dict) and "evaluation_context" not in body:
+        if (isinstance(body, dict) and "evaluation_context" not in body
+                and not any(isinstance(unit, dict) and "evaluation_roles" in unit
+                            for unit in body.get("claim_units", []))):
             body["evaluation_context"] = {key: [] for key in (
                 "data_construction", "available_inputs", "outcome_measurement")}
     return json.dumps(result, ensure_ascii=False)

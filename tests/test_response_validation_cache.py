@@ -151,14 +151,14 @@ def test_writer_rejects_invalid_content_before_caching(tmp_path: Path) -> None:
         _compose_reading(reading, [claim], cache, model="offline")
     assert not list(cache.cache_dir.glob("*.json"))
     for _ in range(2):
-        prose, _ = _compose_reading(reading, [claim], cache, model="offline")
+        prose = _compose_reading(reading, [claim], cache, model="offline")
         assert prose.experiment_interpretation
     assert underlying.calls == 2 and cache.hit_count == 1
     saved = next(cache.cache_dir.glob("*.json"))
     record = json.loads(saved.read_text())
     record["content"] = "{}"
     saved.write_text(json.dumps(record))
-    prose, _ = _compose_reading(reading, [claim], cache, model="offline")
+    prose = _compose_reading(reading, [claim], cache, model="offline")
     assert prose.experiment_interpretation and underlying.calls == 3
 
 

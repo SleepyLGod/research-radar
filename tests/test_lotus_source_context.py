@@ -71,12 +71,16 @@ def test_caption_entity_is_reviewable_not_guessed_to_be_a_method_row(dataset: st
     assert not fact_is_reviewed(checked[0])
 
 
-@pytest.mark.parametrize("wrong", ["value", "dataset"])
-def test_wrong_row_value_or_missing_dataset_stays_nonreviewable(wrong: str) -> None:
+@pytest.mark.parametrize(("wrong", "expected"), [
+    ("value", ClaimStatus.UNSUPPORTED), ("dataset", ClaimStatus.NEEDS_REVIEW),
+])
+def test_wrong_row_value_is_rejected_but_missing_dataset_is_reviewable(
+    wrong: str, expected: ClaimStatus,
+) -> None:
     artifact, claim = table_input(wrong_value=wrong == "value", wrong_dataset=wrong == "dataset")
     checked, _, _ = apply_anchor_resolution([claim], artifact)
-    assert checked[0].status == ClaimStatus.UNSUPPORTED
-    assert not is_evidence_review_candidate(checked[0], artifact)
+    assert checked[0].status == expected
+    assert is_evidence_review_candidate(checked[0], artifact) is (wrong == "dataset")
 
 
 @pytest.mark.parametrize("status", ["supported", "unsupported", "needs_review"])
@@ -107,17 +111,17 @@ def test_caption_role_ambiguity_cannot_hide_a_missing_model_identity() -> None:
     artifact, claim = table_input()
     claim = replace(claim, text=claim.text + " The model is Llama-70B.")
     checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert checked[0].status == ClaimStatus.UNSUPPORTED
+    assert checked[0].status == ClaimStatus.NEEDS_REVIEW
     assert resolutions[0].reason == "anchor missing key entities: Llama-70B"
-    assert not is_evidence_review_candidate(checked[0], artifact)
+    assert is_evidence_review_candidate(checked[0], artifact)
 
 
 def test_caption_cannot_substitute_for_missing_column_mapping() -> None:
     artifact, claim = table_input()
     artifact = replace(artifact, text=artifact.text.replace("Method Score", "Method Score Extra"))
     checked, _, _ = apply_anchor_resolution([claim], artifact)
-    assert checked[0].status == ClaimStatus.UNSUPPORTED
-    assert not is_evidence_review_candidate(checked[0], artifact)
+    assert checked[0].status == ClaimStatus.NEEDS_REVIEW
+    assert not checked[0].is_publishable()
 
 
 def test_caption_does_not_hide_a_known_method_quoted_from_another_row() -> None:
@@ -130,6 +134,47 @@ def test_caption_does_not_hide_a_known_method_quoted_from_another_row() -> None:
     assert checked[0].status == ClaimStatus.UNSUPPORTED
     assert resolutions[0].reason == "table anchor row missing method entity: LOTUS"
     assert not is_evidence_review_candidate(checked[0], artifact)
+
+
+@pytest.mark.parametrize(("text", "quote", "assertion", "expected"), [
+    ("D!\"ETL improved recall by 67%.", "D!\"ETL improved recall by 67%.",
+     "DocETL improved recall by 67%.", "needs_review"),
+    ("D!\"ETL improved recall by 67%.", "D!\"ETL improved recall by 67%.",
+     "DocETL improved recall by 70%.", "failed"),
+    ("Table 2: Contract extraction\nMethod F1 Recall\nD!\"ETL 0.477 0.719\nLOTUS 0.393 0.471",
+     "D!\"ETL 0.477 0.719\nLOTUS 0.393 0.471",
+     "On CUAD, DocETL had F1 0.477 while LOTUS had F1 0.393.", "needs_review"),
+    ("Table 2: Contract extraction\nMethod Precision Recall\n"
+     "D!\"ETL 0.401 0.719\nAryn 0.450 0.370",
+     "D!\"ETL 0.401 0.719\nAryn 0.450 0.370",
+     "Aryn had precision 0.450 while DocETL had 0.401.", "needs_review"),
+    ("Table 2: Contract extraction\nMethod Precision Recall\n"
+     "D!\"ETL 0.401 0.719\nAryn 0.450 0.370",
+     "D!\"ETL 0.401 0.719\nAryn 0.450 0.370",
+     "Aryn had precision 0.370 while DocETL had 0.401.", "failed"),
+    ("Table 2: Contract extraction\nMethod F1 Recall\nLOTUS 0.393 0.471\nAryn 0.379 0.370",
+     "LOTUS 0.393 0.471\nAryn 0.379 0.370",
+     "On CUAD, LOTUS had F1 0.471.", "failed"),
+    ("Table 2: Contract extraction\nMethod F1 Recall\nDocETL 0.477 0.719\nLOTUS 0.393 0.471",
+     "LOTUS 0.393 0.471", "On CUAD, DocETL had F1 0.393.", "failed"),
+    ("D!\"ETL improved recall by 67%.", "D!\"ETL improved recall by 67%.",
+     "OtherSystem improved recall by 67%.", "needs_review"),
+    ("The system improved recall by 67%.", "The system improved recall by 67%.",
+     "DocETL improved recall by 67%.", "needs_review"),
+])
+def test_pdf_entity_ambiguity_does_not_bypass_literal_evidence(
+    text: str, quote: str, assertion: str, expected: str,
+) -> None:
+    artifact, claim = table_input()
+    artifact = replace(artifact, content_type="application/pdf",
+        text=f"[page 1]\nDocETL is evaluated on CUAD.\n\n[page 2]\n{text}\n")
+    claim = replace(claim, text=f"Experiment: {assertion}",
+                    evidence=[replace(claim.evidence[0], quote=quote)])
+    checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
+    assert resolutions[0].status == expected
+    assert is_evidence_review_candidate(checked[0], artifact) is (expected == "needs_review")
+    assert checked[0].evidence == claim.evidence
+    assert not checked[0].is_publishable()
 
 
 def conflict_control() -> tuple[Artifact, dict, str, dict]:

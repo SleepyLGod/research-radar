@@ -19,6 +19,7 @@ from research_radar.analysis.paper_reading import (
     ParagraphReview,
     ReaderExplanation,
     ReaderExplanationParagraph,
+    canonical_claim_section,
     evaluation_context_payload,
 )
 from research_radar.analysis.paper_sections import (
@@ -100,6 +101,7 @@ def uncovered_context(
 
 def publication_coverage_requirements(
     claims: list[Claim], reading: PaperReading, *, source_claims: list[Claim] | None = None,
+    require_result_support: bool = False,
 ) -> dict[str, list[str]]:
     """Index already reviewed method, setup and declared results once for writing and review."""
     required = context_coverage_requirements(claims, source_url=reading.source_url,
@@ -116,12 +118,73 @@ def publication_coverage_requirements(
                 if c.metadata.get("paper_reading", {}).get("claim_id") == identity
                 and {e.source_url for e in c.evidence} == {reading.source_url}
                 and c.is_publishable()]
-            if len(same_source) != 1 or len(approved) > 1:
+            if (len(same_source) != 1 or len(approved) > 1
+                    or (require_result_support and not approved)):
                 raise AnalysisError(
                     "Experimental result has unavailable or ambiguous factual support.")
             if approved:
                 required.setdefault("experiment_interpretation", []).append(identity)
     return {section: list(dict.fromkeys(ids)) for section, ids in required.items()}
+
+
+@dataclass(frozen=True)
+class PublicationReadingPlan:
+    """Coverage and unresolved experimental evidence for one reviewed paper."""
+
+    required: dict[str, list[str]]
+    missing_results: tuple[str, ...]
+    unscoped_evaluation_claim_ids: tuple[str, ...]
+
+    @property
+    def gaps(self) -> dict[str, tuple[str, ...]]:
+        """Distinguish incomplete comparisons from unverified evaluation scope."""
+        return {key: values for key, values in (
+            ("missing_result_ids", self.missing_results),
+            ("unscoped_evaluation_claim_ids", self.unscoped_evaluation_claim_ids),
+        ) if values}
+
+
+def plan_publication_reading(
+    approved: list[Claim], reading: PaperReading, *, source_claims: list[Claim],
+) -> PublicationReadingPlan:
+    """Plan Chinese prose from approved facts without treating role tags as approval."""
+    refs = reading.evaluation_context.claim_references
+    required = (context_coverage_requirements(approved, source_url=reading.source_url)
+                if refs is None else {})
+    catalog: dict[str, int] = {}
+    for claim in source_claims:
+        identity = claim.metadata.get("paper_reading", {}).get("claim_id")
+        if identity and {a.source_url for a in claim.evidence} == {reading.source_url}:
+            catalog[identity] = catalog.get(identity, 0) + 1
+    ids = {c.metadata.get("paper_reading", {}).get("claim_id") for c in approved
+           if c.is_publishable() and {a.source_url for a in c.evidence} == {reading.source_url}}
+    roles = list(dict.fromkeys(i for group in (refs or {}).values() for i in group))
+    results = reading.experimental_results
+    referenced = {i for result in results for i in result.supporting_claim_ids}
+    if any(catalog.get(i) != 1 for i in set(roles) | referenced):
+        raise AnalysisError("Publication has missing or ambiguous same-paper fact identities.")
+    missing = tuple(result.result_id for result in results if not result.supporting_claim_ids
+                    or not ids.issuperset(result.supporting_claim_ids))
+    has_experiments = bool(results) or any(
+        canonical_claim_section(unit.section) == "experiment" and unit.claim_id in ids
+        for unit in reading.claim_units
+    )
+    # An unlinked setup gap is not evidence against any particular comparison.
+    unscoped = (
+        tuple(i for i in roles if i not in ids and i not in referenced) if has_experiments else ()
+    )
+    if method_ids := method_claim_ids(reading.method_flow):
+        required.setdefault("solution_walkthrough", []).extend(method_ids)
+    experiment = [i for i in roles if i in ids]
+    experiment.extend(i for result in results if result.result_id not in missing
+                      for i in result.supporting_claim_ids)
+    if experiment:
+        required.setdefault("experiment_interpretation", []).extend(experiment)
+    return PublicationReadingPlan(
+        {section: list(dict.fromkeys(values)) for section, values in required.items()},
+        missing,
+        unscoped,
+    )
 
 
 @dataclass(frozen=True)

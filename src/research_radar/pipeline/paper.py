@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -14,12 +15,14 @@ from research_radar.analysis.localization import (
     localization_status_from_attempts,
     localize_report_content,
 )
+from research_radar.analysis.method_flow import MethodFlow, method_claim_ids, reviewed_method_flow
 from research_radar.analysis.model_cache import (
     merge_cache_deltas,
     provider_cache_delta,
     provider_cache_stats,
 )
 from research_radar.analysis.paper_reading import (
+    PaperReading,
     reading_to_dict,
     render_deep_reading_report,
 )
@@ -31,7 +34,9 @@ from research_radar.analysis.paper_sections import (
 from research_radar.analysis.providers import LLMProvider
 from research_radar.analysis.public_style import audit_public_writing_text
 from research_radar.analysis.reader_input import ReaderInputError
+from research_radar.analysis.reading_review import PublicationReadingPlan, plan_publication_reading
 from research_radar.analysis.review import (
+    fact_is_reviewed,
     model_review_publishable_claims,
     review_publication_facts,
     reviewed_analysis_claims,
@@ -42,7 +47,7 @@ from research_radar.config import AppConfig, TopicConfig
 from research_radar.evidence.ledger import write_claims, write_evidence
 from research_radar.exceptions import AnalysisError, ResearchRadarError
 from research_radar.ingestion.router import ingest_source
-from research_radar.models import RunManifest, SourceCandidate, SourceType, dataclass_to_dict
+from research_radar.models import Claim, RunManifest, SourceCandidate, SourceType, dataclass_to_dict
 from research_radar.pipeline.progress import ProgressWriter
 from research_radar.pipeline.reporting import failure_route, render_review_report, write_failed_run
 from research_radar.pipeline.runtime import build_runtime_summary
@@ -166,6 +171,8 @@ def run_paper(
     review_provider = verifier or reader
     review_model = verifier_model or model
     verified_facts = report_language == "zh" and bool(reading.claim_units)
+    required_coverage = None
+    gaps: dict[str, tuple[str, ...]] = {}
     if verified_facts:
         write_jsonl(run_dir / "readings.jsonl", [reading_to_dict(reading)])
         progress.record("verifier", "started", scope="facts", provider=review_provider.name,
@@ -193,6 +200,20 @@ def run_paper(
         write_text(run_dir / "fact_review.json", fact_review.raw_feedback or "{}")
         progress.record("verifier", "succeeded", scope="facts",
                         reviewed_count=fact_review.reviewed_count)
+        reviewed = [claim for claim in claims if fact_is_reviewed(claim)]
+        plan = plan_publication_reading(reviewed, reading, source_claims=claims)
+        gaps = plan.gaps
+        scoped_reading, scoped_claims, coverage = _scope_paper_publication(
+            reading, reviewed, plan, gaps,
+        )
+        required_coverage = {reading.source_url: coverage}
+        if gaps:
+            reading, claims = scoped_reading, scoped_claims
+            write_json(run_dir / "publication_gaps.json", {reading.source_url: gaps})
+            if not claims:
+                exc = AnalysisError("No reviewed content remains; see publication_gaps.json.")
+                write_failed_run(run_dir, manifest, "compose", None, None, exc)
+                raise exc
     display_reading = reading
     display_claims = claims
     localization_attempts = []
@@ -216,6 +237,7 @@ def run_paper(
             model=localization_model,
             language=report_language,
             verified_facts=verified_facts,
+            required_coverage=required_coverage,
         )
         display_reading = localization.readings[0] if localization.readings else reading
         display_claims = localization.claims
@@ -270,7 +292,12 @@ def run_paper(
                 artifacts=[artifact],
                 analysis_claims=claims,
                 require_fact_receipts=report_language == "zh",
+                required_coverage=required_coverage,
+                allow_partial_prose=verified_facts,
             )
+            if omitted := review_result.omitted_sections.get(reading.source_url):
+                gaps["final_prose_sections"] = tuple(omitted)
+                write_json(run_dir / "publication_gaps.json", {reading.source_url: gaps})
             display_claims = review_result.claims
             display_reading = review_result.readings[0]
             claims = reviewed_analysis_claims(claims, display_claims)
@@ -325,6 +352,7 @@ def run_paper(
             "reading_count": 1,
             "analysis_language": ANALYSIS_LANGUAGE,
             "report_language": report_language,
+            **({"publication_status": "partial"} if gaps else {}),
             "localization": {
                 "attempt_count": len(localization_attempts),
                 "status": localization_status_from_attempts(localization_attempts),
@@ -361,15 +389,26 @@ def run_paper(
     write_evidence(run_dir / "evidence.jsonl", claims)
     write_jsonl(run_dir / "review_findings.jsonl", findings)
     write_jsonl(run_dir / "verification_actions.jsonl", verification_actions)
-    deep_reading_report = render_deep_reading_report(
-        [display_reading],
-        display_claims,
-        language=report_language,
-    )
     paper_brief = render_paper_brief(
         display_reading,
         display_claims,
         language=report_language,
+        reviewed_prose_only=verified_facts,
+    )
+    if gaps:
+        note = "> **部分完成。** 未核实的内容未纳入正文。"
+        if missing := gaps.get("missing_result_ids"):
+            note += f" 实验核验未完成，已省略 {len(missing)} 组结果。"
+        if gaps.get("unscoped_evaluation_claim_ids"):
+            note += " 部分实验口径尚未核实。"
+        if gaps.get("method_flow"):
+            note += " 方法流程还有未核实的步骤或关系。"
+        if gaps.get("final_prose_sections"):
+            note += " 正文已略去未通过终审的段落。"
+        first, _, rest = paper_brief.partition("\n")
+        paper_brief = f"{first}\n\n{note} 详见 [核验缺口](publication_gaps.json)。\n{rest}"
+    deep_reading_report = paper_brief if verified_facts else render_deep_reading_report(
+        [display_reading], display_claims, language=report_language,
     )
     style_findings = [
         *audit_public_writing_text(
@@ -414,6 +453,44 @@ def run_paper(
     progress.record("run", "completed")
     write_json(run_dir / "runtime_summary.json", build_runtime_summary(progress.events))
     return run_dir
+
+
+def _scope_paper_publication(
+    reading: PaperReading, reviewed: list[Claim], plan: PublicationReadingPlan,
+    gaps: dict[str, tuple[str, ...]],
+) -> tuple[PaperReading, list[Claim], dict[str, list[str]]]:
+    """Remove unsupported result groups from the ordinary writing and final review inputs."""
+    results = [r for r in reading.experimental_results if r.result_id not in plan.missing_results]
+    shared = {i for result in results for i in result.supporting_claim_ids}
+    withheld = {i for result in reading.experimental_results
+                if result.result_id in plan.missing_results for i in result.supporting_claim_ids}
+    claims = [c for c in reviewed
+              if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld - shared]
+    flow = reading.method_flow
+    if method_claim_ids(flow):
+        try:
+            reviewed_method_flow(flow, claims, source_url=reading.source_url)
+        except AnalysisError as exc:
+            # Keep independently verified method facts, not unsupported order or roles.
+            gaps["method_flow"] = (str(exc),)
+            withheld_links = {claim_id for link in flow.links
+                              if not link.review or link.review.status != "supported"
+                              for claim_id in link.supporting_claim_ids}
+            claims = [c for c in claims
+                      if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld_links]
+            flow = MethodFlow()
+    ids = {c.metadata.get("paper_reading", {}).get("claim_id") for c in claims}
+    refs = reading.evaluation_context.claim_references
+    context = reading.evaluation_context if refs is None else replace(
+        reading.evaluation_context,
+        claim_references={key: [claim_id for claim_id in values if claim_id in ids]
+                          for key, values in refs.items()},
+    )
+    coverage = {key: [claim_id for claim_id in values if claim_id in ids]
+                for key, values in plan.required.items()
+                if key != "solution_walkthrough" or "method_flow" not in gaps}
+    return replace(reading, experimental_results=results, evaluation_context=context,
+                   method_flow=flow), claims, coverage
 
 
 def build_direct_paper_source(url: str) -> SourceCandidate:

@@ -74,6 +74,7 @@ class ModelReviewResult:
     readings: list[PaperReading] = field(default_factory=list)
     source_hashes: dict[str, str] = field(default_factory=dict)
     revision_audit: dict | None = None
+    omitted_sections: dict[str, list[str]] = field(default_factory=dict)
 
 
 class PublicationReviewError(AnalysisError):
@@ -116,13 +117,11 @@ def review_publication_facts(
 ) -> ModelReviewResult:
     """Reuse the Verifier before writing; retain its independently bound fact decisions."""
     candidates = []
+    structured = getattr(provider, "supports_response_schema", False)
     for claim in claims:
         sources = [a for a in artifacts if {e.source_url for e in claim.evidence}
                    == {a.source.url}]
-        if len(sources) == 1 and is_evidence_review_candidate(claim, sources[0]):
-            if not getattr(provider, "supports_response_schema", False):
-                raise AnalysisError(
-                    "Pending evidence requires target-bound structured fact review.")
+        if structured and len(sources) == 1 and is_evidence_review_candidate(claim, sources[0]):
             # Private input projection only. No caller sees it without complete explicit decisions.
             claim = replace(claim, status=ClaimStatus.SUPPORTED, metadata={**claim.metadata,
                 "fact_review_admission": {**claim.metadata["evidence_review_candidate"],
@@ -358,6 +357,8 @@ def model_review_publishable_claims(
     analysis_claims: list[Claim] | None = None,
     previous_review: dict | None = None,
     require_fact_receipts: bool = True,
+    required_coverage: dict[str, dict[str, list[str]]] | None = None,
+    allow_partial_prose: bool = False,
 ) -> ModelReviewResult:
     """Review only claims that remain publishable after deterministic gates."""
 
@@ -401,9 +402,11 @@ def model_review_publishable_claims(
     approved_facts = [c for c in source_facts if fact_is_reviewed(c)]
     # English review plans coverage from eligible candidates; it approves them in the same call.
     coverage_facts = approved_facts if require_fact_receipts else review_claims
-    required_coverage = {r.source_url: publication_coverage_requirements(
-        coverage_facts, r, source_claims=source_facts) if final_review else {}
-        for r in readings or []}
+    if required_coverage is None:
+        required_coverage = {r.source_url: publication_coverage_requirements(
+            coverage_facts, r, source_claims=source_facts,
+            require_result_support=not require_fact_receipts) if final_review else {}
+            for r in readings or []}
     if final_review:
         for reading in readings or []:
             if reading.method_flow.has_role_review:
@@ -449,14 +452,24 @@ def model_review_publishable_claims(
     reviewed_readings = apply_explanation_decisions(
         method_readings, reviewed, _parse_payload(raw_feedback), source_urls=source_urls,
         required_coverage=required_coverage)
+    omitted_sections: dict[str, list[str]] = {}
     for reading in reviewed_readings:
         public = {s.name: [p for p in getattr(reading.reader_explanation, s.name)
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
                   for s in fields(ReaderExplanation)}
-        if missing := uncovered_context(required_coverage.get(reading.source_url, {}), public):
+        if allow_partial_prose and any(public.values()):
+            omitted_sections[reading.source_url] = [
+                section for section, paragraphs in public.items()
+                if len(paragraphs) != len(getattr(reading.reader_explanation, section))
+            ]
+            continue
+        missing = uncovered_context(required_coverage.get(reading.source_url, {}), public)
+        if missing or allow_partial_prose:
+            message = ("Final report omitted reviewed context coverage: "
+                       + json.dumps(missing, ensure_ascii=False) if missing
+                       else "Final review approved no Chinese prose.")
             raise PublicationReviewError(
-                "Final report omitted reviewed context coverage: "
-                + json.dumps(missing, ensure_ascii=False),
+                message,
                 raw_feedback=raw_feedback, claims=reviewed, readings=reviewed_readings,
             )
     return ModelReviewResult(
@@ -470,6 +483,7 @@ def model_review_publishable_claims(
         ),
         skipped_count=skipped_count,
         readings=reviewed_readings,
+        omitted_sections=omitted_sections,
     )
 
 

@@ -52,6 +52,7 @@ def public_explanation(
     claims: list[Claim],
     *,
     source_url: str = "",
+    include_fallbacks: bool = True,
 ) -> tuple[dict[str, str], ExplanationAudit]:
     """Publish explicitly reviewed prose, otherwise retain verified-claim fallbacks."""
 
@@ -59,7 +60,7 @@ def public_explanation(
         claims = [c for c in claims if {a.source_url for a in c.evidence} == {source_url}]
     counts = Counter(c.metadata.get("paper_reading", {}).get("claim_id") for c in claims)
     # Approved IDs establish reference eligibility, not that the paragraph follows from them.
-    fallbacks = explanation_fallbacks(claims)
+    fallbacks = explanation_fallbacks(claims) if include_fallbacks else {}
     public = {}
     kept_count = 0
     fallback_count = 0
@@ -73,7 +74,7 @@ def public_explanation(
         public[key] = "\n\n".join(kept) or fallbacks.get(key, "")
         # Preserve independently reviewed facts lost with rejected prose, once only.
         # Never salvage a sentence from that prose or inherit its approval.
-        if kept:
+        if kept and include_fallbacks:
             lost_ids = {claim_id for p in getattr(explanation, key)
                         if not paragraph_is_public(p, claims, source_url=source_url)
                         for claim_id in p.supporting_claim_ids} - covered

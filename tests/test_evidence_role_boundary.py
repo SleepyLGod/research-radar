@@ -71,7 +71,7 @@ def test_specific_names_and_versions_are_still_required(text: str) -> None:
     artifact, original = saved_case("c29")
     claim = replace(original, text=text)
     checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "failed"
+    assert resolutions[0].status == "needs_review"
     assert not checked[0].is_publishable()
 
 
@@ -108,7 +108,7 @@ def test_acronym_fragment_does_not_hide_a_wrong_version() -> None:
         evidence=[EvidenceAnchor(artifact.source.url, quote)],
     )
     checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "failed"
+    assert resolutions[0].status == "needs_review"
     assert not checked[0].is_publishable()
 
 

@@ -340,7 +340,7 @@ def test_metric_and_model_names_are_not_treated_as_numeric_values() -> None:
     assert [resolution.status for resolution in resolutions] == ["matched", "matched"]
 
 
-def test_anchor_completeness_requires_key_entities() -> None:
+def test_unmatched_key_entities_require_semantic_review() -> None:
     artifact = _artifact(
         "[page 7]\n"
         "Unless otherwise stated, we use Qwen2.5-7B-Instruct as the default LLM backbone."
@@ -364,7 +364,7 @@ def test_anchor_completeness_requires_key_entities() -> None:
 
     resolutions = resolve_claim_anchors([claim], artifact)
 
-    assert resolutions[0].status == "failed"
+    assert resolutions[0].status == "needs_review"
     assert resolutions[0].reason == "anchor missing key entities: all-MiniLM-L6-v2"
 
 
@@ -442,7 +442,7 @@ def test_table_window_can_complete_late_numeric_experiment_anchor() -> None:
 
     resolutions = resolve_claim_anchors([claim], artifact)
 
-    assert resolutions[0].status == "matched"
+    assert resolutions[0].status == "needs_review"
     assert "Table 7: LOCOMO results with Qwen2.5-7B-Instruct." in (
         resolutions[0].resolved_quote or ""
     )
@@ -472,7 +472,7 @@ def test_table_window_does_not_complete_wrong_benchmark_claim() -> None:
 
     resolutions = resolve_claim_anchors([claim], artifact)
 
-    assert resolutions[0].status == "failed"
+    assert resolutions[0].status == "needs_review"
     assert resolutions[0].reason == "anchor missing key entities: LONGMEMEVAL"
 
 

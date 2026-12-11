@@ -276,7 +276,17 @@ def test_actual_pipeline_preserves_method_review_before_writing(
     if broken_link:
         with pytest.raises(AnalysisError):
             execute()
-        assert order == ["reader", "verifier"]
+        if entry == "paper":
+            assert order == ["reader", "verifier", "writer"]
+            prompt = json.loads(writer.requests[0][1].content.split(
+                "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
+            offered = {fact["claim_id"] for fact in prompt["candidate_facts"]}
+            rejected = {i for link in data["method_flow"]["links"]
+                        for i in link["supporting_claim_ids"]}
+            assert not offered.intersection(rejected)
+            assert not list(tmp_path.rglob("paper.md"))
+        else:
+            assert order == ["reader", "verifier"]
         assert not list(tmp_path.rglob("article_draft.json"))
         return
     run = execute()
