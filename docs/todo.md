@@ -7,20 +7,40 @@ drive the research model.
 
 ## Current State
 
-Updated 2026-11-07. Shared source changes are **unreleased**; the published v0.3.0b1
+2026-11-18 follow-up (unreleased): FrugalGPT v1 passed the revised Reader contract and ran
+fact review, but stopped before Chinese writing. Replaying the saved decisions separates
+37 verified facts from four experimental result groups missing approved support. The source
+now plans Chinese coverage once for writing and final review. An affected paper stays out of
+completed deep reads; a mixed daily run can retain other final-reviewed papers in
+`local_review_preview.md` without creating a delivery draft, registering a successful report,
+or advancing source history. This is offline-validated, not a new final FrugalGPT report
+or new packaged-App acceptance.
+
+2026-11-21 source review: offline regression tests cover mixed-report and failed-run export
+boundaries. An offline MemConflict control reproduced a report silently omitting the unapproved
+macro-averaging convention when the Reader supplied no explicit comparison group. The shared
+Chinese publication plan now records that gap separately and does not mark the reading complete.
+No live incident or unsupported number was observed. See the
+[research-judgment acceptance checklist](research-judgment-acceptance.md).
+
+Updated 2026-12-11. Shared source changes are **unreleased**; the published v0.3.0b1
 App/DMG has not been rebuilt with them.
 
 - **Implemented:** complete extracted Reader input and explicit budget declarations; scoped
   schemas, exact source/table/method bindings, factual review, one bounded source-selected
   amendment, Chinese composition and final-language review. CLI and App share Python services.
-- **Latest real report:** the saved LOTUS Chinese candidate completed final review without
+- **Latest real report:** DocETL's saved Chinese candidate passed two Codex final-review
+  batches, retaining 17 paragraphs and 39 supporting facts. The report is partial and the
+  original fact receipts are unchanged. This was a final-only continuation, not a fresh
+  end-to-end run. See [DocETL acceptance](chinese-publication.md#docetl-acceptance).
+- **Earlier LOTUS acceptance:** the saved LOTUS Chinese candidate completed final review without
   rewriting its 56 translations or 15 paragraphs: five Codex `gpt-6-luna/xhigh` launches,
   about 12 minutes 8 seconds, no Reader/Writer rerun or direct HTTP request. Internal CLI
   requests, serving weights, usage and cost remain unknown.
 - **Earlier two-paper acceptance:** saved MemConflict and MemGuide materials completed the
   shared fact/write/final path with the documented local revisions. This is separate from
   the LOTUS final-only run, not the latest full fresh-paper acceptance.
-- **Acceptance limits:** neither saved-material run establishes a fresh same-version normal
+- **Acceptance limits:** these saved-material runs do not establish a fresh same-version normal
   CLI end-to-end run or packaged-App acceptance. Operator-declared byte estimates are not
   measured server context capacity. Existing real configurations and packages are unchanged.
 - **Current offline repairs:** plain and schema Verifiers receive the prior assertion/evidence
@@ -105,16 +125,20 @@ Earlier failures and test totals remain history, not repeated current blockers.
 
 ### Next: Normal-Configuration Research Acceptance
 
-1. Close out this reviewed source and its offline regressions. Keep source commits distinct from
-   installed App/DMG and from private report artifacts.
-2. Before another real run, agree a normal CLI configuration, exact routes and complete budget.
-   Saved-extraction fact/write/final acceptance is complete; fresh Reader and discovery-to-report
-   acceptance under production hard estimates remain unverified.
-3. Judge the resulting reports against source methods, conditions, key comparisons, limitations
-   and readability. Model agreement and passing fact counts are not quality scores.
-4. Broader agent-memory and semantic-query-processing material and its knowledge organization
-   follow that acceptance. Recommended reader selection and NVIDIA comparisons remain task-specific
-   evaluations, not automatic catalog routing. Any new service use requires its own authorization.
+1. Close out the offline fixes for method-only gaps and daily prose, then review the local diff. Keep
+   source changes separate from installed packages, developer caches and private artifacts.
+2. Freeze a concise agent-memory baseline and use the
+   [acceptance checklist](research-judgment-acceptance.md). A fresh Reader has reached fact
+   review, but a normal-configuration fresh-paper Chinese report is not yet accepted.
+3. Agree the exact model routes, budget and stop conditions before one live run. Judge
+   the usefulness of the updated research judgment, not the claim count or model agreement.
+4. Extend the evidence-backed judgment into the topic workspace only after this trial is useful.
+   Model routing, automatic organization and a new package are separate decisions.
+
+**DocETL evidence follow-up:** revisit contract accuracy (Table 2), game reviews (Table 4),
+declassified articles (Table 5), and BioDEX (Table 6) only when the missing comparison matters
+to a research decision. Bind the exact metric, method and value against the original table.
+Do not rerun the paper just to fill these gaps.
 
 The [earlier model-evaluation roadmap](acceptance-history.md#earlier-model-evaluation-roadmap-2026-10-29)
 is retained for background, not as a requirement to repeat completed tests.

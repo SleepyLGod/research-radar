@@ -280,9 +280,19 @@ on cache hits. A schema request cannot make an invalid singleton answer publisha
 
 ### Experimental Context and One Verifier Call
 
-Reader `evaluation_context` has three optional lists: `data_construction`, `available_inputs`
-and `outcome_measurement`. Each item has text and source evidence. Older records leave these
-unknown; the entries are unverified proposals, never additional public claims.
+The Reader marks source-backed facts with `evaluation_roles`: `data_construction`,
+`available_inputs` or `outcome_measurement`. Other claim kinds cannot carry roles. The parser
+builds the existing `evaluation_context` index for review and prose coverage, so the Reader no
+longer returns a separate list of claim IDs. Saved index and legacy text/evidence records
+remain readable. A role is a proposal, not factual approval or proof of coverage.
+Repeating an allowed role on the same anchored fact leaves that index unchanged. Non-facts
+are instructed to omit the field; the inline parser treats an explicit empty array on a
+recognized non-fact kind as no annotation. A missing role array on a fact, an invalid role,
+a nonempty or malformed role field on a non-fact, or a tagged fact without source evidence
+still fails validation. For a supplied field, the diagnostic includes its type and, for arrays,
+item count rather than echoing the role values. Readers without a requested schema can reuse the
+existing single format retry for inline role shape errors. The replacement goes through full
+validation; evidence and reference failures do not gain a retry.
 
 Daily and single-paper production paths pass full source-addressed extracted texts, their
 hashes, these proposals, eligible claims and exact explanation paragraphs into the existing

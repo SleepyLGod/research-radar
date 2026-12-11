@@ -391,8 +391,8 @@ evidence index; old results with that index remain readable. Atomic claims, exac
 supporting claim IDs, experimental conditions and caveats are still required. Rejected judgments
 from either the outer response or its deep-reading object are retained as unsupported audit
 records, never promoted to public claims.
-Optional `evaluation_context` lists preserve source-backed data construction, available inputs
-and outcome-measurement conditions for review, not as automatically approved claims. The existing
+The Reader marks source-backed data construction, available inputs and outcome measurement on
+the facts themselves. These roles guide review and prose coverage, not automatic approval. The existing
 Verifier call now receives full extracted paper text and exact paragraphs as well as eligible
 claims. Its exact model therefore needs a sufficient `reader_contexts` declaration too; missing
 capacity stops rather than truncating. Larger complete inputs can increase request cost.
@@ -403,11 +403,17 @@ Strict parsing and evidence checks remain mandatory. See [output boundaries and 
 acceptance](reader-output-reliability.md). A translated paragraph does not inherit approval for
 different English text. For an uncached successful run, English uses one Verifier pass;
 Chinese with structured facts uses one fact review before writing and one final review of
-the exact Chinese claims and paragraphs. Chinese composition uses one body request per paper
-plus a shared claim/display request when needed. Daily figure-caption translation can add one
-later localization request. Reader, search, repair and transport attempts are separate.
-Missing required coverage or unusable required translations stop publication. Optional prose
-without approval may be omitted or fall back to approved final-language facts. See
+the exact Chinese paragraphs and their original supporting facts. Structured Chinese composition
+uses one body request per paper, without translating the fact ledger. Daily figure-caption
+translation can add a later request. Reader, search, repair and transport attempts are separate.
+In the structured Chinese single-paper brief, paragraphs rejected at final review are omitted.
+If other paragraphs pass, the brief is marked partial and the original verified facts remain
+in the evidence trail, not as substitute prose. A gap in the method flow alone does not block
+supported experiments or limitations. An invalid final response or no approved Chinese prose
+still produces no single-paper brief. Structured Chinese daily reading sections and their
+standalone Markdown use the same approved prose. Papers without approved paragraphs remain
+outside the deep-read count; the Reader's original summary remains in the audit data.
+Daily coverage and delivery requirements remain in place. See
 [complete integration and offline-quality limits](chinese-publication.md).
 For compatible older responses, a prose string in a note-list field is preserved as one list
 entry rather than silently discarded; it is not split, rewritten or promoted into atomic claims.

@@ -1,7 +1,7 @@
 # Chinese Publication: Contracts And Acceptance
 
-Status: unreleased source, updated 2026-11-06. This page describes the current implementation
-and latest acceptance. Earlier failed or superseded runs remain in the
+Status: unreleased source, updated 2026-12-11. Implementation changes below were exercised
+offline unless identified as live. Earlier failed or superseded runs remain in the
 [dated history](chinese-publication-history.md); their stopping conditions are not current results.
 
 ## Current Acceptance And Request Boundaries
@@ -42,6 +42,32 @@ transport retry, JSON/quote repair, NVIDIA request or delivery was performed.
 
 ## Shared Publication Contract
 
+For new Chinese runs with structured facts, the Writer and final Verifier use the same
+post-fact-review coverage. Reader role labels are not approval. When a paper
+has experimental material but an indexed condition is unverified and not linked to a specific
+comparison, `publication_gaps.json` records the unresolved scope separately. The planner does
+not assume which comparison depends on that condition. A paper with an unresolved comparison
+still stays out of completed daily deep reads. A mixed daily
+run may leave a private `local_review_preview.md` containing the remaining final-reviewed
+papers and the omitted papers' links. That run is not a successful public report: it writes no
+delivery draft and does not advance source history. Invalid responses and service failures
+are not converted into previews.
+
+For a single-paper run, independently verified facts continue through regular Chinese writing
+and final review even when only the method flow lacks approval. The missing flow is recorded
+without reconstructing steps or order from isolated facts; evidence offered for a rejected
+connection remains in the fact audit, not the writing input. If at least one paragraph passes
+a complete final review, only approved paragraphs enter the brief. Missing results, scope,
+and omitted sections are marked separately. If nothing passes or the final response is invalid,
+no brief is produced. Existing daily required-coverage and delivery gates remain in place.
+An unidentified name in an otherwise matched quote is eligible for existing structured fact
+review, not approval. Missing values, unmatched quotes and definite row/column mismatches still
+fail locally.
+
+Without a completed article draft, `compose wechat` rejects runs marked failed or missing
+comparison evidence rather than rendering their audit claims. Unmarked legacy claim-only
+runs remain compatible.
+
 The existing single-paper and daily pipelines retain one research implementation:
 
 1. Reader receives the complete available extracted paper, instructions and schema. Unknown
@@ -50,14 +76,17 @@ The existing single-paper and daily pipelines retain one research implementation
    footnotes, comparison scope and experimental conditions. Local eligibility is not approval.
 3. Chinese factual composition first obtains explicit fact/method decisions against original sources.
    Method actions, materials and links retain distinct identities; two true actions do not prove order.
-4. The writer uses eligible facts to prepare Chinese claims and bound narrative paragraphs. Required
-   method/condition/result coverage and quantity fidelity are checked before final review. Indices
-   guide organization but do not force a coherent procedure into disconnected notes.
-5. Final review evaluates the exact Chinese assertions and paragraphs, including translation,
+4. The writer uses eligible facts to compose bound Chinese paragraphs, not a translated copy
+   of the fact ledger. The original fact text and anchors do not change. Internal prefixes are
+   handled by code. Required method, condition and result coverage is checked against the prose
+   and its exact fact IDs.
+5. Final review evaluates the exact Chinese paragraphs and their underlying facts, including
    scope and source contradictions. A valid claim ID alone does not approve a paragraph. Missing,
    foreign or invalid required decisions cannot be cached as a complete review or publish the prose.
-6. Public rendering retains approved paragraphs and conservative, final-language fact fallbacks.
-   Original explanations, rejected material and candidates remain audit records, not public approval.
+6. Structured Chinese single-paper and daily reports render only approved reading paragraphs.
+   The daily standalone reading Markdown uses the same projection. A paper with no approved
+   paragraph does not count as a daily deep read. Facts and original quotes remain in the
+   evidence trail. Reader summaries and rejected writing remain in the saved audit records.
 
 English retains one Verifier stage; structured Chinese uses fact review before writing and final
 review after writing. Each stage can require multiple requests if production hard-budget planning
@@ -66,10 +95,33 @@ no target or comparison evidence may be silently dropped to fit. One target that
 the declaration stops the plan before any request. Exact supported fact receipts may be reused
 only while their target and evidence binding remain unchanged; final prose is reviewed afresh.
 
-For an uncached successful Chinese run, composition uses one body request per paper plus a shared
-claim/display request when needed. Daily figure-caption translation can add a later request.
+For an uncached successful structured Chinese run, writing uses one body request per paper.
+Legacy localization can use a separate display request, and daily figure-caption translation
+can add a later request.
 Reader, search, optional quote repair and provider transport retries are separate costs.
 These are stage descriptions, not a fixed call budget for arbitrary inputs.
+
+## DocETL Acceptance
+
+The earlier continuation reused 45 receipts and approved 11 additional facts. That attempt
+stopped on the old duplicate-translation quantity/prefix check; its exact writer reply was
+not retained. After removing the duplicate translation, one real DeepSeek writing request
+produced 17 paragraphs from 39 scoped facts. Its first final-review launch failed during
+local Codex initialization before a receipt was returned. A later final-only continuation
+reused that exact candidate and completed two Codex `gpt-6-luna/xhigh` batches in 3 minutes
+43 seconds, with no Reader, Writer, or direct HTTP call in that continuation.
+
+All 17 paragraphs and 39 supporting facts passed the final review. The original 56 fact
+receipts stayed unchanged. The delivered report is marked partial: it omits the unverified
+contract accuracy, game reviews, declassified articles and BioDEX comparisons, and does not
+claim to cover the whole method. Those are evidence follow-ups, not required repairs to ship
+the supported text. This demonstrates saved-material publication, not a new Reader or an
+end-to-end ordinary CLI or App run.
+
+Offline controls cover the cases the real report did not exercise: a rejected cost paragraph
+is absent from the body while its independently verified figures remain in the evidence trail;
+a method-only gap does not suppress a separate verified experiment; and daily output does not
+replace rejected paragraphs with original facts or Reader summaries.
 
 ## Remaining Quality Limits
 
