@@ -29,7 +29,22 @@ App/DMG has not been rebuilt with them.
 - **Implemented:** complete extracted Reader input and explicit budget declarations; scoped
   schemas, exact source/table/method bindings, factual review, one bounded source-selected
   amendment, Chinese composition and final-language review. CLI and App share Python services.
-- **Latest real report:** DocETL's saved Chinese candidate passed two Codex final-review
+- **Fresh-paper CLI baseline (`6f23f39`):** the normal single-paper CLI, with an isolated
+  configuration, read arXiv `2610.00366v1` from the original PDF through final review and wrote a
+  partial Chinese report. It took about 17 minutes 12 seconds (four DeepSeek HTTP attempts, four
+  Codex launches). The report retained reviewed prose but omitted three result groups; this is
+  evidence that the path completes, not a full report-quality pass.
+- **Reader-only comparison (`f41b37e`):** DeepSeek `deepseek-flash/high` and Codex
+  `gpt-6.2-sol/high` read the same saved full text of arXiv `2610.00366v1` with the same prompt
+  and parser. Both parsed on the first attempt (one DeepSeek HTTP request in about 4m 10s, one
+  Sol CLI launch in about 4m 46s). Both separated the three recall contrasts and kept recall
+  distinct from answer accuracy. Sol cited the Table 1 setup and the abstract for the explicitly
+  labeled 95% interval, and flagged the Table 2 and answer-failure inconsistencies. DeepSeek
+  alone noted the Table 6 rounding discrepancy. Both applied the 95% label to two other contrasts
+  without explicit support in their selected sources. Sol bound key conditions more completely
+  in this one trial; this is not a general ranking or a full CLI acceptance. No Verifier or Writer
+  ran, and no report was produced.
+- **DocETL final-only acceptance:** DocETL's saved Chinese candidate passed two Codex final-review
   batches, retaining 17 paragraphs and 39 supporting facts. The report is partial and the
   original fact receipts are unchanged. This was a final-only continuation, not a fresh
   end-to-end run. See [DocETL acceptance](chinese-publication.md#docetl-acceptance).
@@ -38,11 +53,13 @@ App/DMG has not been rebuilt with them.
   about 12 minutes 8 seconds, no Reader/Writer rerun or direct HTTP request. Internal CLI
   requests, serving weights, usage and cost remain unknown.
 - **Earlier two-paper acceptance:** saved MemConflict and MemGuide materials completed the
-  shared fact/write/final path with the documented local revisions. This is separate from
-  the LOTUS final-only run, not the latest full fresh-paper acceptance.
-- **Acceptance limits:** these saved-material runs do not establish a fresh same-version normal
-  CLI end-to-end run or packaged-App acceptance. Operator-declared byte estimates are not
-  measured server context capacity. Existing real configurations and packages are unchanged.
+  shared fact/write/final path with the documented local revisions. These were saved-material
+  continuations, not fresh-paper runs.
+- **Acceptance limits:** `f9865d7` (retrieval depth and query count parsing) and `f41b37e`
+  (withholding results that lose required context during final review) passed offline regression
+  only: 2,596 Python tests passed, with two opt-in tests skipped. There is no fresh end-to-end
+  result on those fixes or packaged-App acceptance for them. Operator-declared byte estimates
+  are not measured server context capacity. Existing real configurations and packages are unchanged.
 - **Current offline repairs:** plain and schema Verifiers receive the prior assertion/evidence
   for amended facts. Reader amendment and subsequent Verifier failures retain their actual
   route in progress, manifest and audit records. These two fixes have no new live acceptance.
@@ -64,7 +81,7 @@ App/DMG has not been rebuilt with them.
   [implementation and offline acceptance](superpowers/plans/2026-11-07-knowledge-material-coverage.md).
 - **Manual App checks deferred:** VoiceOver, multiple displays, accessibility appearance,
   and help dismissal/focus remain open; offline tests do not replace them.
-- **Latest offline verification:** material coverage and scoped bridge/native reads now have
+- **Offline App/material-coverage verification:** scoped bridge/native reads have
   regressions, including invalidation while the ledger read is pending and retention of the
   existing graph/camera. Full Python: 2,540 passed, two existing opt-in frozen-engine tests
   skipped; Swift: 414 tests in 76 suites passed. Ruff, privacy, diff, bundle/signature checks and
@@ -125,15 +142,17 @@ Earlier failures and test totals remain history, not repeated current blockers.
 
 ### Next: Normal-Configuration Research Acceptance
 
-1. Close out the offline fixes for method-only gaps and daily prose, then review the local diff. Keep
-   source changes separate from installed packages, developer caches and private artifacts.
-2. Freeze a concise agent-memory baseline and use the
-   [acceptance checklist](research-judgment-acceptance.md). A fresh Reader has reached fact
-   review, but a normal-configuration fresh-paper Chinese report is not yet accepted.
-3. Agree the exact model routes, budget and stop conditions before one live run. Judge
-   the usefulness of the updated research judgment, not the claim count or model agreement.
-4. Extend the evidence-backed judgment into the topic workspace only after this trial is useful.
-   Model routing, automatic organization and a new package are separate decisions.
+1. Offline source close-out is complete. Keep source changes separate from installed packages,
+   developer caches and private artifacts.
+2. Use the saved partial report from `6f23f39` as the normal CLI baseline. Do not repeat that run
+   just to update its status. The two later fixes have offline regressions but no live end-to-end
+   acceptance; the Reader-only comparison did not exercise either fix.
+3. The Reader-only comparison is complete. Do not rerun this paper just to compare models.
+   Keep the default unchanged; try Sol as an explicit Reader choice on the next important paper
+   the user already wants to read. Consider a default change only if the advantage repeats.
+4. If release review needs fresh end-to-end evidence on the latest source, choose an unread paper
+   and use the [acceptance checklist](research-judgment-acceptance.md). Topic knowledge changes,
+   automatic organization and packaging remain separate decisions.
 
 **DocETL evidence follow-up:** revisit contract accuracy (Table 2), game reviews (Table 4),
 declassified articles (Table 5), and BioDEX (Table 6) only when the missing comparison matters
