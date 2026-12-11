@@ -15,7 +15,11 @@ from research_radar.analysis.method_flow import (
     reviewed_method_flow,
 )
 from research_radar.analysis.model_cache import CachedLLMProvider
-from research_radar.analysis.paper_reading import PaperReading, ReaderExplanation
+from research_radar.analysis.paper_reading import (
+    PaperReading,
+    ReaderExplanation,
+    ReaderExplanationParagraph,
+)
 from research_radar.analysis.paper_sections import PaperReadingPacket
 from research_radar.analysis.prompts import verifier_prompt
 from research_radar.analysis.providers import LLMProvider, Message
@@ -453,17 +457,21 @@ def model_review_publishable_claims(
         method_readings, reviewed, _parse_payload(raw_feedback), source_urls=source_urls,
         required_coverage=required_coverage)
     omitted_sections: dict[str, list[str]] = {}
-    for reading in reviewed_readings:
+    for index, reading in enumerate(reviewed_readings):
         public = {s.name: [p for p in getattr(reading.reader_explanation, s.name)
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
                   for s in fields(ReaderExplanation)}
-        if allow_partial_prose and any(public.values()):
-            omitted_sections[reading.source_url] = [
-                section for section, paragraphs in public.items()
-                if len(paragraphs) != len(getattr(reading.reader_explanation, section))
-            ]
-            continue
-        missing = uncovered_context(required_coverage.get(reading.source_url, {}), public)
+        required = required_coverage.get(reading.source_url, {})
+        if allow_partial_prose:
+            final_reading, public = _scope_final_results(reading, public, required)
+            if any(public.values()):
+                reviewed_readings[index] = final_reading
+                omitted_sections[reading.source_url] = [
+                    section for section, paragraphs in public.items()
+                    if len(paragraphs) != len(getattr(reading.reader_explanation, section))
+                ]
+                continue
+        missing = uncovered_context(required, public)
         if missing or allow_partial_prose:
             message = ("Final report omitted reviewed context coverage: "
                        + json.dumps(missing, ensure_ascii=False) if missing
@@ -485,6 +493,28 @@ def model_review_publishable_claims(
         readings=reviewed_readings,
         omitted_sections=omitted_sections,
     )
+
+
+def _scope_final_results(
+    reading: PaperReading, public: dict[str, list[ReaderExplanationParagraph]],
+    required: dict[str, list[str]],
+) -> tuple[PaperReading, dict[str, list[ReaderExplanationParagraph]]]:
+    """Keep comparisons only while their explicit facts are covered by public prose."""
+    results = reading.experimental_results
+    while results:
+        missing = set(uncovered_context(required, public).get("experiment_interpretation", []))
+        kept = [r for r in results if missing.isdisjoint(r.supporting_claim_ids)]
+        if len(kept) == len(results):
+            break
+        shared = {i for r in kept for i in r.supporting_claim_ids}
+        withheld = {i for r in results for i in r.supporting_claim_ids} - shared
+        public = {section: [p for p in paragraphs if withheld.isdisjoint(p.supporting_claim_ids)]
+                  for section, paragraphs in public.items()}
+        results = kept  # A removed paragraph can also carry a surviving result's context.
+    if results != reading.experimental_results:
+        reading = replace(reading, experimental_results=results,
+                          reader_explanation=ReaderExplanation(**public))
+    return reading, public
 
 
 def _target_review_contract() -> str:

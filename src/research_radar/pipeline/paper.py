@@ -295,11 +295,19 @@ def run_paper(
                 required_coverage=required_coverage,
                 allow_partial_prose=verified_facts,
             )
-            if omitted := review_result.omitted_sections.get(reading.source_url):
+            final_reading = review_result.readings[0]
+            retained_results = {r.result_id for r in final_reading.experimental_results}
+            withheld_results = tuple(r.result_id for r in display_reading.experimental_results
+                                     if r.result_id not in retained_results)
+            omitted = review_result.omitted_sections.get(reading.source_url)
+            if omitted:
                 gaps["final_prose_sections"] = tuple(omitted)
+            if withheld_results:
+                gaps["missing_result_ids"] = gaps.get("missing_result_ids", ()) + withheld_results
+            if omitted or withheld_results:
                 write_json(run_dir / "publication_gaps.json", {reading.source_url: gaps})
             display_claims = review_result.claims
-            display_reading = review_result.readings[0]
+            display_reading = final_reading
             claims = reviewed_analysis_claims(claims, display_claims)
             if report_language != "zh":
                 reading = display_reading

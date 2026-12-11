@@ -517,7 +517,8 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
         assert order == ["reader", "review", "writer", "review"]
         gaps = json.loads((run / "publication_gaps.json").read_text())
         assert gaps == {
-            artifact.source.url: {"final_prose_sections": ["experiment_interpretation"]},
+            artifact.source.url: {"final_prose_sections": ["experiment_interpretation"],
+                                  "missing_result_ids": ["comparison"]},
         }
         body = (run / "paper.md").read_text().split("## 证据链")[0]
         assert "不含未来会话" in body and "宏平均" not in body and "top-3" not in body
@@ -536,6 +537,78 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
         assert ("top-3" in body) is not comparison
     assert not (run / "local_review_preview.md").exists()
     assert not (run / "article_draft.json").exists()
+
+
+@pytest.mark.parametrize("reject_condition", ["fact", "paragraph", None])
+def test_final_review_keeps_only_comparisons_with_their_required_conditions(
+    reject_condition: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    artifact, response, chinese, _ = paper_control("memguide")
+    body = response["deep_readings"]
+    anchors = {unit["claim_id"]: unit["evidence"] for unit in body["claim_units"]}
+    body["experimental_results"] = [
+        {"result_id": "jga", "question": "How does MemGuide perform with Mistral-7B?",
+         "conditions": ["Confirmation-type responses"], "metric": "JGA",
+         "observations": [{"subject": "MemGuide", "value": "0.80"}],
+         "comparison_scope": ["Mistral-7B reader"], "uncertainty": [],
+         "supporting_claim_ids": ["e1", "e2"], "evidence": anchors["e2"],
+         "source_kind": "text", "source_label": "Evaluation", "physical_page": None,
+         "binding_status": "text_bound"},
+        {"result_id": "single-session", "question": "What does the single-session variant keep?",
+         "conditions": ["Single-session variant"], "metric": "QA memory",
+         "observations": [{"subject": "Single-session variant", "value": "retained"}],
+         "comparison_scope": ["Single-session variant"], "uncertainty": [],
+         "supporting_claim_ids": ["l1"], "evidence": anchors["l1"],
+         "source_kind": "text", "source_label": "Single-session variant", "physical_page": None,
+         "binding_status": "text_bound"},
+    ]
+    condition = "实验使用 MS-TOD 中带有确认型回复标注的会话。"
+    score = "在 Mistral-7B 设置下，MemGuide 的 JGA 从 0.73 升至 0.80。"
+    independent = "单会话变体保留问答记忆，但关闭缺失槽位引导筛选。"
+    chinese["reader_explanation"]["experiment_interpretation"] = [
+        {"text": condition, "supporting_claim_ids": ["e1"]},
+        {"text": score, "supporting_claim_ids": ["e2"]},
+        {"text": independent, "supporting_claim_ids": ["l1"]},
+    ]
+
+    class Reviewer(Reviewing):
+        def complete_with_schema(self, *args, **kwargs):
+            result = super().complete_with_schema(*args, **kwargs)
+            if len(self.requests) != 2 or reject_condition is None:
+                return result
+            decisions = json.loads(result.content)
+            key, = [k for k, target in self.requests[-1][2].items()
+                    if target["kind"] == reject_condition and (
+                        target.get("claim_id") == "e1" if reject_condition == "fact"
+                        else target["text"] == condition)]
+            decisions["decisions"][key]["status"] = "needs_review"
+            return replace(result, content=json.dumps(decisions))
+
+    order: list[str] = []
+    monkeypatch.setattr(paper, "ingest_source", lambda *_: artifact)
+    run = paper.run_paper(tmp_path, parse_config({"topics": [{"id": "memory",
+        "queries": ["agent memory"]}]}), "memory", artifact.source.url,
+        Reading(response, order), model="offline", verifier=Reviewer(order),
+        verifier_model="offline", localizer=Writing(chinese, order),
+        localization_model="offline", language="zh")
+
+    assert order == ["reader", "review", "writer", "review"]
+    for filename in ("paper.md", "deep_reading.md"):
+        prose = (run / filename).read_text().split("## 证据链")[0]
+        assert (score in prose) is (reject_condition is None)
+        assert (condition in prose) is (reject_condition is None)
+        assert independent in prose and "识别当前任务还缺哪些槽位" in prose
+    final = json.loads((run / "localized_readings.jsonl").read_text())
+    assert [result["result_id"] for result in final["experimental_results"]] == (
+        ["single-session"] if reject_condition else ["jga", "single-session"])
+    gap_path = run / "publication_gaps.json"
+    if reject_condition:
+        gaps = json.loads(gap_path.read_text())[artifact.source.url]
+        assert gaps == {"final_prose_sections": ["experiment_interpretation"],
+                        "missing_result_ids": ["jga"]}
+        assert score in (run / "publication_candidates.jsonl").read_text()
+    else:
+        assert not gap_path.exists()
 
 
 def _add_comparison(response: dict) -> None:
