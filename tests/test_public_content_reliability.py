@@ -108,19 +108,20 @@ def test_single_paper_reading_json_is_not_a_valid_verifier_result(
 @pytest.mark.parametrize(
     "feedback",
     [
+        None,
         "not JSON",
         '{"decisions": []}',
         '{"decisions": [{"claim_index": 1, "status": "maybe"}]}',
     ],
 )
-def test_daily_invalid_verifier_has_no_public_deep_read(
+def test_daily_missing_or_invalid_verifier_has_no_public_deep_read(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    feedback: str,
+    feedback: str | None,
 ) -> None:
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     reader = SequenceProvider([_deep_reading_claim_units_json()])
-    verifier = SequenceProvider([feedback])
+    verifier = SequenceProvider([feedback]) if feedback is not None else None
     monkeypatch.setattr(
         daily,
         "ingest_source",
@@ -141,9 +142,14 @@ def test_daily_invalid_verifier_has_no_public_deep_read(
     assert draft["metadata"]["deep_read_count"] == 0
     assert draft["metadata"]["research_outcome"]["status"] == "incomplete"
     assert draft["claims"] == []
+    assert "passed verification" not in (run / "daily.md").read_text()
     assert "Memory benchmarks reward unsupported answers." not in (run / "wechat.html").read_text(
         encoding="utf-8"
     )
+    if verifier is None:
+        assert read_jsonl(run / "deep_claims.jsonl")[0]["status"] == "supported"
+        assert read_jsonl(run / "claims.jsonl")[0]["status"] == "needs_review"
+        return
     assert any(
         finding["metadata"]["kind"].startswith("model_review_")
         for finding in read_jsonl(run / "review_findings.jsonl")

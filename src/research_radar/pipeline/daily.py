@@ -73,6 +73,7 @@ from research_radar.ingestion.router import ingest_source
 from research_radar.models import (
     Artifact,
     Claim,
+    ClaimStatus,
     ReviewFinding,
     RunManifest,
     SourceCandidate,
@@ -582,6 +583,18 @@ def run_daily(
                 progress.record("artifacts", "failed", scope="publication_coverage", error=str(exc))
                 write_failed_run(run_dir, manifest, "compose", None, None, exc)
                 raise exc
+
+    if deep_required and verifier is None and any(c.is_publishable() for c in claims):
+        # Preserve the Reader's local matches in deep_claims, not as reviewed facts.
+        reason = "No Verifier configured; local evidence matches remain unreviewed."
+        claims = [
+            replace(c, status=ClaimStatus.NEEDS_REVIEW, rationale=reason)
+            if c.is_publishable() else c
+            for c in claims
+        ]
+        findings.append(ReviewFinding(
+            severity="warning", message=reason, metadata={"kind": "verifier_not_configured"},
+        ))
 
     display_readings = readings
     display_claims = claims

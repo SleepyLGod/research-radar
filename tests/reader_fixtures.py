@@ -94,6 +94,14 @@ class SequenceProvider:
         return ModelResponse(content=source_response(self.responses.pop(0), messages), model=model)
 
 
+def supporting_verifier(count: int = 7) -> SequenceProvider:
+    """Approve the seven claims in _deep_reading_json or a specified fixture count."""
+    return SequenceProvider([json.dumps({"decisions": [
+        {"claim_index": i, "status": "supported", "reason": "Fixture evidence matches."}
+        for i in range(1, count + 1)
+    ]})])
+
+
 DEEP_READING_FIXTURE_TEXT = """
 Agent memory systems require grounded retrieval.
 Require cited memory evidence before crediting answers.

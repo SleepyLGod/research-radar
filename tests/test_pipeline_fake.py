@@ -8,6 +8,7 @@ from reader_fixtures import (
     _deep_reading_claim_units_json,
     _deep_reading_json,
     missing_anchor_reading,
+    supporting_verifier,
 )
 from reader_fixtures import OfflineStaticProvider as StaticProvider
 
@@ -421,6 +422,7 @@ def test_daily_repo_precision_gate_keeps_only_serious_repositories(
         "agent-memory",
         [RepoPrecisionConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -477,6 +479,7 @@ def test_daily_precision_gate_keeps_only_required_phrase_papers(
         "agent-memory",
         [PrecisionGateConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -522,6 +525,7 @@ def test_daily_pipeline_writes_deep_reading_outputs(monkeypatch, tmp_path: Path)
         "agent-memory",
         [FakeConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -657,6 +661,7 @@ def test_daily_pipeline_repairs_deep_reading_anchor(
         "agent-memory",
         [FakeConnector()],
         deep_reader=reader,
+        verifier=supporting_verifier(1),
         deep_model="fake-reader",
         deep_limit=1,
         anchor_repair_provider=repair,
@@ -1566,6 +1571,7 @@ def test_daily_public_sources_are_curated_without_changing_audit(
         "rag-systems",
         [MixedRagPublicSourcesConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -1766,6 +1772,7 @@ def test_daily_pipeline_writes_selected_figure_metadata(
         "agent-memory",
         [FakeConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
