@@ -4,8 +4,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_publication_composition import Composer, candidates
-from test_review_targets import SchemaReviewer
+from publication_fixtures import Composer, candidates
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.model_cache import CachedLLMProvider

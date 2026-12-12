@@ -8,89 +8,13 @@ from pathlib import Path
 
 import pytest
 from method_contract_controls import control
-from test_review_evidence_selection import mixed_claim, selection_reply
+from publication_fixtures import Composer
+from review_fixtures import SchemaReviewer, expand_presentation, mixed_claim, selection_reply
 
 from research_radar.analysis.paper_reading import parse_paper_reading, validate_paper_reading
 from research_radar.analysis.reading_review import build_reading_review_context
 from research_radar.analysis.review_targets import ReviewTargets, build_review_targets
 from research_radar.exceptions import AnalysisError
-
-
-def expand_presentation(payload: dict) -> dict:
-    """Decode test request data only; never infer or modify a model response or its decisions."""
-    records = payload["source_records"]
-    context = payload["source_context"]
-    tables: dict[str, dict] = {}
-    packets = {packet["packet_id"]: packet["source_parts"]
-               for source in context.get("full_sources", [])
-               if isinstance(packet := source.get("reading_packet"), dict)}
-
-    def expand(value: object) -> object:
-        if isinstance(value, list):
-            return [expand(item) for item in value]
-        if not isinstance(value, dict):
-            return value
-        if set(value) == {"source_record_ref"}:
-            return expand(records[value["source_record_ref"]])
-        if set(value) == {"source_value_ref"}:
-            return context["source_values"][value["source_value_ref"]]
-        if set(value) == {"$"}:
-            ref = value["$"]
-            if ref.startswith("v"):
-                return context["source_values"][ref]
-            assert ref.startswith("s")
-            return expand(records[ref])
-        if set(value) == {"source_parts_ref"}:
-            packet, first, last = value["source_parts_ref"]
-            parts = packets[packet]
-            positions = {key: i for i, (key, _) in enumerate(parts)}
-            assert positions[first] <= positions[last]
-            return "".join(text for _, text in parts[positions[first]:positions[last] + 1])
-        if {"packet_id", "section_rows", "source_parts"} <= value.keys():
-            lines = value["section_prefix"].split("\n")
-            for i, role, page, reason, heading, span in value["section_rows"]:
-                lines.extend([f"[chunk {i}] role={value['roles'][role]} "
-                              f"pages={value['pages'][page]} reason={value['reasons'][reason]}",
-                              f"Section: {heading}; source span: {span}", ""])
-            return ("\n".join(lines) + "\nSOURCE TEXT\n"
-                    + "".join(text for _, text in value["source_parts"]) + "\nEND SOURCE TEXT\n")
-        if set(value) == {"field_names", "field_rows"}:
-            fields = value["field_names"]
-            assert len(fields) == len(set(fields))
-            return [expand(dict(zip(fields, row, strict=True))) for row in value["field_rows"]]
-        if "cell_ref" in value:
-            alias, identity = value["cell_ref"]
-            if alias not in tables:
-                tables[alias] = expand(context["table_sources"][context["table_aliases"][alias]])
-            table = tables[alias]
-            cell, = [item for item in table["cells"] if item["cell_id"] == identity]
-            shared = {k: cell[k] for k in ("cell_id", "row_headers", "column_headers", "value")}
-            if value.get("table_scope"):
-                shared.update({k: table[k] for k in ("table_id", "source_url",
-                    "source_text_sha256", "document_sha256", "physical_page")})
-            return shared | {k: expand(v) for k, v in value.items()
-                             if k not in {"cell_ref", "table_scope"}}
-        if "span_ref" in value:
-            span = expand(records[value["span_ref"]])
-            shared = {k: span[k] for k in ("source_text_sha256", "start", "end")}
-            shared[value.get("span_literal", "text")] = span["literal"]
-            return shared | {k: expand(v) for k, v in value.items()
-                             if k not in {"span_ref", "span_literal"}}
-        return {key: ([expand(records[ref]) for ref in item]
-                     if key == "evidence" and isinstance(item, list)
-                     and all(isinstance(ref, str) for ref in item)
-                     else {choice: expand(records[ref]) for choice, ref in item.items()}
-                     if key == "direct_evidence" and isinstance(item, dict)
-                     and all(isinstance(ref, str) for ref in item.values())
-                     else expand(item)) for key, item in value.items()}
-
-    decoded = {"source_context": expand({k: v for k, v in context.items()
-                                         if k not in {"table_aliases", "source_values"}}),
-               "targets": expand(payload["targets"])}
-    for target in decoded["targets"].values():
-        if target["kind"] in ("fact", "paragraph"):
-            target["text"] = target.pop("assertion")["text"]
-    return decoded
 
 
 def paper_contract(name: str) -> tuple[ReviewTargets, str]:
@@ -366,8 +290,6 @@ def test_presentation_does_not_sanitize_a_bad_positive_into_an_approval() -> Non
 
 
 def test_shared_production_review_sends_compact_payload_but_saves_canonical_audit() -> None:
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.review import model_review
 
     provider = SchemaReviewer()
@@ -385,8 +307,6 @@ def test_shared_production_review_sends_compact_payload_but_saves_canonical_audi
 
 
 def test_new_prompt_caches_only_itself_not_a_previous_unfactored_prompt(tmp_path: Path) -> None:
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.model_cache import CachedLLMProvider
     from research_radar.analysis.providers import Message
     from research_radar.analysis.review import model_review
@@ -422,8 +342,6 @@ def test_presentation_fails_on_malformed_records_without_dropping_or_overwriting
 
 
 def test_plain_json_reviewer_keeps_its_existing_request_contract() -> None:
-    from test_publication_composition import Composer
-
     from research_radar.analysis.review import model_review
 
     provider = Composer({"decisions": [{"claim_index": 1, "status": "supported",

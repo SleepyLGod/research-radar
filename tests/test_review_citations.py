@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_review_evidence_selection import mixed_claim
+from review_fixtures import mixed_claim, selection_reply
 
 from research_radar.analysis.review_targets import (
     ReviewContractError,
@@ -14,13 +14,6 @@ from research_radar.analysis.review_targets import (
     build_review_targets,
     validate_review_response,
 )
-
-
-def citations_reply(contract: ReviewTargets, *, status: str = "supported") -> dict:
-    """Explicit test judgments; only the offered references are cited."""
-    return {"decisions": {key: {"status": status, "reason": "Offline editorial control.",
-        "evidence_refs": list(target["direct_evidence"])}
-        for key, target in contract.targets.items()}}
 
 
 def v3_schema(contract: ReviewTargets) -> dict:
@@ -49,7 +42,7 @@ def test_new_schema_requires_short_citations_not_one_boolean_per_offered_record(
 
 def test_subset_citations_preserve_exact_raw_text_and_canonical_proof_identity() -> None:
     contract = build_review_targets([mixed_claim()], "")
-    reply = citations_reply(contract)
+    reply = selection_reply(contract)
     key = next(iter(contract.targets))
     chosen = next(iter(contract.targets[key]["direct_evidence"]))
     reply["decisions"][key]["evidence_refs"] = [chosen]
@@ -63,31 +56,38 @@ def test_subset_citations_preserve_exact_raw_text_and_canonical_proof_identity()
     assert result["structured_review"]["targets"] == contract.targets
 
 
-@pytest.mark.parametrize("bad", ["duplicate", "unknown", "wrong_type", "object", "empty_positive"])
-def test_invalid_citations_are_rejected_without_deduplication_or_inference(bad: str) -> None:
+@pytest.mark.parametrize(("refs", "code"), [
+    (None, "review_invalid_decision_fields"),
+    (["not-offered"], "review_invalid_evidence_refs"),
+    ([1], "review_invalid_evidence_refs"),
+    ({}, "review_invalid_evidence_refs"),
+    ([], "review_supported_without_evidence"),
+])
+def test_invalid_citations_cannot_authorize_a_target(refs: object, code: str) -> None:
     contract = build_review_targets([mixed_claim()], "")
-    reply = citations_reply(contract)
-    row = next(iter(reply["decisions"].values()))
-    if bad == "duplicate":
-        row["evidence_refs"].append(row["evidence_refs"][0])
-    elif bad == "unknown":
-        row["evidence_refs"] = ["not-offered"]
-    elif bad == "wrong_type":
-        row["evidence_refs"] = [1]
-    elif bad == "object":
-        row["evidence_refs"] = {}
+    reply = selection_reply(contract)
+    row, = reply["decisions"].values()
+    if refs is None:
+        del row["evidence_refs"]
     else:
-        row["evidence_refs"] = []
-    before = copy.deepcopy(reply)
-    with pytest.raises(ReviewContractError):
+        row["evidence_refs"] = refs
+    with pytest.raises(ReviewContractError, match=code):
         contract.normalize(json.dumps(reply))
-    assert reply == before
+
+
+def test_duplicate_citations_are_not_deduplicated() -> None:
+    contract = build_review_targets([mixed_claim()], "")
+    reply = selection_reply(contract)
+    row, = reply["decisions"].values()
+    row["evidence_refs"] = [row["evidence_refs"][0]] * 2
+    with pytest.raises(ReviewContractError, match="review_invalid_evidence_refs"):
+        contract.normalize(json.dumps(reply))
 
 
 @pytest.mark.parametrize("status", ["needs_review", "unsupported", "speculative"])
 def test_nonpublic_status_can_abstain_without_fabricating_a_citation(status: str) -> None:
     contract = build_review_targets([mixed_claim()], "")
-    reply = citations_reply(contract, status=status)
+    reply = selection_reply(contract, status=status)
     next(iter(reply["decisions"].values()))["evidence_refs"] = []
     result = json.loads(contract.normalize(json.dumps(reply)))
     assert result["decisions"][0]["status"] == status
@@ -101,9 +101,9 @@ def test_another_target_or_registry_identifier_is_not_a_valid_citation() -> None
     contract = build_review_targets([left, right], "")
     first, other = contract.targets
     for foreign in [next(iter(contract.targets[other]["direct_evidence"])), "s1"]:
-        reply = citations_reply(contract)
+        reply = selection_reply(contract)
         reply["decisions"][first]["evidence_refs"] = [foreign]
-        with pytest.raises(ReviewContractError):
+        with pytest.raises(ReviewContractError, match="review_invalid_evidence_refs"):
             contract.normalize(json.dumps(reply))
 
 
@@ -112,7 +112,7 @@ def test_target_order_does_not_route_reasons_or_claims_by_position() -> None:
     right = replace(copy.deepcopy(left), text="Different assertion.")
     right.metadata["paper_reading"]["claim_id"] = "c48"
     contract = build_review_targets([left, right], "")
-    reply = citations_reply(contract)
+    reply = selection_reply(contract)
     for index, row in enumerate(reply["decisions"].values()):
         row["reason"] = f"Explicit control {index}"
     reversed_reply = {"decisions": dict(reversed(list(reply["decisions"].items())))}
@@ -134,6 +134,18 @@ def test_old_boolean_answer_is_not_silently_converted_for_new_request() -> None:
     validate_review_response(raw, v3_schema(contract))
     with pytest.raises(ReviewContractError, match="decision_fields"):
         contract.normalize(raw)
+
+
+def test_legacy_v3_duplicate_json_choice_keys_fail_instead_of_being_deduplicated():
+    contract = build_review_targets([mixed_claim()], "")
+    key, target = next(iter(contract.targets.items()))
+    ref, other = target["direct_evidence"]
+    raw = ('{"decisions":{' + json.dumps(key) + ':{"status":"supported",'
+           '"reason":"Offline control","evidence_selection":{'
+           + json.dumps(ref) + ':true,' + json.dumps(ref) + ':true,'
+           + json.dumps(other) + ':true}}}}')
+    with pytest.raises(ReviewContractError, match="duplicate"):
+        validate_review_response(raw, v3_schema(contract))
 
 
 def test_legacy_v3_positive_without_evidence_remains_invalid() -> None:
@@ -218,8 +230,8 @@ def test_invalid_current_and_legacy_reviews_never_enter_cache(tmp_path: Path, le
 def test_invalid_final_citations_keep_candidate_but_never_publish_or_retry(
     name: str, bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from method_contract_controls import Reading, Reviewing, Writing
     from test_evaluation_fact_index import paper_control
-    from test_method_contract_pipeline import Reading, Reviewing, Writing
 
     from research_radar.config import parse_config
     from research_radar.pipeline import paper

@@ -5,8 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_paper_reading import _claim_units_fixture
-from test_publication_composition import Composer
+from publication_fixtures import Composer
+from reader_fixtures import _claim_units_fixture
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.deep_reading import run_artifact_deep_reading
@@ -244,8 +244,8 @@ def test_reviewed_context_reaches_writer_but_rejected_context_cannot_authorize_p
 def test_production_entries_review_context_before_writing_and_exact_final_prose(
     entry: str, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from test_chinese_publication import OfflineProvider
-    from test_pipeline_fake import FakeConnector
+    from publication_fixtures import OfflineProvider
+    from reader_fixtures import FakeConnector
 
     from research_radar.config import parse_config
     from research_radar.exceptions import AnalysisError

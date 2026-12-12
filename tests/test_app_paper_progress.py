@@ -122,7 +122,7 @@ def test_raw_urls_inside_titles_cannot_reach_paper_progress(tmp_path: Path, url:
 def test_real_pipeline_events_reach_bridge_without_changing_reports(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    from test_pipeline_fake import (
+    from reader_fixtures import (
         FakeConnector,
         SequenceProvider,
         _complete_paper_fixture_text,

@@ -5,9 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS
-from test_explanation_support_contract import FACT, UNRELATED, _reading
-from test_paper_reading import _artifact
+from reader_fixtures import OFFLINE_READER_CONTEXTS, _artifact, _claim_units_fixture, _reading
+from test_explanation_support_contract import FACT, UNRELATED
 
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.localization import _localized_reader_explanation
@@ -228,8 +227,6 @@ def test_actual_translation_does_not_inherit_english_paragraph_approval() -> Non
 
 
 def test_reader_cannot_self_approve_or_choose_its_source_identity() -> None:
-    from test_paper_reading import _claim_units_fixture
-
     payload = json.loads(_claim_units_fixture([FACT]))
     body = payload["deep_readings"]
     body["source_url"] = "https://wrong.invalid"
@@ -280,7 +277,7 @@ def test_single_paper_composition_checks_current_reading_identity() -> None:
 def test_production_entry_publishes_only_explicitly_reviewed_paragraphs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, approved: bool,
 ) -> None:
-    from test_pipeline_fake import (
+    from reader_fixtures import (
         DEEP_READING_FIXTURE_TEXT,
         FakeConnector,
         SequenceProvider,

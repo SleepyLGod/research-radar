@@ -8,8 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from method_contract_controls import control
-from test_method_contract_pipeline import Reading, Reviewing
+from method_contract_controls import Reading, Reviewing, control
 from test_positioned_tables import DATA
 
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord

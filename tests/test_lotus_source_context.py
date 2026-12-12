@@ -6,10 +6,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from method_contract_controls import Reading, Writing
+from reader_fixtures import _claim_units_fixture
+from review_fixtures import SchemaReviewer
 from test_lotus_numeric_notation import SAVED
-from test_method_contract_pipeline import Reading, Writing
-from test_paper_reading import _claim_units_fixture
-from test_review_targets import SchemaReviewer
 
 from research_radar.analysis.anchor_repair import (
     apply_anchor_resolution,

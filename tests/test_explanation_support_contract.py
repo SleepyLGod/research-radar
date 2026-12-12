@@ -1,18 +1,11 @@
 """Unverified explanation prose cannot borrow publication eligibility from claim IDs."""
 
-import json
 from dataclasses import replace
 
 import pytest
-from test_paper_reading import _artifact, _claim_units_fixture
+from reader_fixtures import _artifact, _reading
 
 from research_radar.analysis.explanation_policy import public_explanation
-from research_radar.analysis.paper_reading import (
-    PaperReading,
-    ReaderExplanation,
-    ReaderExplanationParagraph,
-    parse_paper_reading,
-)
 from research_radar.compose.draft import build_daily_draft
 from research_radar.compose.markdown import render_markdown
 from research_radar.compose.paper import render_paper_brief
@@ -35,14 +28,6 @@ def approved_claims() -> list[Claim]:
         )
         for claim_id, text in (("c20", FACT), ("c22", "The benchmark used two sessions."))
     ]
-
-
-def _reading(text: str, ids: list[str]) -> PaperReading:
-    payload = json.loads(_claim_units_fixture(["Memory benchmark fixture."]))
-    reading = parse_paper_reading(json.dumps(payload), _artifact())
-    return replace(reading, reader_explanation=ReaderExplanation(
-        opening_context=[ReaderExplanationParagraph(text=text, supporting_claim_ids=ids)],
-    ))
 
 
 @pytest.mark.parametrize("ids", [[], ["c404"], ["c20", "c404"]])

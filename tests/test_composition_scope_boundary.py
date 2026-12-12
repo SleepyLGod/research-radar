@@ -6,8 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_publication_composition import Composer, candidates
-from test_review_targets import SchemaReviewer
+from publication_fixtures import Composer, candidates
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.localization import localization_failed, localize_report_content

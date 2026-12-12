@@ -10,10 +10,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from method_contract_controls import control
+from method_contract_controls import Reading, Reviewer, Reviser, Writing, control
 from reader_fixtures import OFFLINE_READER_CONTEXTS
-from test_fact_revision import Reviewer, Reviser
-from test_method_contract_pipeline import Reading, Writing
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.fact_revision import revise_publication_facts
@@ -167,7 +165,7 @@ def test_production_failure_records_actual_amendment_route_and_stops(
                 reader, model="fake-reader", verifier=verifier, verifier_model="fake-verifier",
                 localizer=writer, localization_model="offline", language="zh")
     else:
-        from test_pipeline_fake import FakeConnector
+        from reader_fixtures import FakeConnector
 
         monkeypatch.setattr(daily, "ingest_source", lambda *_: artifact)
         def call() -> Path:

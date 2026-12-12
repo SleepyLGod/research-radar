@@ -6,14 +6,14 @@ from pathlib import Path
 from urllib.request import Request
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS
-from reader_fixtures import OfflineStaticProvider as StaticProvider
-from test_pipeline_fake import (
+from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
+    OFFLINE_READER_CONTEXTS,
     FakeConnector,
     SequenceProvider,
     _deep_reading_claim_units_json,
 )
+from reader_fixtures import OfflineStaticProvider as StaticProvider
 
 from research_radar.analysis import openai_compatible as transport
 from research_radar.analysis.model_cache import CachedLLMProvider

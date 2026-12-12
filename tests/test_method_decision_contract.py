@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from publication_fixtures import Composer
 
 from research_radar.analysis.method_flow import (
     apply_method_decisions,
@@ -212,9 +213,7 @@ def test_same_operation_id_from_another_source_cannot_substitute_a_missing_decis
 def test_first_final_review_checks_each_operation_before_authorizing_prose(
     missing_operation: bool,
 ) -> None:
-    from test_method_flow import extract, fact_provider
-    from test_publication_composition import Composer
-    from test_reader_source_operations import operations
+    from method_contract_controls import extract, fact_provider, operations
 
     from research_radar.analysis.paper_reading import ReaderExplanation, ReaderExplanationParagraph
     from research_radar.analysis.review import model_review_publishable_claims

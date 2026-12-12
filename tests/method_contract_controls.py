@@ -1,9 +1,78 @@
 """Editorial source-grounded controls, not repaired or newly generated model answers."""
 
 import copy
+import json
 from dataclasses import replace
+from pathlib import Path
 
-from test_method_flow import fixture
+from publication_fixtures import Composer
+from reader_fixtures import OFFLINE_READER_CONTEXTS, reading_fields, source_response
+from review_fixtures import SchemaReviewer
+
+from research_radar.analysis.anchor_repair import apply_anchor_resolution
+from research_radar.analysis.paper_reading import (
+    PaperReading,
+    parse_paper_reading,
+    validate_paper_reading,
+)
+from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.source_references import build_source_index
+from research_radar.exceptions import AnalysisError
+from research_radar.models import Artifact, Claim, SourceCandidate, SourceType
+
+FIXTURES = Path(__file__).parent / "fixtures/method_flow"
+
+
+def fixture(name: str) -> tuple[Artifact, dict, dict]:
+    """Editorial extraction controls cite verbatim saved source excerpts, not live outputs."""
+    data = json.loads((FIXTURES / f"{name}.json").read_text())
+    source = SourceCandidate(data["title"], data["source_url"], SourceType.PAPER, "offline")
+    artifact = Artifact(source, "\n\n".join(data["source_excerpts"]))
+    body = reading_fields()
+    body["related_work"]["prior_work"] = [body["area_context"]["background"]]
+    for key in ("area_context", "problem_solution", "related_work", "limitations",
+                "critical_assessment"):
+        body[key]["evidence"] = [{"quote": data["source_excerpts"][0]}]
+    body["claim_units"] = data["claim_units"]
+    body["reader_explanation"] = {}
+    body["problem_solution"]["mechanism"] = "unknown"
+    body["method_flow"] = data["method_flow"]
+    return artifact, {"deep_readings": body}, data
+
+
+def fact_provider(data: dict, *, link_status: str = "supported") -> Composer:
+    return Composer({"decisions": [{"claim_index": i, "status": "supported",
+        "reason": "Offline editorial fact control, not live review."}
+        for i in range(1, len(data["claim_units"]) + 1)], "method_flow_decisions": [{
+            "source_url": data["source_url"], "status": "supported",
+            "reason": "Offline check of actual input, operation and output roles."}],
+        "method_operation_decisions": [{
+            "source_url": data["source_url"], "operation_claim_id": op["operation_claim_id"],
+            "status": "supported", "reason": "Offline identified operation control."}
+            for op in data["operation_records"]],
+        "method_link_decisions": [{
+            "source_url": data["source_url"], "from_claim_id": link["from_claim_id"],
+            "to_claim_id": link["to_claim_id"], "status": link_status,
+            "reason": "Offline link check against quoted source."}
+            for link in data["method_flow"]["links"]]})
+
+
+def extract(name: str) -> tuple[Artifact, PaperReading, list[Claim], dict]:
+    artifact, response, data = fixture(name)
+    reading = parse_paper_reading(json.dumps(response), artifact)
+    claims, _ = validate_paper_reading(reading, artifact)
+    claims, _, _ = apply_anchor_resolution(claims, artifact)
+    assert all(c.is_publishable() for c in claims)
+    contextual, _ = validate_paper_reading(reading, artifact, include_context_claims=True)
+    assert len(contextual) == len(claims)  # The broad summary is not a second method assertion.
+    return artifact, reading, claims, data
+
+
+def operations(name: str) -> dict:
+    """Editorial role controls; no roles are inferred from legacy list position."""
+    data = fixture(name)[2]
+    return {"operations": data["operation_records"],
+        "links": data["method_flow"]["links"], "gaps": []}
 
 
 def control(name: str):
@@ -161,3 +230,125 @@ def control(name: str):
     )
     artifact = replace(artifact, text=artifact.text + "\n\n" + "\n\n".join(row[3] for row in extra))
     return artifact, response, data["writer_control"]
+
+
+class Reading:
+    """A declared editorial extraction passed through the same schema call as a real Reader."""
+
+    name = "offline-reader"
+    supports_response_schema = True
+    reader_contexts = OFFLINE_READER_CONTEXTS
+
+    def __init__(self, response: dict, order: list[str]) -> None:
+        self.response, self.order = response, order
+
+    def complete(self, *_args: object, **_kwargs: object) -> ModelResponse:
+        raise AssertionError("No Reader fallback")
+
+    def complete_with_schema(
+        self, messages: list[Message], *, model: str, response_schema: dict,
+    ) -> ModelResponse:
+        if "revisions" in response_schema["properties"]:
+            self.order.append("amend")
+            return ModelResponse(json.dumps({"revisions": {
+                identity: {"text": None, "evidence": [],
+                           "reason": "Offline control declines to change the extraction."}
+                for identity in response_schema["properties"]["revisions"]["properties"]
+            }}), model)
+        self.order.append("reader")
+        body = response_schema["properties"]["deep_readings"]["items"]["properties"]
+        assert all("method" in variant["required"]
+                   for variant in body["claim_units"]["items"]["anyOf"])
+        return ModelResponse(source_response(json.dumps(self.response), messages), model)
+
+
+class Writing:
+    """Human-authored Chinese control, not a live writing-quality measurement."""
+
+    name = "offline-writer"
+    reader_contexts = OFFLINE_READER_CONTEXTS
+
+    def __init__(self, response: dict, order: list[str]) -> None:
+        self.response, self.order = response, order
+
+    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
+        self.order.append("writer")
+        return ModelResponse(json.dumps(self.response, ensure_ascii=False), model)
+
+
+class Reviewing(SchemaReviewer):
+    def __init__(self, order: list[str], bad: str = "") -> None:
+        super().__init__(bad)
+        self.order = order
+
+    def complete_with_schema(self, *args: object, **kwargs: object) -> ModelResponse:
+        self.order.append("review")
+        return super().complete_with_schema(*args, **kwargs)
+
+
+class Reviewer(SchemaReviewer):
+    """The initial uncertain decision and subsequent approvals are explicit offline controls."""
+
+    def __init__(self, status: str = "needs_review") -> None:
+        super().__init__()
+        self.initial_status = status
+
+    def complete_with_schema(
+        self, messages: list[Message], *, model: str, response_schema: dict,
+    ) -> ModelResponse:
+        first = not self.requests
+        result = super().complete_with_schema(messages, model=model,
+                                             response_schema=response_schema)
+        if first:
+            data = json.loads(result.content)
+            for key, target in self.requests[-1][2].items():
+                if target["kind"] == "fact" and target["claim_id"] == "m1":
+                    data["decisions"][key].update(status=self.initial_status,
+                        reason="Offline control: the proposed method detail is incomplete.")
+            return replace(result, content=json.dumps(data))
+        return result
+
+
+class Reviser:
+    """Return a declared amendment using only an offered source block."""
+
+    name = "offline-reviser"
+    supports_response_schema = True
+    reader_contexts = OFFLINE_READER_CONTEXTS
+
+    def __init__(self, artifact: Artifact, unit: dict, bad: str = "") -> None:
+        self.artifact, self.unit, self.bad = artifact, unit, bad
+        self.requests = []
+
+    def complete_with_schema(
+        self, messages: list[Message], *, model: str, response_schema: dict, **kwargs: object,
+    ) -> ModelResponse:
+        self.requests.append((messages, response_schema))
+        quote = self.unit["evidence"][0]["quote"]
+        start = self.artifact.text.index(quote)
+        references = build_source_index(self.artifact).references_for_span(
+            start, start + len(quote))
+        item = {"text": self.unit["text"], "evidence": references,
+                "reason": "Offline source-bound amendment, not model acceptance."}
+        payload = {"revisions": {self.unit["claim_id"]: item}}
+        if self.bad == "declined":
+            item.update(text=None, evidence=[], reason="No supported amendment offered.")
+        elif self.bad == "missing":
+            payload["revisions"] = {}
+        elif self.bad == "unknown":
+            payload["revisions"] = {"invented": item}
+        elif self.bad == "foreign":
+            item["evidence"] = [{"source_id": "b0000000000000000:1"}]
+        elif self.bad == "empty":
+            item["text"] = " "
+        elif self.bad == "extra":
+            item["status"] = "supported"
+        elif self.bad == "duplicate":
+            row = json.dumps(item)
+            return ModelResponse('{"revisions":{"m1":' + row + ',"m1":' + row + '}}', model)
+        elif self.bad == "transport":
+            raise AnalysisError("Offline transport failure; do not retry.")
+        content = json.dumps(payload)
+        if "validate_response" in kwargs:
+            kwargs["validate_response"](content)
+        return ModelResponse(content, model)

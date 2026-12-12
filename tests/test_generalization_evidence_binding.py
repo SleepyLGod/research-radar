@@ -7,9 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_explanation_support_contract import _reading
-from test_publication_composition import Composer
-from test_review_targets import SchemaReviewer
+from publication_fixtures import Composer
+from reader_fixtures import _reading
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.paper_reading import ReaderExplanation, ReaderExplanationParagraph

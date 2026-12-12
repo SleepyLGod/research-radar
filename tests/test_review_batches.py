@@ -5,9 +5,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_review_evidence_selection import mixed_claim, selection_reply
-from test_review_presentation import expand_presentation
-from test_review_targets import SchemaReviewer
+from publication_fixtures import candidates
+from review_fixtures import SchemaReviewer, expand_presentation, mixed_claim, selection_reply
 
 from research_radar.analysis import review
 from research_radar.analysis.paper_reading import ReaderExplanation, ReaderExplanationParagraph
@@ -138,8 +137,6 @@ def test_batch_keeps_cross_paragraph_scope_and_complete_referenced_table() -> No
 
 
 def test_later_paragraph_approval_cannot_rescue_rejected_fact_from_earlier_batch() -> None:
-    from test_publication_composition import candidates
-
     reading, claim = candidates()
     reading = replace(reading, reader_explanation=ReaderExplanation(core_thesis=[
         ReaderExplanationParagraph("The experiment used 12 simulated users.", ["c1"])]))

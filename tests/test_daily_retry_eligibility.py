@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from test_pipeline_fake import (
+from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
     FakeConnector,
     SequenceProvider,

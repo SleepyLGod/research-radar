@@ -7,8 +7,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS, source_response
-from test_paper_reading import _artifact, _claim_units_fixture
+from publication_fixtures import candidates
+from reader_fixtures import (
+    OFFLINE_READER_CONTEXTS,
+    _artifact,
+    _claim_units_fixture,
+    source_response,
+)
 
 from research_radar.analysis import cli_providers
 from research_radar.analysis.cli_providers import CodexCliProvider
@@ -81,8 +86,6 @@ def test_schema_counts_toward_full_input_plan() -> None:
 
 
 def test_fact_verifier_reuses_codex_with_its_own_schema_not_the_reader_schema(monkeypatch) -> None:
-    from test_publication_composition import candidates
-
     from research_radar.analysis.review_targets import build_review_targets
 
     instance = provider()

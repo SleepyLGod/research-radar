@@ -4,7 +4,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_paper_reading import _artifact, _claim_units_fixture
+from reader_fixtures import _artifact, _claim_units_fixture
 
 from research_radar.analysis.paper_reading import (
     EvaluationContext,

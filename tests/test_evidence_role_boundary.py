@@ -6,9 +6,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from method_contract_controls import extract
+from publication_fixtures import Composer
 from reader_fixtures import legacy_saved_anchors
-from test_method_flow import extract
-from test_publication_composition import Composer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.localization import localization_failed, localize_report_content

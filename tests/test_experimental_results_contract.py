@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from test_paper_reading import _claim_units_fixture
+from reader_fixtures import _claim_units_fixture
 
 from research_radar.analysis.paper_reading import (
     paper_reading_prompt,

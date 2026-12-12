@@ -6,68 +6,20 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_paper_reading import _claim_units_fixture
-from test_publication_composition import Composer
+from method_contract_controls import extract, fact_provider, fixture
+from publication_fixtures import Composer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.localization import localization_failed, localize_report_content
 from research_radar.analysis.paper_reading import (
-    PaperReading,
     parse_paper_reading,
     validate_paper_reading,
 )
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.review import model_review_publishable_claims, review_publication_facts
 from research_radar.exceptions import AnalysisError
-from research_radar.models import Artifact, Claim, ClaimStatus, SourceCandidate, SourceType
-
-FIXTURES = Path(__file__).parent / "fixtures/method_flow"
-
-
-def fixture(name: str) -> tuple[Artifact, dict, dict]:
-    """Editorial extraction controls cite verbatim saved source excerpts, not live outputs."""
-    data = json.loads((FIXTURES / f"{name}.json").read_text())
-    source = SourceCandidate(data["title"], data["source_url"], SourceType.PAPER, "offline")
-    artifact = Artifact(source, "\n\n".join(data["source_excerpts"]))
-    response = json.loads(_claim_units_fixture([data["source_excerpts"][0].splitlines()[0]]))
-    body = response["deep_readings"]
-    for key in ("area_context", "problem_solution", "related_work", "limitations",
-                "critical_assessment"):
-        body[key]["evidence"] = [{"quote": data["source_excerpts"][0]}]
-    body["claim_units"] = data["claim_units"]
-    body["reader_explanation"] = {}
-    body["problem_solution"]["mechanism"] = "unknown"
-    body["method_flow"] = data["method_flow"]
-    return artifact, response, data
-
-
-def fact_provider(data: dict, *, link_status: str = "supported") -> Composer:
-    return Composer({"decisions": [{"claim_index": i, "status": "supported",
-        "reason": "Offline editorial fact control, not live review."}
-        for i in range(1, len(data["claim_units"]) + 1)], "method_flow_decisions": [{
-            "source_url": data["source_url"], "status": "supported",
-            "reason": "Offline check of actual input, operation and output roles."}],
-        "method_operation_decisions": [{
-            "source_url": data["source_url"], "operation_claim_id": op["operation_claim_id"],
-            "status": "supported", "reason": "Offline identified operation control."}
-            for op in data["operation_records"]],
-        "method_link_decisions": [{
-            "source_url": data["source_url"], "from_claim_id": link["from_claim_id"],
-            "to_claim_id": link["to_claim_id"], "status": link_status,
-            "reason": "Offline link check against quoted source."}
-            for link in data["method_flow"]["links"]]})
-
-
-def extract(name: str) -> tuple[Artifact, PaperReading, list[Claim], dict]:
-    artifact, response, data = fixture(name)
-    reading = parse_paper_reading(json.dumps(response), artifact)
-    claims, _ = validate_paper_reading(reading, artifact)
-    claims, _, _ = apply_anchor_resolution(claims, artifact)
-    assert all(c.is_publishable() for c in claims)
-    contextual, _ = validate_paper_reading(reading, artifact, include_context_claims=True)
-    assert len(contextual) == len(claims)  # The broad summary is not a second method assertion.
-    return artifact, reading, claims, data
+from research_radar.models import ClaimStatus, SourceCandidate
 
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])

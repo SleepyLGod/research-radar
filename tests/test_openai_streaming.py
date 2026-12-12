@@ -12,11 +12,11 @@ from urllib.error import HTTPError
 from urllib.request import Request
 
 import pytest
-from reader_fixtures import source_response
-from test_pipeline_fake import (
+from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
     FakeConnector,
     _deep_reading_claim_units_json,
+    source_response,
 )
 
 from research_radar.analysis import openai_compatible as transport

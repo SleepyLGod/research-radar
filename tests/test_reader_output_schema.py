@@ -6,8 +6,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
+from reader_fixtures import _artifact, _claim_units_fixture
 from test_openai_response_contract import make_provider
-from test_paper_reading import _artifact, _claim_units_fixture
 
 from research_radar.analysis import openai_compatible as transport
 from research_radar.analysis.model_cache import CachedLLMProvider

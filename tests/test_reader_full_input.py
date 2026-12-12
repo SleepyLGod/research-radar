@@ -240,7 +240,7 @@ def test_capacity_configuration_reaches_cache_without_guessing_other_models(tmp_
 def test_budget_failure_is_persisted_and_does_not_finish_an_empty_report(
     mode: str, block_repair: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from test_pipeline_fake import DEEP_READING_FIXTURE_TEXT, FakeConnector
+    from reader_fixtures import DEEP_READING_FIXTURE_TEXT, FakeConnector
 
     from research_radar.pipeline import daily, paper
 

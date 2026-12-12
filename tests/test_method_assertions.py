@@ -4,8 +4,7 @@ import copy
 import json
 
 import pytest
-from test_method_flow import fixture
-from test_reader_source_operations import operations
+from method_contract_controls import fixture, operations
 
 from research_radar.analysis.paper_reading import parse_paper_reading
 from research_radar.analysis.reader_schema import paper_reading_response_schema

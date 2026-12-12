@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from test_paper_reading import SequenceProvider, _artifact, _claim_units_fixture
+from reader_fixtures import SequenceProvider, _artifact, _claim_units_fixture
 
 from research_radar.analysis.deep_reading import run_artifact_deep_reading
 from research_radar.analysis.explanation_policy import public_explanation

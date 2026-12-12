@@ -7,7 +7,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_paper_reading import _claim_units_fixture
+from publication_fixtures import Composer
+from reader_fixtures import _claim_units_fixture
 
 from research_radar.analysis.method_flow import MethodRoleValue, reviewed_method_flow
 from research_radar.analysis.paper_reading import (
@@ -256,8 +257,6 @@ def test_an_empty_review_subset_cannot_create_method_approval() -> None:
 
 
 def test_unconstrained_review_cannot_promote_filtered_method_support() -> None:
-    from test_publication_composition import Composer
-
     artifact, reading, claims = score_reading()
     claims[1] = replace(claims[1], status=ClaimStatus.UNSUPPORTED)
     provider = Composer({"decisions": [{"claim_index": i, "status": "supported",

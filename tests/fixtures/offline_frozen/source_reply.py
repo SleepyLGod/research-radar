@@ -4,26 +4,30 @@ import json
 import re
 
 from research_radar.analysis.providers import Message
-from research_radar.analysis.source_references import build_source_index
 from research_radar.evidence.quotes import find_quote
-from research_radar.models import Artifact, SourceCandidate, SourceType
 
 
 def source_response(content: str, messages: list[Message]) -> str:
     """Adapt test doubles only; unmatched evidence and malformed JSON remain unchanged."""
     prompt = messages[-1].content
-    if "Evidence is a selection" not in prompt or "\nSOURCE TEXT\n" not in prompt:
+    if "\nSOURCE TEXT\n" not in prompt:
         return content
     try:
         payload = json.loads(content)
     except json.JSONDecodeError:
         return content
     marked = prompt.split("\nSOURCE TEXT\n", 1)[1].split("\nEND SOURCE TEXT\n", 1)[0]
-    text = re.sub(r"\nsource_id=b[0-9a-f]{16}:\d+\n", "", marked)
-    url = prompt.split("\nURL: ", 1)[1].splitlines()[0]
-    index = build_source_index(
-        Artifact(SourceCandidate("offline", url, SourceType.PAPER, "fixture"), text)
-    )
+    # Only echo IDs offered by the Reader request, never recreate them from the artifact.
+    parts = re.split(r"\nsource_id=(b[0-9a-f]{16}:\d+)\n", marked)
+    if len(parts) == 1:
+        return content
+    text = "".join(parts[::2])
+    blocks = []
+    start = len(parts[0])
+    for identity, block in zip(parts[1::2], parts[2::2], strict=True):
+        blocks.append((start, start + len(block), {"source_id": identity}))
+        start += len(block)
+
 
     def visit(value: object) -> object:
         if isinstance(value, list):
@@ -40,8 +44,8 @@ def source_response(content: str, messages: list[Message]) -> str:
                     quote = anchor.get("quote") if isinstance(anchor, dict) else None
                     match = find_quote(quote, text) if isinstance(quote, str) else None
                     if match is not None:
-                        for ref in index.references_for_span(match.start, match.end):
-                            if ref not in selected:
+                        for start, end, ref in blocks:
+                            if start < match.end and match.start < end and ref not in selected:
                                 selected.append(ref)
                     else:
                         selected.append(anchor)

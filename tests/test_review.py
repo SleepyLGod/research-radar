@@ -1,8 +1,8 @@
 import json
 
 import pytest
+from reader_fixtures import CapturingProvider
 
-from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.review import (
     apply_model_review_decisions,
     extract_verification_actions,
@@ -12,18 +12,6 @@ from research_radar.compose.draft import build_daily_draft
 from research_radar.compose.wechat import render_wechat_html
 from research_radar.evidence.policy import enforce_evidence_policy, publishable_claims
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor
-
-
-class CapturingProvider:
-    name = "reviewer"
-
-    def __init__(self, content: str) -> None:
-        self.content = content
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        self.messages.append(messages)
-        return ModelResponse(content=self.content, model=model)
 
 
 @pytest.mark.parametrize("index", ["²", "9" * 5000])

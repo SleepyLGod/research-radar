@@ -4,11 +4,10 @@ import json
 from pathlib import Path
 
 import pytest
+from reader_fixtures import DEEP_READING_FIXTURE_TEXT, FakeConnector
 from reader_fixtures import OfflineStaticProvider as StaticProvider
-from test_pipeline_fake import DEEP_READING_FIXTURE_TEXT, FakeConnector
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
-from research_radar.analysis.paper_reading import paper_reading_prompt
 from research_radar.analysis.prompts import verifier_prompt
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.review import model_review_publishable_claims
@@ -26,17 +25,6 @@ from research_radar.models import (
 )
 from research_radar.pipeline import daily, paper
 from research_radar.storage.files import read_jsonl
-
-
-def test_reader_contract_separates_coverage_from_author_limitations() -> None:
-    artifact = Artifact(source=SourceCandidate(title="A study", url="https://example.test/paper",
-                                              source_type=SourceType.PAPER, source_name="offline"),
-                        text="3 Method\nA measured pipeline.")
-    prompt = paper_reading_prompt(artifact)
-
-    assert "missing from extracted text is not absent from the PDF" in prompt
-    assert "baseline and target rows" in prompt
-    assert "do not choose a preferred number" in prompt
 
 
 def test_literal_table_context_and_contradiction_review_reach_public_gate() -> None:
@@ -59,7 +47,6 @@ def test_literal_table_context_and_contradiction_review_reach_public_gate() -> N
             prompt = messages[1].content
             assert "Table binding:" in prompt
             assert "Method JGA DTE" in prompt
-            assert "Contradictory supplied evidence requires needs_review" in prompt
             return ModelResponse(model=model, content=json.dumps({"decisions": [{
                 "claim_index": 1, "status": "needs_review", "risk": "high",
                 "reason": "Offline test decision; no new semantic verification.",

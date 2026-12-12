@@ -4,9 +4,9 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_publication_composition import Composer
+from publication_fixtures import Composer
+from review_fixtures import SchemaReviewer
 from test_publication_coverage import reviewed_fixture, writer_payload
-from test_review_targets import SchemaReviewer
 
 from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.explanation_policy import public_explanation

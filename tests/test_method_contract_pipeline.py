@@ -5,9 +5,7 @@ import socket
 from dataclasses import replace
 
 import pytest
-from method_contract_controls import control
-from reader_fixtures import OFFLINE_READER_CONTEXTS, source_response
-from test_review_targets import SchemaReviewer
+from method_contract_controls import Reading, Reviewing, Writing, control
 
 from research_radar.analysis.paper_reading import parse_paper_reading
 from research_radar.analysis.providers import ModelResponse
@@ -15,58 +13,6 @@ from research_radar.config import parse_config
 from research_radar.exceptions import AnalysisError
 from research_radar.pipeline import paper
 from research_radar.security.secrets import KeychainSecretBackend
-
-
-class Reading:
-    """A declared editorial extraction passed through the same schema call as a real Reader."""
-
-    name = "offline-reader"
-    supports_response_schema = True
-    reader_contexts = OFFLINE_READER_CONTEXTS
-
-    def __init__(self, response, order):
-        self.response, self.order = response, order
-
-    def complete(self, *_args, **_kwargs):
-        raise AssertionError("No Reader fallback")
-
-    def complete_with_schema(self, messages, *, model, response_schema):
-        if "revisions" in response_schema["properties"]:
-            self.order.append("amend")
-            return ModelResponse(json.dumps({"revisions": {
-                identity: {"text": None, "evidence": [],
-                           "reason": "Offline control declines to change the extraction."}
-                for identity in response_schema["properties"]["revisions"]["properties"]
-            }}), model)
-        self.order.append("reader")
-        body = response_schema["properties"]["deep_readings"]["items"]["properties"]
-        assert all("method" in variant["required"]
-                   for variant in body["claim_units"]["items"]["anyOf"])
-        return ModelResponse(source_response(json.dumps(self.response), messages), model)
-
-
-class Writing:
-    """Human-authored Chinese control, not a live writing-quality measurement."""
-
-    name = "offline-writer"
-    reader_contexts = OFFLINE_READER_CONTEXTS
-
-    def __init__(self, response, order):
-        self.response, self.order = response, order
-
-    def complete(self, messages, *, model):
-        self.order.append("writer")
-        return ModelResponse(json.dumps(self.response, ensure_ascii=False), model)
-
-
-class Reviewing(SchemaReviewer):
-    def __init__(self, order, bad=""):
-        super().__init__(bad)
-        self.order = order
-
-    def complete_with_schema(self, *args, **kwargs):
-        self.order.append("review")
-        return super().complete_with_schema(*args, **kwargs)
 
 
 def execute(root, name, monkeypatch, *, artifact=None, bad="", writer=Writing, reviewer_type=None):
@@ -216,7 +162,7 @@ def test_bad_review_never_reaches_writer_or_final_artifacts(tmp_path, monkeypatc
 
 
 def test_one_bounded_amendment_reaches_chinese_writer_and_final_review(tmp_path, monkeypatch):
-    from test_fact_revision import Reviewer, Reviser
+    from method_contract_controls import Reviewer, Reviser
 
     artifact, response, chinese = control("memconflict")
     unit = json.loads(json.dumps(response["deep_readings"]["claim_units"][0]))
@@ -256,7 +202,7 @@ def test_one_bounded_amendment_reaches_chinese_writer_and_final_review(tmp_path,
 
 
 def test_failed_amendment_keeps_original_review_and_stops_before_writing(tmp_path, monkeypatch):
-    from test_fact_revision import Reviewer
+    from method_contract_controls import Reviewer
 
     artifact, response, chinese = control("memconflict")
     response["deep_readings"]["claim_units"][0]["text"] = (
@@ -389,16 +335,13 @@ def test_table_row_parser_cannot_backtrack_past_intervening_narrative(line, expe
 
 
 def test_incomplete_final_schema_review_never_creates_public_chinese_output(tmp_path, monkeypatch):
-    import sys
-
     class FinalFailure(Reviewing):
         def complete_with_schema(self, *args, **kwargs):
             if self.requests:
                 self.bad = "missing"
             return super().complete_with_schema(*args, **kwargs)
 
-    monkeypatch.setattr(sys.modules[__name__], "Reviewing", FinalFailure)
     with pytest.raises(AnalysisError):
-        execute(tmp_path, "memguide", monkeypatch)
+        execute(tmp_path, "memguide", monkeypatch, reviewer_type=FinalFailure)
     assert not list(tmp_path.rglob("paper.md"))
     assert not list(tmp_path.rglob("deep_reading.md"))

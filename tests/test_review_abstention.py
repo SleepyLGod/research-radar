@@ -4,9 +4,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_publication_composition import candidates
-from test_review_evidence_selection import mixed_claim, selection_reply
-from test_review_targets import SchemaReviewer
+from publication_fixtures import candidates
+from review_fixtures import SchemaReviewer, mixed_claim, selection_reply
 
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.paper_reading import ReaderExplanation, ReaderExplanationParagraph

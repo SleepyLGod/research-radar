@@ -5,12 +5,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS
-from test_paper_reading import _claim_units_fixture
+from publication_fixtures import OfflineProvider, reading_response
+from reader_fixtures import _reading
 
 from research_radar.analysis.localization import localization_failed, localize_report_content
-from research_radar.analysis.providers import Message, ModelResponse
-from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.review import model_review_publishable_claims, reviewed_analysis_claims
 from research_radar.config import parse_config
 from research_radar.exceptions import AnalysisError
@@ -28,39 +26,6 @@ from research_radar.storage.files import read_json, read_jsonl
 FACT = "Memory benchmark fixture."
 CHINESE_CLAIM = "实验仅覆盖 memory benchmark，不代表真实部署。"
 CHINESE_PARAGRAPH = "这项研究讨论 memory benchmark 的评测范围；这些实验不能直接解释真实部署的表现。"
-
-
-class OfflineProvider:
-    """Return controlled responses; all production parsing and composition stay real."""
-
-    name = "offline-publication"
-    reader_contexts = {**OFFLINE_READER_CONTEXTS,
-                       "fake-localizer": ReaderContextBudget(1000000, 32768, 8192)}
-
-    def __init__(self, responses: list[str], order: list[str], label: str) -> None:
-        self.responses = list(responses)
-        self.order = order
-        self.label = label
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        self.order.append(self.label)
-        self.messages.append(messages)
-        assert self.responses, "No unbudgeted call is allowed"
-        from reader_fixtures import source_response
-
-        return ModelResponse(content=source_response(self.responses.pop(0), messages), model=model)
-
-
-def reading_response() -> str:
-    """One explicit source-bound claim and one candidate explanation."""
-    payload = json.loads(_claim_units_fixture([FACT]))
-    body = payload["deep_readings"]
-    body["claim_units"][0]["claim_id"] = "c1"
-    body["reader_explanation"] = {
-        "solution_walkthrough": [{"text": FACT, "supporting_claim_ids": ["c1"]}],
-    }
-    return json.dumps(payload)
 
 
 def translations() -> list[str]:
@@ -103,7 +68,6 @@ def test_original_analysis_never_inherits_a_different_papers_review() -> None:
 def test_unusable_translation_keeps_originals_for_audit_but_cannot_publish_as_chinese(
     bad: str,
 ) -> None:
-    from test_explanation_support_contract import _reading
 
     original = Claim(text="Experiment: Accuracy is 70%.", status=ClaimStatus.SUPPORTED,
                      evidence=[EvidenceAnchor(source_url="https://example.com/paper", quote="70%")])
@@ -239,7 +203,7 @@ def test_failed_body_stops_production_entry_before_display_and_verifier(
             paper.run_paper(tmp_path, config, "memory", "https://example.invalid/paper",
                             reader, model="fake-reader", **options)
     else:
-        from test_pipeline_fake import FakeConnector
+        from reader_fixtures import FakeConnector
 
         monkeypatch.setattr(daily, "ingest_source", ingest)
         with pytest.raises(AnalysisError, match="Chinese report localization failed"):

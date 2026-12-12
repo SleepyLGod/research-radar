@@ -6,9 +6,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from publication_fixtures import Composer
+from review_fixtures import SchemaReviewer, expand_presentation
 from test_composition_scope_boundary import scoped_material, writer_answer
-from test_publication_composition import Composer
-from test_review_targets import SchemaReviewer
 
 from research_radar.analysis.localization import localization_failed, localize_report_content
 from research_radar.analysis.method_flow import MethodFlow
@@ -98,7 +98,6 @@ def test_paragraph_evidence_remains_attached_to_its_declared_facts(include_consu
         assert "c16" not in records
         assert all(proof.get("quote") != facts[3].evidence[0].quote
                    for proof in target["direct_evidence"].values())
-    from test_review_presentation import expand_presentation
 
     assert expand_presentation(contract.presentation(context)) == {
         "source_context": json.loads(context), "targets": contract.targets}

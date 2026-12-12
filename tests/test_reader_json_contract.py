@@ -4,8 +4,13 @@ import json
 from pathlib import Path
 
 import pytest
-from test_paper_reading import SequenceProvider, _artifact, _claim_units_fixture
-from test_pipeline_fake import DEEP_READING_FIXTURE_TEXT, FakeConnector
+from reader_fixtures import (
+    DEEP_READING_FIXTURE_TEXT,
+    FakeConnector,
+    SequenceProvider,
+    _artifact,
+    _claim_units_fixture,
+)
 
 from research_radar.analysis.openai_stream import parse_chat_stream
 from research_radar.analysis.paper_reading import (

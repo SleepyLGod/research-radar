@@ -5,9 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS
-from test_explanation_support_contract import _reading
-from test_paper_reading import _artifact
+from reader_fixtures import OFFLINE_READER_CONTEXTS, _artifact, _reading
 
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.paper_reading import (

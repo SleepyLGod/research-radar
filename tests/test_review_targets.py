@@ -1,95 +1,14 @@
 """A schema-capable reviewer fills a source-bound finite checklist, not free-form indexes."""
 
-import copy
 import json
 from dataclasses import replace
 
 import pytest
-from test_publication_composition import candidates
+from publication_fixtures import candidates
+from review_fixtures import SchemaReviewer, selection_reply
 
-from research_radar.analysis.providers import ModelResponse
-from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.review import review_publication_facts
 from research_radar.exceptions import AnalysisError
-
-
-class SchemaReviewer:
-    """Explicit editorial decisions, never an adapter for real or unidentified responses."""
-
-    name = "offline-schema"
-    supports_response_schema = True
-    reader_contexts = {"offline": ReaderContextBudget(1000000, 32768, 8192)}
-
-    def __init__(self, bad: str = "") -> None:
-        self.bad = bad
-        self.requests = []
-
-    def complete(self, *_args, **_kwargs):
-        raise AssertionError("Schema review must not fall back to an unconstrained request")
-
-    def complete_with_schema(self, messages, *, model, response_schema):
-        content = messages[-1].content
-        manifest = json.loads(content.split("REVIEW TARGETS (JSON):\n")[1])
-        if "SHARED SOURCE RECORDS (JSON):\n" in content:
-            from test_review_presentation import expand_presentation
-
-            records = json.loads(content.split("SHARED SOURCE RECORDS (JSON):\n")[1].split(
-                "\nFULL SOURCE CONTEXT (JSON):\n")[0])
-            context = json.loads(content.split("FULL SOURCE CONTEXT (JSON):\n")[1].split(
-                "\nREVIEW TARGETS (JSON):\n")[0])
-            manifest = expand_presentation({"source_records": records, "source_context": context,
-                                            "targets": manifest})["targets"]
-        self.requests.append((messages, response_schema, manifest))
-        keys = set(manifest)
-        decisions_schema = response_schema["properties"]["decisions"]
-        assert set(decisions_schema["properties"]) == set(decisions_schema["required"]) == keys
-        assert decisions_schema["additionalProperties"] is False
-        response = {
-            key: {"status": "supported", "reason": "Offline source-bound control."}
-            for key in manifest
-        }
-        for key, target in manifest.items():
-            if "direct_evidence" in target:
-                shape = decisions_schema["properties"][key]["properties"]
-                if "evidence_refs" in shape:
-                    response[key]["evidence_refs"] = shape["evidence_refs"]["items"].get("enum", [])
-                else:
-                    response[key]["evidence_selection"] = dict.fromkeys(
-                        target["direct_evidence"], True)
-            if target["kind"] == "paragraph":
-                response[key]["covered_claim_ids"] = target["supporting_claim_ids"]
-            shape = decisions_schema["properties"][key]["properties"]
-            if "comparison_checks" in shape:
-                response[key]["comparison_checks"] = {ref: item.get("enum") != [False]
-                    for ref, item in shape["comparison_checks"]["properties"].items()}
-                if not all(response[key]["comparison_checks"].values()):
-                    response[key]["status"] = "needs_review"
-        if self.bad == "missing":
-            response.pop(next(reversed(response)))
-        elif self.bad == "unknown":
-            response["not-a-target"] = response.pop(next(iter(response)))
-        elif self.bad == "state":
-            response[next(iter(response))]["status"] = "maybe"
-        elif self.bad == "reason":
-            response[next(iter(response))]["reason"] = " "
-        elif self.bad == "extra":
-            response[next(iter(response))]["claim_index"] = 1
-        elif self.bad == "duplicate":
-            key = next(iter(response))
-            row = json.dumps(response[key])
-            return ModelResponse(
-                '{"decisions":{'
-                + json.dumps(key)
-                + ":"
-                + row
-                + ","
-                + json.dumps(key)
-                + ":"
-                + row
-                + "}}",
-                model,
-            )
-        return ModelResponse(json.dumps({"decisions": response}), model)
 
 
 def test_shared_fact_review_uses_exact_required_targets_and_preserves_raw_reply():
@@ -139,17 +58,16 @@ def test_target_identity_binds_source_assertion_and_evidence_not_list_position()
     assert contract.targets.keys() != build_review_targets([changed], "").targets.keys()
     foreign = replace(claim, evidence=[replace(claim.evidence[0], source_url="https://other.test")])
     assert contract.targets.keys() != build_review_targets([foreign], "").targets.keys()
-    assert contract.targets == copy.deepcopy(contract.targets)
 
 
-def test_original_actual_47_decisions_cannot_be_reinterpreted_as_a_complete_manifest():
+def test_missing_target_is_distinct_from_a_legacy_reply_shape() -> None:
     from pathlib import Path
 
     from research_radar.analysis.review_targets import build_review_targets
 
     path = Path(__file__).parent / "fixtures/method_flow/incomplete_fact_review.json"
     saved = json.loads(path.read_text())
-    reading, claim = candidates()
+    _, claim = candidates()
     claims = [
         replace(
             claim, text=item["text"], metadata={"paper_reading": {"claim_id": item["claim_id"]}}
@@ -158,8 +76,15 @@ def test_original_actual_47_decisions_cannot_be_reinterpreted_as_a_complete_mani
     ]
     contract = build_review_targets(claims, "")
     assert len(contract.targets) == 48
-    with pytest.raises(AnalysisError):
+    with pytest.raises(AnalysisError, match="review_invalid_root"):
         contract.normalize(saved["raw_response"])
+
+    reply = selection_reply(contract)
+    contract.normalize(json.dumps(reply))
+    missing, _ = reply["decisions"].popitem()
+    with pytest.raises(AnalysisError, match="review_target_set_mismatch") as error:
+        contract.normalize(json.dumps(reply))
+    assert error.value.diagnostics["missing"] == [missing]
 
 
 @pytest.mark.parametrize("bad", ["missing", "duplicate", "unknown"])
@@ -201,31 +126,6 @@ def test_valid_review_cache_is_bound_to_exact_target_set(tmp_path):
             artifacts=[Artifact(source, claim.evidence[0].quote)],
         )
     assert len(provider.requests) == 2 and cached.hit_count == 1
-
-
-def test_48_required_targets_cannot_be_completed_by_47_editorial_decisions():
-    from pathlib import Path
-
-    from research_radar.analysis.review_targets import build_review_targets
-
-    saved = json.loads(
-        (Path(__file__).parent / "fixtures/method_flow/incomplete_fact_review.json").read_text()
-    )
-    _, base = candidates()
-    claims = [
-        replace(base, text=item["text"], metadata={"paper_reading": {"claim_id": item["claim_id"]}})
-        for item in saved["requested_facts"]
-    ]
-    contract = build_review_targets(claims, "")
-    decisions = {
-        key: {"status": "supported", "reason": "Explicit offline control."}
-        for key in contract.targets
-    }
-    last = next(reversed(decisions))
-    decisions.pop(last)
-    with pytest.raises(AnalysisError) as error:
-        contract.normalize(json.dumps({"decisions": decisions}))
-    assert error.value.diagnostics["missing"] == [last]
 
 
 def test_same_local_claim_id_in_two_papers_is_two_distinct_targets():

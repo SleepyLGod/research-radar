@@ -5,9 +5,9 @@ import json
 from dataclasses import replace
 
 import pytest
-from method_contract_controls import control
-from reader_fixtures import OFFLINE_READER_CONTEXTS
-from test_review_targets import SchemaReviewer
+from method_contract_controls import Reviewer, Reviser, control
+from reader_fixtures import _claim_units_fixture
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.paper_reading import parse_paper_reading, validate_paper_reading
@@ -15,70 +15,6 @@ from research_radar.analysis.providers import ModelResponse
 from research_radar.analysis.review import fact_is_reviewed, review_publication_facts
 from research_radar.analysis.source_references import build_source_index
 from research_radar.exceptions import AnalysisError
-
-
-class Reviewer(SchemaReviewer):
-    """The initial uncertain decision and subsequent approvals are explicit offline controls."""
-
-    def __init__(self, status="needs_review"):
-        super().__init__()
-        self.initial_status = status
-
-    def complete_with_schema(self, messages, *, model, response_schema):
-        first = not self.requests
-        result = super().complete_with_schema(messages, model=model,
-                                             response_schema=response_schema)
-        if first:
-            data = json.loads(result.content)
-            for key, target in self.requests[-1][2].items():
-                if target["kind"] == "fact" and target["claim_id"] == "m1":
-                    data["decisions"][key].update(status=self.initial_status,
-                        reason="Offline control: the proposed method detail is incomplete.")
-            return replace(result, content=json.dumps(data))
-        return result
-
-
-class Reviser:
-    """Return a declared amendment using only an offered source block."""
-
-    name = "offline-reviser"
-    supports_response_schema = True
-    reader_contexts = OFFLINE_READER_CONTEXTS
-
-    def __init__(self, artifact, unit, bad=""):
-        self.artifact, self.unit, self.bad = artifact, unit, bad
-        self.requests = []
-
-    def complete_with_schema(self, messages, *, model, response_schema, **kwargs):
-        self.requests.append((messages, response_schema))
-        quote = self.unit["evidence"][0]["quote"]
-        start = self.artifact.text.index(quote)
-        references = build_source_index(self.artifact).references_for_span(
-            start, start + len(quote))
-        item = {"text": self.unit["text"], "evidence": references,
-                "reason": "Offline source-bound amendment, not model acceptance."}
-        payload = {"revisions": {self.unit["claim_id"]: item}}
-        if self.bad == "declined":
-            item.update(text=None, evidence=[], reason="No supported amendment offered.")
-        elif self.bad == "missing":
-            payload["revisions"] = {}
-        elif self.bad == "unknown":
-            payload["revisions"] = {"invented": item}
-        elif self.bad == "foreign":
-            item["evidence"] = [{"source_id": "b0000000000000000:1"}]
-        elif self.bad == "empty":
-            item["text"] = " "
-        elif self.bad == "extra":
-            item["status"] = "supported"
-        elif self.bad == "duplicate":
-            row = json.dumps(item)
-            return ModelResponse('{"revisions":{"m1":' + row + ',"m1":' + row + '}}', model)
-        elif self.bad == "transport":
-            raise AnalysisError("Offline transport failure; do not retry.")
-        content = json.dumps(payload)
-        if "validate_response" in kwargs:
-            kwargs["validate_response"](content)
-        return ModelResponse(content, model)
 
 
 def setup_review(status="needs_review"):
@@ -213,7 +149,6 @@ def test_invalid_amendment_does_not_enter_the_existing_model_cache(tmp_path) -> 
 
 def test_old_local_numeric_rejections_are_rechecked_without_rewriting_the_reader() -> None:
     from test_lotus_numeric_notation import SAVED
-    from test_paper_reading import _claim_units_fixture
 
     from research_radar.models import Artifact, ClaimStatus, SourceCandidate, SourceType
 
@@ -248,9 +183,8 @@ def test_old_local_numeric_rejections_are_rechecked_without_rewriting_the_reader
 def test_minimized_lotus_amendments_reach_chinese_report_with_explicit_evidence(
     tmp_path, monkeypatch,
 ) -> None:
+    from method_contract_controls import Reading, Writing
     from test_lotus_numeric_notation import SAVED
-    from test_method_contract_pipeline import Reading, Writing
-    from test_paper_reading import _claim_units_fixture
 
     from research_radar.config import parse_config
     from research_radar.models import Artifact, SourceCandidate, SourceType
@@ -383,7 +317,6 @@ def test_initial_batched_receipts_and_nested_reuse_keep_original_provenance() ->
 
 def test_source_bound_table_amendment_reaches_review_without_local_promotion() -> None:
     from reader_fixtures import current_source_anchors
-    from test_paper_reading import _claim_units_fixture
     from test_saved_memguide_evidence import DATA
 
     from research_radar.analysis.fact_revision import _local_candidates

@@ -5,7 +5,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_review_evidence_selection import mixed_claim, selection_reply
+from publication_fixtures import candidates
+from review_fixtures import SchemaReviewer, mixed_claim, selection_reply
 
 from research_radar.analysis.review_targets import build_review_targets
 from research_radar.exceptions import AnalysisError
@@ -103,9 +104,6 @@ def test_changed_source_or_cell_binding_requires_a_new_decision():
 
 
 def test_shared_factual_path_only_requests_changed_targets_and_rebinds_current_positions():
-    from test_publication_composition import candidates
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.review import fact_is_reviewed, review_publication_facts
     from research_radar.models import Artifact, SourceCandidate, SourceType
 
@@ -129,9 +127,6 @@ def test_shared_factual_path_only_requests_changed_targets_and_rebinds_current_p
 
 
 def test_prior_fact_receipt_cannot_skip_final_language_review():
-    from test_publication_composition import candidates
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.review import model_review_publishable_claims
 
     reading, claim = candidates()
@@ -141,8 +136,6 @@ def test_prior_fact_receipt_cannot_skip_final_language_review():
 
 
 def test_default_direct_review_still_calls_provider_for_an_empty_checklist():
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.review import model_review
 
     provider = SchemaReviewer()

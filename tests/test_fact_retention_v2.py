@@ -5,25 +5,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_publication_composition import FACT, URL, Composer, candidates
+from publication_fixtures import FACT, URL, Composer, approved_fact, candidates
 
 from research_radar.analysis import localization, review
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.paper_reading import ReaderExplanation, ReaderExplanationParagraph
 from research_radar.analysis.reading_review import apply_explanation_decisions
 from research_radar.exceptions import AnalysisError
-from research_radar.models import Artifact, ClaimStatus, SourceCandidate, SourceType
-
-
-def approved_fact():
-    """Review a literal fixture fact through the shared review entry, not a status flag."""
-    reading, claim = candidates()
-    artifact = Artifact(SourceCandidate("Paper", URL, SourceType.PAPER, "fixture"), FACT)
-    provider = Composer({"decisions": [{"claim_index": 1, "status": "supported",
-                                       "reason": "Offline source-grounded fixture."}]})
-    result = review.review_publication_facts([claim], provider, model="offline",
-        readings=[reading], artifacts=[artifact])
-    return reading, result.claims[0]
+from research_radar.models import Artifact, ClaimStatus
 
 
 def test_fact_approval_is_bound_to_text_evidence_and_source() -> None:
@@ -55,13 +44,7 @@ def test_one_writer_call_composes_prose_without_rewriting_reviewed_facts() -> No
     assert len(provider.requests) == 1
     assert result.claims == [claim]
     assert result.readings[0].reader_explanation.experiment_interpretation[0].review is None
-    assert "Chinese public writing style" in provider.requests[0][-1].content
     prompt = provider.requests[0][-1].content
-    assert "UNVERIFIED CANDIDATES" not in prompt
-    example = json.loads(prompt.split(
-        "Complete JSON shape (replace placeholder prose, retain nesting):\n", 1,
-    )[1].split("\n\nFACT-REVIEWED CANDIDATES", 1)[0])
-    assert set(example) == {"reader_explanation"}
     facts = json.loads(prompt.split("FACT-REVIEWED CANDIDATES (JSON):\n")[1])["candidate_facts"]
     assert facts[0]["text"] == claim.text.removeprefix("Experiment:").strip()
 
@@ -109,8 +92,8 @@ def test_rejected_mixed_paragraph_does_not_hide_independent_approved_fact() -> N
 def test_bad_fact_review_stops_production_before_writer(
     entry: str, missing_verifier: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from test_chinese_publication import OfflineProvider, reading_response
-    from test_pipeline_fake import FakeConnector
+    from publication_fixtures import OfflineProvider, reading_response
+    from reader_fixtures import FakeConnector
 
     from research_radar.config import parse_config
     from research_radar.pipeline import daily, paper

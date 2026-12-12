@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 
 import pytest
+from review_fixtures import PROSE, ROW, URL, SchemaReviewer, mixed_claim, selection_reply
 
 from research_radar.analysis.review_targets import (
     REVIEW_SCHEMA_ID,
@@ -13,37 +14,7 @@ from research_radar.analysis.review_targets import (
     validate_review_response,
 )
 from research_radar.exceptions import AnalysisError
-from research_radar.models import Claim, ClaimStatus, EvidenceAnchor
-
-URL = "https://example.test/paper"
-PROSE = "We constructed 12 benchmark instances for the experiments."
-ROW = "Method A 0.5"
-
-
-def mixed_claim() -> Claim:
-    """Mirror the real c47 case: sample count in text, point estimate in a table."""
-    return Claim(
-        "The experiments use 12 instances and report a point estimate of 0.5.",
-        ClaimStatus.SUPPORTED,
-        evidence=[EvidenceAnchor(URL, PROSE), EvidenceAnchor(URL, ROW)],
-        metadata={"paper_reading": {"claim_id": "c47"}, "anchor_resolution": {
-            "evidence_contexts": [{"source_url": URL, "quote": ROW, "positioned": {
-                "selected_cell_ids": ["cell1"], "table": {
-                    "table_id": "document-bound-table", "physical_page": 1,
-                    "cells": [{"cell_id": "cell1", "row_headers": ["Method A"],
-                               "column_headers": ["Score"], "value": "0.5"}],
-                },
-            }}],
-        }},
-    )
-
-
-def selection_reply(contract: ReviewTargets, *, status: str = "supported") -> dict:
-    """Explicit offline decisions; source selection itself never supplies approval."""
-    return {"decisions": {key: {
-        "status": status, "reason": "Explicit offline judgment, not a real model result.",
-        "evidence_refs": list(target["direct_evidence"]),
-    } for key, target in contract.targets.items()}}
+from research_radar.models import ClaimStatus
 
 
 def test_mixed_text_and_positioned_cells_remain_separately_selectable():
@@ -98,39 +69,6 @@ def test_selection_changes_neither_status_nor_reason_and_preserves_raw_bytes():
     }
 
 
-@pytest.mark.parametrize("bad", ["missing", "unknown", "nonstring", "wrong_type", "empty"])
-def test_invalid_choices_cannot_authorize_a_target(bad):
-    contract = build_review_targets([mixed_claim()], "")
-    reply = selection_reply(contract)
-    decision = next(iter(reply["decisions"].values()))
-    if bad == "missing":
-        decision.pop("evidence_refs")
-    elif bad == "unknown":
-        decision["evidence_refs"] = ["not-offered"]
-    elif bad == "nonstring":
-        decision["evidence_refs"] = [1]
-    elif bad == "wrong_type":
-        decision["evidence_refs"] = {}
-    else:
-        decision["evidence_refs"] = []
-    with pytest.raises(AnalysisError):
-        contract.normalize(json.dumps(reply))
-
-
-def test_legacy_v3_duplicate_json_choice_keys_fail_instead_of_being_deduplicated():
-    from test_review_citations import v3_schema
-
-    contract = build_review_targets([mixed_claim()], "")
-    key, target = next(iter(contract.targets.items()))
-    ref, other = target["direct_evidence"]
-    raw = ('{"decisions":{' + json.dumps(key) + ':{"status":"supported",'
-           '"reason":"Offline control","evidence_selection":{'
-           + json.dumps(ref) + ':true,' + json.dumps(ref) + ':true,'
-           + json.dumps(other) + ':true}}}}')
-    with pytest.raises(AnalysisError, match="duplicate"):
-        validate_review_response(raw, v3_schema(contract))
-
-
 def test_positioned_anchor_with_missing_cell_never_falls_back_to_plain_text():
     claim = mixed_claim()
     claim.metadata["anchor_resolution"]["evidence_contexts"][0]["positioned"][
@@ -178,18 +116,6 @@ def test_original_cell_and_plain_text_requirements_are_both_preserved():
         contract.evidence_bindings[key].values())
 
 
-def test_foreign_choices_do_not_become_valid_when_another_target_offers_them():
-    left = mixed_claim()
-    right = replace(copy.deepcopy(left), text="A different assertion.")
-    right.metadata["paper_reading"]["claim_id"] = "c48"
-    contract = build_review_targets([left, right], "")
-    first, other = contract.targets
-    reply = selection_reply(contract)
-    reply["decisions"][first]["evidence_refs"] = list(contract.targets[other]["direct_evidence"])
-    with pytest.raises(AnalysisError):
-        contract.normalize(json.dumps(reply))
-
-
 @pytest.mark.parametrize("selected", [[], ["cell1", "missing-cell"]])
 def test_incomplete_positioned_selection_does_not_discard_missing_cells(selected):
     claim = mixed_claim()
@@ -200,8 +126,6 @@ def test_incomplete_positioned_selection_does_not_discard_missing_cells(selected
 
 
 def test_shared_review_preserves_mixed_sources_and_only_applies_explicit_decision():
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.review import review_publication_facts
     from research_radar.models import Artifact, SourceCandidate, SourceType
 
@@ -228,8 +152,6 @@ def test_shared_review_preserves_mixed_sources_and_only_applies_explicit_decisio
 
 
 def test_cache_rejects_empty_positive_citations_without_writing_an_entry(tmp_path):
-    from test_review_targets import SchemaReviewer
-
     from research_radar.analysis.model_cache import CachedLLMProvider
 
     class InvalidSelection(SchemaReviewer):

@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_review_presentation import expand_presentation
+from review_fixtures import expand_presentation, selection_reply
 
 from research_radar.analysis.reading_review import build_reading_review_context
 from research_radar.analysis.review_targets import build_review_targets
@@ -97,8 +97,6 @@ def test_same_paper_context_of_another_fact_is_not_borrowed() -> None:
 
 
 def test_added_context_cannot_reuse_an_old_positive_receipt() -> None:
-    from test_review_evidence_selection import selection_reply
-
     claim, artifact = material()
     previous = build_review_targets([claim], "")
     receipt = json.loads(previous.normalize(json.dumps(selection_reply(previous))))
@@ -107,8 +105,6 @@ def test_added_context_cannot_reuse_an_old_positive_receipt() -> None:
 
 
 def test_full_source_context_alone_never_grants_a_positive_decision() -> None:
-    from test_review_evidence_selection import selection_reply
-
     claim, artifact = material()
     contract, _ = contract_for(claim, artifact)
     payload = selection_reply(contract)

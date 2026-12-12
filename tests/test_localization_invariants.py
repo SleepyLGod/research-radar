@@ -4,7 +4,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_localization import CapturingProvider, SequenceProvider, _claim, _paragraph, _reading
+from reader_fixtures import CapturingProvider, SequenceProvider
+from test_localization import _claim, _paragraph, _reading
 
 from research_radar.analysis.localization import localization_failed, localize_report_content
 from research_radar.analysis.paper_reading import ReaderExplanation

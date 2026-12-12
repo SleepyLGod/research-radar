@@ -72,28 +72,24 @@ def test_actual_wrong_columns_become_complete_literal_metric_units(case: dict) -
     assert normalized["structured_review"]["selected_evidence"]
 
 
-@pytest.mark.parametrize("case", DATA["cases"], ids=["wrong-JGA-cell", "duplicate-and-ROUGE"])
-def test_actual_return_is_not_repaired_or_reinterpreted(case: dict) -> None:
-    before = copy.deepcopy(case)
+@pytest.mark.parametrize("case", DATA["cases"], ids=["JGA", "Slot Accuracy"])
+def test_old_flat_references_are_not_comparison_evidence(case: dict) -> None:
     targets = contract(case)
-    key, = targets.targets
-    with pytest.raises(AnalysisError):
-        targets.normalize(json.dumps({"decisions": {key: case["original_decision"]}}))
-    assert case == before
+    reply = approval(targets)
+    targets.normalize(json.dumps(reply))
+    decision, = reply["decisions"].values()
+    decision["evidence_refs"] = case["original_decision"]["evidence_refs"]
+    with pytest.raises(AnalysisError, match="review_invalid_evidence_refs"):
+        targets.normalize(json.dumps(reply))
 
 
-def test_deduplicating_the_old_invalid_reply_is_still_not_a_new_approval() -> None:
-    case = DATA["cases"][1]
-    reply = copy.deepcopy(case["original_decision"])
-    reply["evidence_refs"] = list(dict.fromkeys(reply["evidence_refs"]))
-    targets = contract(case)
-    key, = targets.targets
-    with pytest.raises(AnalysisError):
-        targets.normalize(json.dumps({"decisions": {key: reply}}))
-
-
-@pytest.mark.parametrize("defect", ["missing", "false", "unknown", "wrong_type", "scalar_ref"])
-def test_complete_comparison_confirmation_is_required(defect: str) -> None:
+@pytest.mark.parametrize(("defect", "error"), [
+    ("missing", "review_invalid_decision_fields"),
+    ("false", "review_unconfirmed_comparison"),
+    ("unknown", "review_invalid_comparison_checks"),
+    ("wrong_type", "review_invalid_comparison_checks"),
+])
+def test_complete_comparison_confirmation_is_required(defect: str, error: str) -> None:
     targets = contract(DATA["cases"][0])
     reply = approval(targets)
     decision, = reply["decisions"].values()
@@ -105,11 +101,9 @@ def test_complete_comparison_confirmation_is_required(defect: str) -> None:
         refs[key] = False
     elif defect == "unknown":
         refs["foreign-unit"] = refs.pop(key)
-    elif defect == "wrong_type":
-        refs[key] = "true"
     else:
-        decision["evidence_refs"] = ["old-flat-cell-id"]
-    with pytest.raises(AnalysisError):
+        refs[key] = "true"
+    with pytest.raises(AnalysisError, match=error):
         targets.normalize(json.dumps(reply))
 
 
@@ -133,8 +127,13 @@ def test_incomplete_or_inconsistent_source_does_not_form_an_approved_unit(defect
     targets = contract(case)
     target, = targets.targets.values()
     assert not all(target["direct_evidence"][r]["complete"] for r in target["comparison_units"])
-    with pytest.raises(AnalysisError):
-        targets.normalize(json.dumps(approval(targets)))
+    reply = approval(targets)
+    with pytest.raises(AnalysisError, match="review_invalid_decision"):
+        targets.normalize(json.dumps(reply))
+    decision, = reply["decisions"].values()
+    decision["status"] = "needs_review"
+    with pytest.raises(AnalysisError, match="review_incomplete_comparison_source"):
+        targets.normalize(json.dumps(reply))
 
 
 def test_unknown_metric_alias_is_not_silently_mapped_to_JGA() -> None:

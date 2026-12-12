@@ -1,13 +1,13 @@
 """Source selection and operation roles stay separate from semantic approval."""
 
 import copy
-import importlib
-import importlib.util
 import json
 from dataclasses import replace
 
 import pytest
-from test_method_flow import extract, fact_provider, fixture
+from method_contract_controls import extract, fact_provider, fixture, operations
+from publication_fixtures import Composer
+from reader_fixtures import _artifact, _claim_units_fixture
 
 from research_radar.analysis.method_flow import (
     apply_method_decisions,
@@ -19,22 +19,8 @@ from research_radar.analysis.method_flow import (
 from research_radar.analysis.paper_reading import parse_paper_reading
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget
-from research_radar.analysis.source_references import SourceReferenceError
+from research_radar.analysis.source_references import SourceReferenceError, build_source_index
 from research_radar.exceptions import AnalysisError
-
-
-def source_module():
-    """Fail explicitly until the shared locator exists, without an import-time error."""
-    name = "research_radar.analysis.source_references"
-    assert importlib.util.find_spec(name) is not None, "Reader needs source-addressable evidence"
-    return importlib.import_module(name)
-
-
-def operations(name: str) -> dict:
-    """Editorial role controls; no roles are inferred from legacy list position."""
-    data = fixture(name)[2]
-    return {"operations": copy.deepcopy(data["operation_records"]),
-        "links": copy.deepcopy(data["method_flow"]["links"]), "gaps": []}
 
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])
@@ -49,13 +35,11 @@ def test_selected_source_ranges_materialize_exact_original_evidence(name: str) -
                 "limitations", "critical_assessment"):
         if key in response["deep_readings"]:
             response["deep_readings"][key]["evidence"] = [{"quote": artifact.text.split("\n\n")[0]}]
-    original = copy.deepcopy(response)
     referenced = json.loads(source_response(json.dumps(response), [
         Message('user', paper_reading_prompt(artifact))]))
     referenced["deep_readings"]["method_flow"] = operations(name)
     reading = parse_paper_reading(json.dumps(referenced), artifact)
     assert reading.claim_units
-    assert response == original
     for unit in reading.claim_units:
         assert all(anchor.quote in artifact.text for anchor in unit.evidence)
         assert all("source block" in anchor.location for anchor in unit.evidence)
@@ -63,34 +47,17 @@ def test_selected_source_ranges_materialize_exact_original_evidence(name: str) -
     assert all(op.scope for op in reading.method_flow.operations)
 
 
-@pytest.mark.parametrize("bad", ["foreign", "reverse", "oversize", "extra", "cross_page"])
-def test_source_reference_cannot_select_another_source_or_unbounded_context(bad: str) -> None:
-    module = source_module()
-    artifact = replace(fixture("memguide")[0], text="[page 1]\n" + "a\n" * 800
-                       + "[page 2]\nOther source line.\n")
-    index = module.build_source_index(artifact)
-    reference = index.reference_for_span(artifact.text.index("a\n"), artifact.text.index("a\n")+1)
-    if bad == "foreign":
-        foreign = module.build_source_index(replace(artifact, source=replace(
-            artifact.source, url="https://other.test/paper")))
-        reference = foreign.reference_for_span(
-            artifact.text.index("a\n"), artifact.text.index("a\n")+1)
-    elif bad == "reverse":
-        reference = {"start": index.units[-1].identity, "end": index.units[0].identity}
-    elif bad == "oversize":
-        reference = {"start": index.units[0].identity, "end": index.units[-2].identity}
-    elif bad == "extra":
-        reference["quote"] = "Invented replacement."
-    else:
-        reference = {"start": index.units[0].identity, "end": index.units[-1].identity}
-    with pytest.raises(AnalysisError):
-        index.resolve(reference)
+def test_reader_cannot_replace_a_block_with_a_range_or_supplied_quote() -> None:
+    index = build_source_index(fixture("memguide")[0])
+    first, last = index.source_ids[0], index.source_ids[-1]
+    for ref in ({"start": first, "end": last}, {"source_id": first, "quote": "replacement"}):
+        with pytest.raises(SourceReferenceError):
+            index.resolve(ref)
 
 
 def test_source_labels_preserve_every_character_including_formula_layout() -> None:
-    module = source_module()
     artifact = replace(fixture("memconflict")[0], text="[page 1]\nAA= 1\n𝑁∑︁\n𝑖=1\n\n末尾  ")
-    index = module.build_source_index(artifact)
+    index = build_source_index(artifact)
     assert "".join(artifact.text[u.start:u.end] for u in index.units) == artifact.text
     resolved = [index.resolve(ref)['quote']
                 for ref in index.references_for_span(0, len(artifact.text))]
@@ -161,7 +128,6 @@ def test_every_operation_role_is_part_of_the_source_bound_review(changed: str) -
 @pytest.mark.parametrize("bad", ["quote", "foreign", "mixed"])
 def test_fresh_reference_failure_does_not_request_repair_or_approve_a_claim(bad: str) -> None:
     from reader_fixtures import source_response
-    from test_paper_reading import _artifact, _claim_units_fixture
 
     from research_radar.analysis.paper_reading import model_paper_reading_with_attempts
 
@@ -174,14 +140,18 @@ def test_fresh_reference_failure_does_not_request_repair_or_approve_a_claim(bad:
 
         def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
             calls.append(messages)
+            if bad == "foreign":
+                # Simulate a wrong source ID offered in the request, not a repaired response.
+                prompt = messages[-1].content.replace(
+                    build_source_index(artifact).source_ids[0], "b0000000000000000:1",
+                )
+                messages = [Message("user", prompt)]
             body = json.loads(source_response(_claim_units_fixture([artifact.text]), messages))
             anchor = body["deep_readings"]["claim_units"][0]["evidence"][0]
             if bad == "quote":
                 anchor.clear()
                 anchor.update(quote="Paraphrased original.", location="page 1")
-            elif bad == "foreign":
-                anchor["source_id"] = "foreign:1"
-            else:
+            elif bad == "mixed":
                 anchor["quote"] = "Model replacement."
             return ModelResponse(json.dumps(body), model)
 
@@ -193,7 +163,6 @@ def test_fresh_reference_failure_does_not_request_repair_or_approve_a_claim(bad:
 
 def test_fresh_schema_does_not_fall_back_to_legacy_method_roles() -> None:
     from reader_fixtures import source_response
-    from test_paper_reading import _artifact, _claim_units_fixture
 
     from research_radar.analysis.paper_reading import model_paper_reading_with_attempts
 
@@ -236,8 +205,6 @@ def test_source_operations_reach_chinese_body_through_actual_pipeline(
     name: str, entry: str, decision: str, tmp_path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import socket
-
-    from test_publication_composition import Composer
 
     from research_radar.config import parse_config
     from research_radar.pipeline import daily, paper

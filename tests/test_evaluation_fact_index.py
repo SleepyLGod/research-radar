@@ -6,9 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from method_contract_controls import control
-from test_method_contract_pipeline import Reading, Reviewing, Writing
-from test_paper_reading import SequenceProvider, _artifact, _claim_units_fixture
+from method_contract_controls import Reading, Reviewing, Writing, control
+from reader_fixtures import SequenceProvider, _artifact, _claim_units_fixture
 
 from research_radar.analysis import reading_review
 from research_radar.analysis.deep_reading import DeepReadingResult

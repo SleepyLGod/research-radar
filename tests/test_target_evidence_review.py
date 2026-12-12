@@ -5,6 +5,7 @@ import json
 
 import pytest
 from method_contract_controls import control
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.paper_reading import parse_paper_reading, validate_paper_reading
 from research_radar.analysis.reading_review import build_reading_review_context
@@ -111,7 +112,6 @@ def test_nonstring_evidence_references_fail_as_a_contract_error(bad):
 
 def test_changed_cell_content_invalidates_existing_factual_approval(tmp_path):
     from test_positioned_tables import positioned
-    from test_review_targets import SchemaReviewer
 
     from research_radar.analysis.anchor_repair import apply_anchor_resolution
     from research_radar.analysis.review import fact_is_reviewed, review_publication_facts
