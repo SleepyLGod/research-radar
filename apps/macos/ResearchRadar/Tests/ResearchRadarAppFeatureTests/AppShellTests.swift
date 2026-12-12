@@ -11,11 +11,11 @@ import Testing
             AnyView(Text("ResearchRadar"))
         }
 
-        let first = coordinator.popover
+        let first = coordinator.window
         coordinator.show()
         coordinator.show()
 
-        #expect(coordinator.popover === first)
+        #expect(coordinator.window === first)
     }
 
     @Test func foundationJobBuilderWritesPrivateExactRequest() throws {

@@ -89,10 +89,10 @@ import Testing
                 back: {}, configure: {}, browser: browser, ledgerEntry: entry))
         }
         coordinator.attach(to: anchor)
-        coordinator.present(mode: .full, animated: false)
+        coordinator.present(mode: .full)
         coordinator.show()
         defer { coordinator.close(); anchorWindow.close() }
-        let window = try #require(coordinator.window)
+        let window = coordinator.window
         let host = coordinator.contentView
         var reachedTarget = false
         for _ in 0..<100 {
@@ -123,7 +123,7 @@ import Testing
         }
         #expect(window.attachedSheet == nil)
         #expect(browser.evidence == nil)
-        #expect(coordinator.popover.isShown)
+        #expect(coordinator.window.isVisible)
         #expect(try Data(contentsOf: URL(fileURLWithPath: report.articleDraftPath)) == data)
     }
 }

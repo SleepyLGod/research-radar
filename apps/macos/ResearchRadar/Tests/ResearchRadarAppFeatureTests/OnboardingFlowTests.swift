@@ -156,22 +156,22 @@ import Testing
             == "Search connectivity check failed: HTTP 429 [REDACTED]")
     }
 
-    @Test func themeUpdatesRetainedPopoverAndClearsOverridesForSystem() throws {
+    @Test func themeUpdatesRetainedWindowAndClearsOverridesForSystem() throws {
         _ = NSApplication.shared
         let coordinator = WindowCoordinator { AnyView(Text("Fixture")) }
         let content = coordinator.contentView
         coordinator.setAppearance(.dark)
         #expect(NSApp.appearance?.name == .darkAqua)
-        #expect(coordinator.popover.appearance?.name == .darkAqua)
+        #expect(coordinator.window.appearance?.name == .darkAqua)
         #expect(content.appearance?.name == .darkAqua)
         #expect(AppAppearancePreference.dark.colorScheme == .dark)
         coordinator.close()
         coordinator.setAppearance(.light)
-        #expect(coordinator.popover.appearance?.name == .aqua)
+        #expect(coordinator.window.appearance?.name == .aqua)
         #expect(content.appearance?.name == .aqua)
         coordinator.setAppearance(.system)
         #expect(NSApp.appearance == nil)
-        #expect(coordinator.popover.appearance == nil)
+        #expect(coordinator.window.appearance == nil)
         #expect(content.appearance == nil)
         #expect(AppAppearancePreference.system.colorScheme == nil)
         #expect(coordinator.contentView === content)
