@@ -83,6 +83,11 @@ Look for the icon in the menu bar at the top of your screen:
 - Click outside the panel or press Escape to close it without cancelling research.
   If a confirmation dialog is open, deal with that first.
 
+**Current source (unreleased):** the compact panel opens from the menu bar. Expand it to
+a movable, resizable workspace that stays open when you switch to another app. Switching
+modes keeps you on the same display. Closing the workspace does not quit the App.
+On the overview, expand current setup notices and previous research outcomes separately.
+
 The App has its own settings. It does not automatically read the CLI's `config.yaml`.
 Even if you already use the CLI, check the topic, providers, recipient, and schedule saved in the App.
 
@@ -220,9 +225,10 @@ it does not leave a hidden scheduler running.
 ### Unreleased Candidate: Papers Across Reports
 
 In a single paper, choose **Evidence** to inspect verified claims and original quotes.
-Press Esc to return to your reading position. The reader uses bundled
-[Sleet Mono](https://github.com/Case3y/sleet-mono) for printable ASCII in the title,
-body, claims and quotes. Other scripts and interface controls retain the system font.
+Press Esc to return to your reading position. Native views and paper readings use bundled
+[Sleet Mono](https://github.com/Case3y/sleet-mono) for English and numbers. Chinese text,
+system menus and standard window controls retain system fonts. Full HTML reports keep
+their original formatting.
 The bundle includes the upstream MIT notice; no system font installation is required.
 
 The current source candidate adds **Papers** to the full workspace. It is not in the published

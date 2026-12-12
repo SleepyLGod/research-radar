@@ -24,7 +24,8 @@
 "action.run_again" = "Run Again";
 "confirm.run_again" = "Create another attempt today?";
 "confirm.run_again_detail" = "This starts new research for today and may incur model costs. After research succeeds, currently enabled channels run again and may repeat deliveries. Disabled channels do not run.";
-"today.latest_attempt" = "Latest research attempt";
+"today.codex_setup" = "Codex unavailable";
+"today.setup" = "Setup required";
 "today.last_successful_report" = "Last successful report";
 "action.retry_research" = "Retry Research";
 "error.model_transport_failed" = "The model request failed or returned an unusable response. Check provider settings and Diagnostics before retrying research.";

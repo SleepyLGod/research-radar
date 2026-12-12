@@ -24,7 +24,8 @@
 "action.run_again" = "重新运行";
 "confirm.run_again" = "今天再创建一次运行？";
 "confirm.run_again_detail" = "将重新开展今天的研究，可能产生模型费用。研究成功后，当前已启用的渠道会再次执行，可能重复投递；未启用的渠道不会执行。";
-"today.latest_attempt" = "最近一次研究尝试";
+"today.codex_setup" = "Codex 暂不可用";
+"today.setup" = "需要配置";
 "today.last_successful_report" = "最近一次成功报告";
 "action.retry_research" = "重试研究";
 "error.model_transport_failed" = "模型请求失败，或返回了无法使用的响应。请先检查服务配置和诊断信息，再重试研究。";

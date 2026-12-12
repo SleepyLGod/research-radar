@@ -26,8 +26,10 @@ import Testing
         let missingCredentials = AppStore(configuration: configuration, reportSnapshot: .init(reports: [report]),
             runtime: .init(onboardingStep: .complete, selectedTopicID: "memory", updatedAt: Date()),
             appSupportRoot: root, secretStore: StatusFixtureSecrets())
-        #expect(TodayContentView(store: missingCredentials, localization: LocalizationStore(),
-            compact: compact, openReport: { _ in }).showsAttemptDetails)
+        let blocked = TodayContentView(store: missingCredentials, localization: LocalizationStore(),
+            compact: compact, openReport: { _ in })
+        #expect(missingCredentials.researchConfigurationErrorCode != nil)
+        #expect(!blocked.showsAttemptDetails && blocked.attentionCode == nil)
     }
 
     @Test(arguments: [JobState.pending, .running, .cancelling, .failed, .cancelled, .interrupted])

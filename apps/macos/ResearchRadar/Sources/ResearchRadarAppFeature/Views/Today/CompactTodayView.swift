@@ -9,15 +9,16 @@ struct CompactTodayView: View {
         VStack(spacing: 0) {
             HStack {
                 Label("ResearchRadar", systemImage: "dot.radiowaves.left.and.right")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.radar(13, bold: true))
                 Spacer()
                 Button { store.performAction { try store.setWindowMode(.full) } } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 28, height: 24).contentShape(Rectangle())
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
                 .help(localization.text("action.full_workspace"))
                 .accessibilityLabel(localization.text("action.full_workspace"))
-            }.padding(.horizontal, 16).padding(.vertical, 10)
+            }.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
             TodayContentView(store: store, localization: localization, compact: true, configure: {
                 if store.performAction({ try store.setWindowMode(.full) }) {
@@ -30,6 +31,7 @@ struct CompactTodayView: View {
                 }
             }
         }
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -37,13 +39,21 @@ struct TopicSelectionView: View {
     @Bindable var store: AppStore
     let localization: LocalizationStore
     var body: some View {
-        Picker(localization.text("nav.topics"), selection: Binding(
-            get: { store.selectedTopic?.id ?? "" },
-            set: { id in store.performAction { try store.selectTopic(id) } }
-        )) {
-            ForEach(store.configuration.topics) { topic in Text(topic.displayName).tag(topic.id) }
+        Menu {
+            Picker(localization.text("nav.topics"), selection: Binding(
+                get: { store.selectedTopic?.id ?? "" },
+                set: { id in store.performAction { try store.selectTopic(id) } }
+            )) {
+                ForEach(store.configuration.topics) { topic in Text(topic.displayName).tag(topic.id) }
+            }.pickerStyle(.inline)
+        } label: {
+            Text(store.selectedTopic?.displayName ?? localization.text("nav.topics"))
+                .font(.radar(14, bold: true)).lineLimit(1)
         }
-        .labelsHidden().accessibilityLabel(localization.text("nav.topics"))
+        .menuStyle(.borderlessButton)
+        .accessibilityLabel(localization.text("nav.topics"))
+        .accessibilityValue(store.selectedTopic?.displayName ?? "")
+        .help(store.selectedTopic?.displayName ?? localization.text("nav.topics"))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -66,17 +76,16 @@ struct TodayContentView: View {
     private var isResearchActive: Bool { today.researchProgress.isActive }
     private var configurationCode: String? { store.isEngineRunning ? nil : store.researchConfigurationErrorCode }
     var showsAttemptDetails: Bool {
-        !today.prefersReportFirst || configurationCode != nil || store.isEngineRunning
+        !today.prefersReportFirst || store.isEngineRunning
             || !store.selectedTopicPaperProgress.isEmpty
     }
     var showsResearchFailure: Bool { today.researchFailureTime != nil }
     var attentionCode: String? {
-        today.failureCode ?? configurationCode
+        today.failureCode
             ?? (today.status == .failed ? "engine_failed" : nil)
     }
     var statusKey: String {
         if showsResearchFailure { return today.statusKey }
-        if configurationCode != nil && today.latestAttemptReport == nil && !isResearchActive { return "today.failed" }
         return store.isEngineRunning && store.engineStatusPresentation == nil ? "today.checking" : today.researchProgress.statusKey
     }
 
@@ -85,19 +94,20 @@ struct TodayContentView: View {
             VStack(alignment: .leading, spacing: compact ? 16 : 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     TopicSelectionView(store: store, localization: localization)
-                    scheduleLine
+                    if !compact || today.schedule != nil { scheduleLine }
                     if let otherID = today.otherActiveTopicID,
                        let topic = store.configuration.topics.first(where: { $0.id == otherID }) {
                         Label(localization.text("today.other_task") + ": " + topic.displayName, systemImage: "waveform.path")
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                            .font(.radar(12)).foregroundStyle(.secondary)
                     }
-                    if let focus = today.topic?.researchFocus, !focus.isEmpty {
+                    if !compact, let focus = today.topic?.researchFocus, !focus.isEmpty {
                         Text(focus)
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.radar(12)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Divider()
+                if let configurationCode { setupNotice(configurationCode) }
                 if today.prefersReportFirst, let report {
                     reportSummary(report)
                     if showsAttemptDetails { Divider() }
@@ -120,38 +130,45 @@ struct TodayContentView: View {
         } message: { Text(localization.text("confirm.run_again_detail")) }
     }
 
-    private var attemptDetails: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(localization.text(today.researchProgress.hasAttempt ? "today.latest_attempt" : "home.research"))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                if let time = today.researchProgress.attemptDate, !compact {
-                    Text(time, format: .dateTime.month().day().hour().minute())
-                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-                }
+    private func setupNotice(_ code: String) -> some View {
+        let message = UserFacingErrorCatalog(localization: localization).message(for: code)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            DisclosureGroup {
+                Text(message).font(.radar(12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            } label: {
+                Text(localization.text(code == "codex_not_configured" ? "today.codex_setup" : "today.setup"))
+                    .font(.radar(13, bold: true))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: configure) {
+                Label(localization.text("nav.settings"), systemImage: "gearshape")
+            }
+            .buttonStyle(.plain).font(.radar(12)).foregroundStyle(.tint).fixedSize()
+        }
+    }
+
+    private var attemptDetails: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if showsResearchFailure {
                 researchFailure
             } else {
-                statusLine
-                if let key = today.researchProgress.detailKey {
-                    Text(localization.text(key)).font(.system(size: 13)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if !isResearchActive && (!today.outcomeReasonKeys.isEmpty || today.automaticDeliveryExplanationKey != nil) {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(today.outcomeReasonKeys.enumerated()), id: \.offset) { _, key in
+                                Text(localization.text(key))
+                            }
+                            if let key = today.automaticDeliveryExplanationKey { Text(localization.text(key)) }
+                        }
+                        .font(.radar(12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    } label: { statusLine }
+                } else if configurationCode == nil || today.researchProgress.hasAttempt || store.isEngineRunning {
+                    statusLine
                 }
-                if !isResearchActive {
-                    ForEach(Array(today.outcomeReasonKeys.enumerated()), id: \.offset) { _, key in
-                        Text(localization.text(key)).font(.system(size: 13)).foregroundStyle(.secondary)
-                    }
-                    if let key = today.automaticDeliveryExplanationKey {
-                        Text(localization.text(key)).font(.system(size: 13)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let attentionCode {
-                        Text(UserFacingErrorCatalog(localization: localization).message(for: attentionCode))
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if let key = today.researchProgress.detailKey {
+                    Text(localization.text(key)).font(.radar(13)).foregroundStyle(.secondary)
                 }
             }
             actions
@@ -162,17 +179,17 @@ struct TodayContentView: View {
     private var researchFailure: some View {
         VStack(alignment: .leading, spacing: 8) {
             statusLine
-            if compact, let time = today.researchFailureTime {
+            if let time = today.researchFailureTime {
                 Text(time, format: .dateTime.year().month().day().hour().minute())
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .font(.radar(12)).foregroundStyle(.secondary)
             }
             if let stageKey = today.researchFailureStageKey {
                 Label(localization.text(stageKey), systemImage: "exclamationmark.circle")
-                    .font(.system(size: 13))
+                    .font(.radar(13))
             }
             if let code = today.failureCode, !(today.status == .cancelled && code == "cancelled") {
                 Text(UserFacingErrorCatalog(localization: localization).message(for: code))
-                    .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                    .font(.radar(13)).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button { showRunAgain = true } label: {
@@ -186,18 +203,13 @@ struct TodayContentView: View {
             }
             if showDiagnostics, let job = store.jobs.first(where: { $0.id == today.latestResearchJob?.id }) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("nav.diagnostics")).font(.subheadline.weight(.medium))
+                    Text(localization.text("nav.diagnostics")).font(.radar(12, bold: true))
                     Text(job.id.uuidString)
                     if let code = job.error?.code { Text(code) }
                     if let message = job.error?.message { Text(message) }
                 }
-                .font(.system(size: 12, design: .monospaced))
+                .font(.radar(12))
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            }
-            if configurationCode != nil {
-                Button(action: configure) {
-                    Label(localization.text("action.configure"), systemImage: "gearshape")
-                }.buttonStyle(.glass)
             }
         }
     }
@@ -207,18 +219,18 @@ struct TodayContentView: View {
             HStack(spacing: 5) {
                 Image(systemName: "clock")
                 Text(localization.text("label.next_run"))
-                Text(next, format: .dateTime.month().day().hour().minute()).monospaced()
-            }.font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(next, format: .dateTime.month().day().hour().minute())
+            }.font(.radar(12)).foregroundStyle(.secondary)
         } else {
             Text(localization.text(store.schedulePresentation.localizationKey))
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
         }
     }
 
     private var statusLine: some View {
         HStack(spacing: 8) {
-            Label(localization.text(statusKey), systemImage: isResearchActive ? "waveform.path" : attentionCode != nil ? "exclamationmark.circle" : report != nil ? "doc.text" : "sparkle.magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+            Label(localization.text(statusKey), systemImage: isResearchActive ? "waveform.path" : attentionCode != nil || today.status == .incomplete ? "exclamationmark.circle" : report != nil ? "doc.text" : "sparkle.magnifyingglass")
+                .font(.radar(compact ? 13 : 15, bold: true)).fixedSize(horizontal: false, vertical: true)
             ResearchProgressView(progress: today.researchProgress, localization: localization)
         }
         .accessibilityElement(children: .combine)
@@ -246,11 +258,7 @@ struct TodayContentView: View {
             }
         } else if showsResearchFailure {
             // Retry is above the retained report and always uses the confirmed runAgain flow.
-        } else if configurationCode != nil {
-            Button(action: configure) {
-                Label(localization.text("action.configure"), systemImage: "gearshape")
-            }.buttonStyle(.glassProminent)
-        } else {
+        } else if configurationCode == nil {
             if !hasEffectiveAttemptToday {
                 Button { runNow() } label: {
                     Label(localization.text("action.run_now"), systemImage: "play.fill")
@@ -271,18 +279,18 @@ struct TodayContentView: View {
     private func reportSummary(_ report: ReportRecordV1) -> some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
             Text(localization.text(today.reportSectionKey))
-                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
             Text(report.title)
-                .font((compact ? Font.title3 : .title2).weight(.semibold))
+                .font(.radar(compact ? 15 : 17, bold: true))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             let sources = "\(localization.text("label.sources")) \(report.sourceCount.formatted())"
             let deepReads = "\(localization.text("label.deep_reads")) \(report.deepReadCount.formatted())"
             Text([report.reportDate, sources, deepReads].joined(separator: " · "))
-                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                .font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !report.summary.isEmpty {
-                Text(report.summary).font(.system(size: compact ? 13 : 14)).foregroundStyle(.secondary)
+                Text(report.summary).font(.radar(compact ? 13 : 14)).foregroundStyle(.secondary)
                     .lineLimit(compact ? 2 : 3)
             }
             ViewThatFits(in: .horizontal) {
@@ -298,7 +306,7 @@ struct TodayContentView: View {
             if !report.deliveries.isEmpty {
                 Divider()
                 if let key = today.deliveryHistoryKey {
-                    Text(localization.text(key)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(localization.text(key)).font(.radar(12, bold: true)).foregroundStyle(.secondary)
                 }
                 DeliveryStatusView(deliveries: report.deliveries, localization: localization)
             }
@@ -308,6 +316,7 @@ struct TodayContentView: View {
     private func readReportButton(_ report: ReportRecordV1) -> some View {
         Button { openReport(report) } label: {
             Label(localization.text("action.open_report"), systemImage: "book")
+                .font(.radar(13, bold: true))
         }
         .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("today.read_report")
@@ -340,9 +349,9 @@ struct DeliveryStatusView: View {
                     Spacer(minLength: 8)
                     Text(localization.text("delivery.\(delivery.state.rawValue)"))
                         .multilineTextAlignment(.trailing)
-                }.font(.callout).foregroundStyle(.secondary).accessibilityElement(children: .combine)
+                }.font(.radar(12)).foregroundStyle(.secondary).accessibilityElement(children: .combine)
                 if delivery.state == .unknown {
-                    Text(localization.text("delivery.unknown_detail")).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(localization.text("delivery.unknown_detail")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
         }

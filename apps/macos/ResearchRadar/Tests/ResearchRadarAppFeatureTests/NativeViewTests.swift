@@ -14,6 +14,10 @@ import Testing
         let root = try task3Root(), fixture = try ReaderFixture()
         defer { task3Trash(root); task3Trash(fixture.workspaceRoot) }
         let saved = fixture.report
+        let attempt = ReportRecordV1(topicID: saved.topicID, reportDate: "2026-12-12",
+            runDirectory: root.path, articleDraftPath: "", reportHTMLPath: "", title: "Incomplete", summary: "",
+            sourceCount: 1, deepReadCount: 0, publishableClaimCount: 0, deliveries: [], createdAt: Date(),
+            researchOutcome: .init(status: .incomplete, reasons: [.discoveryFailed, .fullTextUnavailable]))
         let title = "MemGuide: Intent-Driven Memory Selection for Goal-Oriented Multi-Session LLM Agents"
         let report = ReportRecordV1(id: saved.id, topicID: saved.topicID, reportDate: saved.reportDate,
             runDirectory: saved.runDirectory, articleDraftPath: saved.articleDraftPath,
@@ -35,7 +39,7 @@ import Testing
         for language in [AppLanguagePreference.english, .simplifiedChinese] {
             let localization = LocalizationStore(preference: language)
             var config = AppConfigurationDefaults.make(workspaceRoot: fixture.workspaceRoot, codexExecutable: nil)
-            config.topics = [.init(id: saved.topicID, displayName: language == .english ? "Agent memory" : "智能体记忆",
+            config.topics = [.init(id: saved.topicID, displayName: language == .english ? "Agent Memory Systems Benchmarks" : "智能体记忆与评估",
                 researchFocus: "Retrieval, memory selection and evaluation", queries: ["memory"], paperQueries: ["memory"],
                 reportLanguage: .chinese)]
             let browser = ReportBrowserModel()
@@ -43,22 +47,15 @@ import Testing
             browser.openPaper(0)
             for dark in [false, true] {
                 let suffix = "\(language.rawValue)-\(dark ? "dark" : "light").png"
-                let presentation = WindowPresentationState()
-                let store = AppStore(configuration: config, reportSnapshot: .init(reports: [report]),
+                let store = AppStore(configuration: config, reportSnapshot: .init(reports: [report, attempt]),
                     runtime: .init(onboardingStep: .complete, windowMode: .full,
                         selectedTopicID: saved.topicID, updatedAt: Date()),
                     appSupportRoot: root, secretStore: ViewTestSecrets())
-                try await capture(
-                    CompactTodayView(store: store, localization: localization, presentation: presentation)
-                        .background(Color(nsColor: .windowBackgroundColor)),
-                    size: NSSize(width: 400, height: 480), to: output.appending(path: "compact-" + suffix), dark: dark)
-                try await capture(
-                    FullWorkspaceView(store: store, localization: localization, presentation: presentation)
-                        .background(Color(nsColor: .windowBackgroundColor)),
-                    size: NSSize(width: 900, height: 660), to: output.appending(path: "overview-" + suffix), dark: dark)
+                try await captureWindows(store: store, localization: localization,
+                    output: output, suffix: suffix, dark: dark)
                 try await capture(
                     ReportBrowserView(store: store, report: report, localization: localization,
-                        presentation: presentation, back: {}, configure: {}, browser: browser),
+                        presentation: WindowPresentationState(), back: {}, configure: {}, browser: browser),
                     size: NSSize(width: 540, height: 520), to: output.appending(path: "reader-" + suffix), dark: dark)
                 let paper = try #require(browser.selectedPaper)
                 try await capture(PaperEvidenceSheet(evidence: .init(paper: paper, claimIndex: nil),
@@ -71,6 +68,39 @@ import Testing
                     to: output.appending(path: "evidence-target-" + suffix), dark: dark)
                 #expect(store.jobs.isEmpty)
             }
+        }
+    }
+
+    private func captureWindows(store: AppStore, localization: LocalizationStore,
+                                output: URL, suffix: String, dark: Bool) async throws {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let anchor = try #require(item.button)
+        anchor.image = NSImage(systemSymbolName: "dot.radiowaves.left.and.right", accessibilityDescription: nil)
+        let coordinator = WindowCoordinator {
+            AnyView(ResearchRadarRootView(store: store, localization: localization))
+        }
+        coordinator.attach(to: anchor)
+        let previous = NSApp.appearance
+        defer { coordinator.close(); NSApp.appearance = previous }
+        coordinator.setAppearance(dark ? .dark : .light)
+        print("DISPLAY count: \(NSScreen.screens.count)")
+        for mode: WindowMode in [.compact, .full] {
+            try store.setWindowMode(mode)
+            coordinator.present(mode: mode)
+            if mode == .compact { coordinator.show() }
+            try await Task.sleep(for: .milliseconds(550))
+            let window = coordinator.window
+            try #require(window.isVisible)
+            let screen = try #require(window.screen)
+            #expect(screen.visibleFrame.contains(window.frame))
+            let name = (mode == .compact ? "compact-" : "overview-") + suffix
+            let capture = Process()
+            capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), output.appending(path: name).path]
+            try capture.run()
+            capture.waitUntilExit()
+            try #require(capture.terminationStatus == 0)
         }
     }
 
