@@ -9,6 +9,7 @@ from research_radar.analysis.anchor_repair import (
     resolve_quote,
 )
 from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.source_references import build_source_index
 from research_radar.models import (
     Artifact,
     Claim,
@@ -363,6 +364,31 @@ def test_metric_and_model_names_are_not_treated_as_numeric_values() -> None:
     resolutions = resolve_claim_anchors(claims, artifact)
 
     assert [resolution.status for resolution in resolutions] == ["matched", "matched"]
+
+
+@pytest.mark.parametrize(("statement", "expected"), [
+    ("GPT-4o and Llama 3.1 8B Instruct are compared.", "matched"),
+    ("GPT-4o scored 0.495 and Llama 3.1 8B Instruct scored 0.489.", "matched"),
+    ("GPT-4o scored 0.489 and Llama 3.1 8B Instruct scored 0.495.", "failed"),
+    ("GPT-4o and Llama 3.2 8B Instruct are compared.", "failed"),
+    ("GPT-4o gained 11.3% on average.", "needs_review"),
+    ("GPT-4o gained 13.1% on average.", "failed"),
+])
+def test_model_version_and_prose_average_are_not_table_scores(
+    statement: str, expected: str,
+) -> None:
+    artifact = _artifact(
+        "[page 9]\nTable 4: Temporal reasoning.\nKey Setting\nRecall NDCG\n"
+        "(1) w/ Query Expansion (MT = GPT-4o) 0.495 0.538\n"
+        "(1) w/ Query Expansion (MT = Llama 3.1 8B Instruct) 0.489 0.488\n\n"
+        "This design improves recall by an average of 11.3% when using rounds."
+    )
+    index = build_source_index(artifact)
+    evidence = [EvidenceAnchor(artifact.source.url, **index.resolve({"source_id": key}))
+                for key in index.source_ids]
+    claim = Claim(f"Experiment: {statement}", ClaimStatus.SUPPORTED, evidence)
+    decisions = resolve_claim_anchors([claim], artifact)
+    assert {d.status for d in decisions} == {expected}
 
 
 def test_unmatched_key_entities_require_semantic_review() -> None:

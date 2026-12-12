@@ -122,14 +122,19 @@ def test_missing_entire_row_does_not_turn_remaining_rows_into_a_complete_compari
     ("Mistral-7B", "1.21", True), ("Mistral-7B", "3.19", False),
     ("GPT-4o-mini", "1.21", False),
 ])
+@pytest.mark.parametrize("include_caption", [False, True])
 def test_model_group_and_setting_identify_one_row_not_two_competing_methods(
-    model, value, eligible, tmp_path,
+    model, value, eligible, tmp_path, include_caption,
 ):
     artifact = positioned("guide3", tmp_path)
     quote = artifact.text[artifact.text.index("Mistral-7B FCP"):
                           artifact.text.index("GPT-4o-mini FCP")]
+    evidence = [EvidenceAnchor(artifact.source.url, quote)]
+    if include_caption:
+        caption = artifact.text[artifact.text.index("Table 3:"):].strip()
+        evidence.append(EvidenceAnchor(artifact.source.url, caption))
     claim = Claim(f"Under {model}, MemGuide reports DTE of {value}.", ClaimStatus.SUPPORTED,
-                  evidence=[EvidenceAnchor(artifact.source.url, quote)])
+                  evidence=evidence)
     checked, _, _ = apply_anchor_resolution([claim], artifact)
     assert checked[0].is_publishable() is eligible
 

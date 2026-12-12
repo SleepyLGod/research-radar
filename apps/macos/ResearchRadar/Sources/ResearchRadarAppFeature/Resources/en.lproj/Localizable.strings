@@ -382,6 +382,9 @@
 "paper.switch" = "Paper";
 "paper.jump" = "Jump to section";
 "paper.figures" = "Paper figures";
+"paper.expand_figure" = "Enlarge figure";
+"paper.excerpt" = "Source excerpt";
+"paper.source_row" = "Source row";
 "paper.preview_summary" = "Overview";
 "paper.report_info" = "Report information";
 "paper.claims_hint" = "Passed the current evidence checks. This count is not a quality ranking or independent replication.";

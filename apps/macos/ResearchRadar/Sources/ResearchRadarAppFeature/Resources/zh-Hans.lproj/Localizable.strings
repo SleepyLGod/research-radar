@@ -382,6 +382,9 @@
 "paper.switch" = "切换论文";
 "paper.jump" = "跳转章节";
 "paper.figures" = "论文图";
+"paper.expand_figure" = "放大原图";
+"paper.excerpt" = "原表摘录";
+"paper.source_row" = "原表行";
 "paper.preview_summary" = "内容概览";
 "paper.report_info" = "报告信息";
 "paper.claims_hint" = "已通过当前证据检查；数量不代表质量排名，也不代表结论已经独立复现。";

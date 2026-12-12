@@ -122,65 +122,34 @@ def test_localization_accepts_preserved_quantities(original: str, translated: st
     assert not result.findings
 
 
-def test_localization_preserves_original_explanation_and_figure_on_quantity_change() -> None:
+def test_localization_preserves_original_explanation_on_quantity_change() -> None:
     source = _source()
     reading = replace(_reading(), reader_explanation=ReaderExplanation(
         experiment_interpretation=[_paragraph("Accuracy is 70.0% with latency of 100 ms.")],
     ))
     claim = replace(_claim(), text="Experiment: Accuracy is 70.0% with latency of 100 ms.")
-    figures = {source.url: [{
-        "title": "fig:latency", "caption": "Latency of 100 ms.",
-        "explanation": "The measured latency is 100 ms.",
-        "relative_path": "figures/latency.png", "renderable": True,
-    }]}
     provider = SequenceProvider([
         json.dumps({"readings": [{"index": 0, "reader_explanation": {
             "experiment_interpretation": [{"text": "准确率为99.9%，延迟为100 ms。",
                                            "supporting_claim_ids": ["c1"]}],
         }}]}),
-        json.dumps({"claims": [{"index": 0, "text": claim.text}],
-                    "figures": [{"source_url": source.url, "title": "fig:latency",
-                                 "localized_caption": "延迟为100 s。",
-                                 "explanation": "测得延迟为100 s。"}]}),
+        json.dumps({"claims": [{"index": 0, "text": claim.text}]}),
     ])
 
     result = localize_report_content(
-        readings=[reading], claims=[claim], sources=[source], figures_by_source_url=figures,
+        readings=[reading], claims=[claim], sources=[source],
         provider=provider, model="offline", language="zh",
     )
     draft = build_daily_draft(
         "offline", result.sources, result.claims, language="zh", readings=result.readings,
-        deep_read_sources=[source], figures_by_source_url=result.figures_by_source_url,
+        deep_read_sources=[source],
     )
 
     assert result.readings[0].reader_explanation == reading.reader_explanation
-    assert result.figures_by_source_url == figures
     assert "99.9" not in render_wechat_html(draft)
     assert len(result.findings) == 1
     assert len(provider.messages) == 1
     assert localization_failed(result)
-
-
-def test_figure_quantity_guards_remain_active_without_a_failed_body_chunk() -> None:
-    source = _source()
-    figures = {source.url: [{
-        "title": "fig:latency", "caption": "Latency of 100 ms.",
-        "explanation": "The measured latency is 100 ms.",
-        "relative_path": "figures/latency.png", "renderable": True,
-    }]}
-    provider = CapturingProvider(json.dumps({"figures": [{
-        "source_url": source.url, "title": "fig:latency",
-        "localized_caption": "延迟为100 s。", "explanation": "测得延迟为100 s。",
-    }]}))
-
-    result = localize_report_content(
-        readings=[], claims=[], sources=[], figures_by_source_url=figures,
-        provider=provider, model="offline", language="zh",
-    )
-
-    assert result.figures_by_source_url == figures
-    assert len(result.findings) == 2
-    assert len(provider.messages) == 1
 
 
 def test_localization_quantity_warning_does_not_include_generated_text() -> None:
@@ -204,16 +173,6 @@ def test_localization_prompt_preserves_terms_numbers_and_quotes() -> None:
         readings=[_reading()],
         claims=[_claim()],
         sources=[_source()],
-        figures_by_source_url={
-            _source().url: [
-                {
-                    "title": "fig:overview",
-                    "caption": "Overview of Raw, Source, and Canonical targets.",
-                    "explanation": "This figure aligns with LOCOMO evidence.",
-                    "reuse_status": "needs_manual_review",
-                }
-            ]
-        },
     )
 
     assert "Preserve the original meaning" in prompt
@@ -223,9 +182,7 @@ def test_localization_prompt_preserves_terms_numbers_and_quotes() -> None:
     assert "Keep claim prefixes exactly" in prompt
     assert "Do not translate evidence quotes" in prompt
     assert "reader_explanation" in prompt
-    assert "localized_caption" in prompt
-    assert "translate explanation into" in prompt
-    assert "Overview of Raw, Source, and Canonical targets." in prompt
+    assert "localized_caption" not in prompt
     assert "Chinese public writing style" in prompt
     assert "natural Simplified Chinese" in prompt
     assert "Do not add claims, URLs, critique, rankings" in prompt
@@ -331,23 +288,11 @@ def test_localization_changes_display_text_only() -> None:
         }
         """
     )
-    figures = {
-        source.url: [
-            {
-                "title": "fig:overview",
-                "source_url": source.url,
-                "caption": "Overview of Raw, Source, and Canonical targets.",
-                "explanation": "This figure aligns with verified evidence.",
-                "reuse_status": "needs_manual_review",
-            }
-        ]
-    }
 
     result = localize_report_content(
         readings=[_reading()],
         claims=[claim],
         sources=[source],
-        figures_by_source_url=figures,
         provider=provider,
         model="fake-localizer",
         language="zh",
@@ -365,18 +310,6 @@ def test_localization_changes_display_text_only() -> None:
     assert result.claims[0].evidence == claim.evidence
     assert result.sources[0].url == source.url
     assert result.sources[0].metadata["source_gist"]["text"] == "这是一篇 LOCOMO 相关论文。"
-    assert result.figures_by_source_url[source.url][0]["reuse_status"] == "needs_manual_review"
-    assert (
-        result.figures_by_source_url[source.url][0]["localized_caption"]
-        == "Raw、Source、Canonical 三种 target 的概览。"
-    )
-    assert result.figures_by_source_url[source.url][0]["caption"] == (
-        "Overview of Raw, Source, and Canonical targets."
-    )
-    assert (
-        result.figures_by_source_url[source.url][0]["explanation"]
-        == "这张图说明 Raw、Source、Canonical 的区别。"
-    )
     assert result.status == "succeeded"
     assert result.attempts[0].status == "succeeded"
     assert [attempt.scope for attempt in result.attempts] == ["reading", "display"]
@@ -391,7 +324,6 @@ def test_localization_failed_reading_chunk_is_marked_not_silent_fallback() -> No
         readings=[_reading()],
         claims=[_claim()],
         sources=[source],
-        figures_by_source_url={},
         provider=provider,
         model="fake-localizer",
         language="zh",
@@ -451,14 +383,6 @@ def test_localization_failed_display_chunk_is_marked_failed() -> None:
         readings=[_reading()],
         claims=[_claim()],
         sources=[source],
-        figures_by_source_url={
-            source.url: [
-                {
-                    "title": "fig:overview",
-                    "caption": "Overview of Raw, Source, and Canonical targets.",
-                }
-            ]
-        },
         provider=provider,
         model="fake-localizer",
         language="zh",

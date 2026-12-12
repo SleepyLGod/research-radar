@@ -16,9 +16,6 @@ from urllib.request import Request, urlopen
 
 from PIL import Image, UnidentifiedImageError
 
-from research_radar.analysis.figure_text import (
-    FIGURE_EXPLANATION_SOURCE_CONTEXT,
-)
 from research_radar.discovery.dedupe import canonicalize_url
 from research_radar.evidence.policy import publishable_claims
 from research_radar.models import Artifact, Claim, SourceCandidate
@@ -67,7 +64,6 @@ class PaperFigure:
     original_path: str
     caption: str
     label: str | None
-    explanation: str
     matched_claim: str | None
     license: str
     reuse_status: str
@@ -87,7 +83,6 @@ class PaperFigure:
             "original_path": self.original_path,
             "caption": self.caption,
             "label": self.label,
-            "explanation": self.explanation,
             "matched_claim": self.matched_claim,
             "license": self.license,
             "reuse_status": self.reuse_status,
@@ -264,7 +259,6 @@ def extract_pdf_cropped_figures(
                 ),
                 caption=candidate.caption,
                 label=candidate.label,
-                explanation=_figure_explanation(candidate.caption, matched_claim),
                 matched_claim=matched_claim.text,
                 license=_source_license(artifact.source),
                 reuse_status=_reuse_status(artifact.source),
@@ -308,8 +302,7 @@ def extract_latex_figures(
                 original_path=candidate.original_path,
                 caption=candidate.caption,
                 label=candidate.label,
-                explanation=_figure_explanation(candidate.caption, matched_claim),
-                matched_claim=matched_claim.text if matched_claim else None,
+                matched_claim=matched_claim.text,
                 license=_source_license(source),
                 reuse_status=_reuse_status(source),
                 attribution=_attribution(source),
@@ -365,6 +358,8 @@ def _parse_figure_candidates(source_dir: Path) -> list[FigureCandidate]:
     candidates: list[FigureCandidate] = []
     for tex_path in tex_files:
         text = tex_path.read_text(encoding="utf-8", errors="ignore")
+        # A commented-out alternative often includes the same image and a stale caption.
+        text = re.sub(r"(?m)^[ \t]*%.*$", "", text)
         for block in _figure_blocks(text):
             caption = _latex_command_arg(block, "caption")
             label = _latex_command_arg(block, "label")
@@ -1095,12 +1090,6 @@ def _claim_matches_source(claim: Claim, source: SourceCandidate) -> bool:
         if source_arxiv and anchor_arxiv:
             return _arxiv_family(source_arxiv) == _arxiv_family(anchor_arxiv)
     return False
-
-
-def _figure_explanation(caption: str, claim: Claim | None) -> str:
-    if claim is None:
-        return FIGURE_EXPLANATION_SOURCE_CONTEXT
-    return f"Visual context for this verified point: {claim.text}"
 
 
 def _figure_title(candidate: FigureCandidate) -> str:

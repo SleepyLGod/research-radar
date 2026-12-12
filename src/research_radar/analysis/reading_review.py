@@ -85,15 +85,21 @@ def context_coverage_requirements(
 
 def uncovered_context(
     required: dict[str, list[str]], paragraphs: dict[str, list[ReaderExplanationParagraph]],
+    *, confirmed_only: bool = False,
 ) -> dict[str, list[str]]:
-    """Compare explicit references in the relevant prose, not in its separate fact ledger."""
+    """Check proposed references before review, explicit public receipts afterwards."""
     missing = {}
     for section, ids in required.items():
         # Setup/measurement may be explained with the method; never force repeated prose.
         locations = (("solution_walkthrough", "experiment_interpretation")
                      if section == "experiment_interpretation" else (section,))
-        present = {identity for location in locations for p in paragraphs.get(location, [])
-                   for identity in p.supporting_claim_ids}
+        present = set()
+        for location in locations:
+            for paragraph in paragraphs.get(location, []):
+                if not confirmed_only:
+                    present.update(paragraph.supporting_claim_ids)
+                elif paragraph.review:
+                    present.update(paragraph.review.covered_claim_ids)
         if absent := [identity for identity in ids if identity not in present]:
             missing[section] = absent
     return missing
@@ -426,6 +432,8 @@ def apply_explanation_decisions(
     reviewed = []
     for paper_index, reading in enumerate(readings, 1):
         sections = {}
+        required = (required_coverage or {}).get(reading.source_url, {})
+        confirmed: set[str] = set()
         for section in fields(ReaderExplanation):
             paragraphs = []
             for index, paragraph in enumerate(getattr(reading.reader_explanation, section.name), 1):
@@ -435,15 +443,14 @@ def apply_explanation_decisions(
                 reason = decision.get("reason")
                 valid = (status in ("supported", "unsupported", "needs_review", "speculative")
                          and isinstance(reason, str) and bool(reason.strip()))
-                required = (required_coverage or {}).get(reading.source_url, {})
                 expected = _required_paragraph_coverage(
                     required, section.name, paragraph.supporting_claim_ids)
-                if valid and status == "supported" and expected:
-                    covered = decision.get("covered_claim_ids")
+                covered = decision.get("covered_claim_ids", None if expected else [])
+                if valid and status == "supported":
                     if (not isinstance(covered, list)
                             or any(not isinstance(identity, str) for identity in covered)
                             or len(set(covered)) != len(covered)
-                            or not expected.issubset(covered)
+                            or (not covered and not expected <= confirmed)
                             or not set(covered).issubset(paragraph.supporting_claim_ids)):
                         status = "needs_review"
                         reason = "Required context coverage was not explicitly confirmed."
@@ -453,10 +460,13 @@ def apply_explanation_decisions(
                     status = "needs_review"
                     reason = (f"{reason} Publication blocked: supporting facts or the exact source "
                               "binding are not approved.")
+                if valid and status == "supported":
+                    confirmed.update(expected.intersection(covered))
                 paragraphs.append(replace(paragraph, review=ParagraphReview(
                     status=status if valid else "needs_review",
                     reason=reason if valid else "Missing or invalid paragraph review decision.",
                     source_url=reading.source_url, binding_sha256=binding or "",
+                    covered_claim_ids=covered if valid and status == "supported" else [],
                 )))
             sections[section.name] = paragraphs
         reviewed.append(replace(reading, reader_explanation=ReaderExplanation(**sections)))

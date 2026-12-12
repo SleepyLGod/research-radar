@@ -238,7 +238,9 @@ def test_reviewed_context_reaches_writer_but_rejected_context_cannot_authorize_p
 
 
 @pytest.mark.parametrize("entry", ["paper", "daily"])
-@pytest.mark.parametrize("mode", ["complete", "writer_missing_condition", "final_missing_coverage"])
+@pytest.mark.parametrize("mode", [
+    "complete", "writer_missing_condition", "final_missing_coverage", "partial_coverage",
+])
 def test_production_entries_review_context_before_writing_and_exact_final_prose(
     entry: str, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -271,6 +273,8 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
                 "explanation_decisions": [{"paragraph_id": p["paragraph_id"],
                     "status": "supported", "reason": "Offline explicit control.",
                     "covered_claim_ids": ([] if mode == "final_missing_coverage"
+                                          else p["supporting_claim_ids"][:1]
+                                          if mode == "partial_coverage"
                                           else p["supporting_claim_ids"])}
                     for p in context["paragraphs"]],
             })
@@ -310,6 +314,15 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
         return daily.run_daily(tmp_path, config, "memory", [FakeConnector()], deep_reader=reader,
             deep_model="offline", deep_limit=1, figure_extractor=lambda *_args, **_kwargs: [],
             **options)
+    if entry == "paper" and mode == "partial_coverage":
+        run = execute()
+        body = (run / "paper.md").read_text().split("## 证据链")[0]
+        assert method in body and experiment in body and "部分完成" in body
+        assert "完整说明" in body and "略去" not in body
+        assert json.loads((run / "publication_gaps.json").read_text()) == {
+            URL: {"uncovered_claim_ids": ["c3"]}}
+        assert order == ["reader", "verifier", "writer", "verifier"]
+        return
     if entry == "paper" and mode == "final_missing_coverage":
         run = execute()
         body, evidence = (run / "paper.md").read_text().split("## 证据链")

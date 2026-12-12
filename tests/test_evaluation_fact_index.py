@@ -518,6 +518,7 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
         gaps = json.loads((run / "publication_gaps.json").read_text())
         assert gaps == {
             artifact.source.url: {"final_prose_sections": ["experiment_interpretation"],
+                                  "uncovered_claim_ids": ["e1", "e2"],
                                   "missing_result_ids": ["comparison"]},
         }
         body = (run / "paper.md").read_text().split("## 证据链")[0]
@@ -605,6 +606,7 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     if reject_condition:
         gaps = json.loads(gap_path.read_text())[artifact.source.url]
         assert gaps == {"final_prose_sections": ["experiment_interpretation"],
+                        "uncovered_claim_ids": ["e1", "e2"],
                         "missing_result_ids": ["jga"]}
         assert score in (run / "publication_candidates.jsonl").read_text()
     else:

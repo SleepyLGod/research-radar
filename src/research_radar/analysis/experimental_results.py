@@ -40,6 +40,11 @@ class ExperimentalResult:
     physical_page: int | None
     binding_status: str
 
+    def shared_anchors(self, claim: Claim) -> list[EvidenceAnchor]:
+        """Match the original location and quote, independent of extraction confidence."""
+        anchors = {(a.source_url, a.location, a.quote.strip()) for a in self.evidence}
+        return [a for a in claim.evidence if (a.source_url, a.location, a.quote.strip()) in anchors]
+
 
 def parse_experimental_results(
     value: object, artifact: Artifact, *, claim_ids: set[str],
@@ -246,6 +251,45 @@ def bind_experimental_results(
                   "assertions": assertions}
         records.append({**record, "binding_sha256": _digest(record)})
     return records
+
+
+def bound_comparison_column(
+    result: ExperimentalResult, reviewed: dict[str, Claim],
+) -> tuple[str, dict] | None:
+    """Select a complete original column from the available reviewed facts."""
+    if (result.source_kind != "table" or result.binding_status != "text_bound"
+            or result.uncertainty or not set(result.supporting_claim_ids) <= reviewed.keys()):
+        return None
+    # Prefer the most focused excerpt when several facts bind the same grid.
+    for cid in sorted(result.supporting_claim_ids, key=lambda k: len(reviewed[k].evidence)):
+        column = _bound_column(result, reviewed[cid])
+        if column:
+            return cid, column
+    return None
+
+
+def _bound_column(result: ExperimentalResult, claim: Claim) -> dict | None:
+    # A proposal selects an original column, never supplies the displayed values.
+    for context in claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", []):
+        positioned = context.get("positioned")
+        if not positioned:
+            continue
+        table = positioned["table"]
+        if table["label"] != result.source_label or table["physical_page"] != result.physical_page:
+            continue
+        if not any(e.quote.strip() == context["quote"].strip()
+                   for e in result.shared_anchors(claim)):
+            continue
+        cells = [dict(c, table_id=table["table_id"], source_url=table["source_url"])
+                 for c in table["cells"] if c["cell_id"] in positioned["selected_cell_ids"]]
+        unit = table_comparison_unit(claim, {"metric": result.metric,
+                                            "physical_page": result.physical_page}, cells)
+        if unit["complete"] and unit["metric_binding"] == "exact":
+            column = unit["tables"][0]
+            rows = {tuple(c["row_headers"]) for c in column["cells"]}
+            if len(rows) > 1 and all(rows):
+                return column
+    return None
 
 
 def table_comparison_unit(claim: Claim, proposal: dict, source_cells: list[dict]) -> dict:

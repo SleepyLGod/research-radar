@@ -9,6 +9,8 @@ struct PaperDetailView: View {
     let showCitation: (ReportContents.Citation) -> Void
 
     var body: some View {
+        let inline = Set(paper.paragraphs.flatMap(\.blocks).flatMap { $0.attachments?.figures ?? [] })
+        let gallery = figures.filter { !inline.contains($0.content.relativePath) }
         VStack(alignment: .leading, spacing: 12) {
             ReadingTypography.text(paper.title, size: 22, title: true).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -43,13 +45,35 @@ struct PaperDetailView: View {
                             .accessibilityIdentifier("paper.citation.\(citation.number)")
                         }
                     }
+                    if let tables = block.attachments?.tables, let citation = block.citation {
+                        ForEach(tables.indices, id: \.self) { i in
+                            if let source = tables[i].evidence(in: citation) {
+                                PaperComparisonView(table: tables[i], localization: localization) {
+                                    showCitation(source)
+                                }
+                            }
+                        }
+                    }
+                    if let sources = block.attachments?.tableSources, !sources.isEmpty {
+                        Text(sources.joined(separator: " / "))
+                            .font(.radar(12)).foregroundStyle(.secondary).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(figures.filter { block.attachments?.figures?.contains($0.content.relativePath) == true }) { figure in
+                        if gallery.isEmpty && figure.id == figures.first?.id {
+                            PaperFigureView(figure: figure, localization: localization)
+                                .id(PaperReadingSection.ID.figures)
+                        } else {
+                            PaperFigureView(figure: figure, localization: localization)
+                        }
+                    }
                 }
             }.id(PaperReadingSection.ID.paragraph(paragraph.key))
         }
-        if !figures.isEmpty {
+        if !gallery.isEmpty {
             Text(localization.text("paper.figures")).font(.radar(16, bold: true))
                 .id(PaperReadingSection.ID.figures)
-            ForEach(figures) { figure in
+            ForEach(gallery) { figure in
                 PaperFigureView(figure: figure, localization: localization)
             }
         }
@@ -60,9 +84,30 @@ private struct PaperFigureView: View {
     let figure: PaperFiguresModel.Figure
     let localization: LocalizationStore
 
+    @State private var expanded = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(nsImage: figure.image).resizable().scaledToFit().accessibilityLabel(figure.content.displayCaption)
+            Button { expanded = true } label: {
+                Image(nsImage: figure.image).resizable().scaledToFit()
+                    .accessibilityLabel(figure.content.displayCaption)
+            }
+            .buttonStyle(.plain)
+            .help(localization.text("paper.expand_figure"))
+            .sheet(isPresented: $expanded) {
+                VStack(alignment: .trailing) {
+                    Button { expanded = false } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(localization.text("action.close"))
+                        .keyboardShortcut(.cancelAction)
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(nsImage: figure.image).resizable().scaledToFit()
+                            .frame(width: max(figure.image.size.width, 1050))
+                            .accessibilityLabel(figure.content.displayCaption)
+                    }
+                    Text(figure.content.displayCaption).font(.radar(13)).lineLimit(3)
+                }
+                .padding().frame(minWidth: 420, idealWidth: 780, minHeight: 300, idealHeight: 480)
+            }
             Text(figure.content.displayCaption).font(.radar(13)).textSelection(.enabled)
             if let explanation = figure.content.explanation, !explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(explanation).font(.radar(14)).lineSpacing(5).textSelection(.enabled)

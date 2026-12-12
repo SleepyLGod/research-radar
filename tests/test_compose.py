@@ -779,7 +779,7 @@ def test_long_form_wechat_renders_paper_figures_without_new_claims() -> None:
     assert "Reuse status: needs_manual_review" in html
     assert "Figure license and reuse" in html
     assert "license=unknown; reuse_status=needs_manual_review" in html
-    assert "Visual context for this verified point" in html
+    assert "Visual context for this verified point" not in html
     assert "fabricated interpretation" not in html
 
 
@@ -967,6 +967,9 @@ def test_wechat_publish_renderer_strips_legacy_formula_html_fragments() -> None:
         deep_read_sources=[source],
         figures_by_source_url={source.url: [figure]},
     )
+    # Simulate an already saved draft, not a newly generated figure explanation.
+    entry = next(e for section in draft.sections for e in section.metadata.get("deep_reads", []))
+    entry["figures"] = [figure]
 
     html = render_wechat_publish_html(
         draft,
@@ -1034,15 +1037,15 @@ def test_long_form_chinese_renders_figures_and_keeps_evidence_quote_english() ->
     assert "背景知识速读" not in html
     assert "这是一段背景知识。" not in html
     assert "这篇论文使用检索式记忆。" in html
-    assert "SLM V3.3 架构图，展示 32 冷启动加速和保留层级" in html
+    assert "SLM V3.3 架构图" not in html
     assert 'class="rr-formula"' in html
     assert "R 0.35" in html
-    assert "原始图注" in html
+    assert "原始图注" not in html
     assert "SLM V3.3 architecture with 32 cold-start speedup" in html
     assert "SLM~V3.3" not in html
     assert "32$$" not in html
     assert "$R 0.35$" not in html
-    assert "这张图说明检索式记忆 pipeline 的架构。" in html
+    assert "这张图说明检索式记忆 pipeline 的架构。" not in html
     assert "来源:" in html
     assert "复用状态: needs_manual_review" in html
     assert "retrieval memory pipeline" in html
@@ -1134,7 +1137,7 @@ def test_chinese_figure_fallback_explanation_does_not_expose_english_boilerplate
         )
     )
 
-    assert "这张图对应一条已核验判断" in html
+    assert "这张图对应一条已核验判断" not in html
     assert "This figure is included because" not in html
     assert "Solution: The system uses a retrieval memory pipeline" not in html
 

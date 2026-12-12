@@ -79,6 +79,7 @@ class ModelReviewResult:
     source_hashes: dict[str, str] = field(default_factory=dict)
     revision_audit: dict | None = None
     omitted_sections: dict[str, list[str]] = field(default_factory=dict)
+    missing_coverage: dict[str, list[str]] = field(default_factory=dict)
 
 
 class PublicationReviewError(AnalysisError):
@@ -312,7 +313,7 @@ def model_review(
             if isinstance(provider, CachedLLMProvider):
                 response = provider.complete_with_schema(
                     batch.messages, model=model, response_schema=batch.schema,
-                    validate_response=batch.targets.validate)
+                    validate_response=batch.targets.cacheable)
             else:
                 response = provider.complete_with_schema(
                     batch.messages, model=model, response_schema=batch.schema)
@@ -457,6 +458,7 @@ def model_review_publishable_claims(
         method_readings, reviewed, _parse_payload(raw_feedback), source_urls=source_urls,
         required_coverage=required_coverage)
     omitted_sections: dict[str, list[str]] = {}
+    missing_coverage: dict[str, list[str]] = {}
     for index, reading in enumerate(reviewed_readings):
         public = {s.name: [p for p in getattr(reading.reader_explanation, s.name)
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
@@ -464,14 +466,17 @@ def model_review_publishable_claims(
         required = required_coverage.get(reading.source_url, {})
         if allow_partial_prose:
             final_reading, public = _scope_final_results(reading, public, required)
-            if any(public.values()):
-                reviewed_readings[index] = final_reading
-                omitted_sections[reading.source_url] = [
-                    section for section, paragraphs in public.items()
-                    if len(paragraphs) != len(getattr(reading.reader_explanation, section))
-                ]
-                continue
-        missing = uncovered_context(required, public)
+        missing = uncovered_context(required, public, confirmed_only=True)
+        if allow_partial_prose and any(public.values()):
+            reviewed_readings[index] = final_reading
+            if missing:
+                missing_coverage[reading.source_url] = list(dict.fromkeys(
+                    identity for ids in missing.values() for identity in ids))
+            omitted_sections[reading.source_url] = [
+                section for section, paragraphs in public.items()
+                if len(paragraphs) != len(getattr(reading.reader_explanation, section))
+            ]
+            continue
         if missing or allow_partial_prose:
             message = ("Final report omitted reviewed context coverage: "
                        + json.dumps(missing, ensure_ascii=False) if missing
@@ -492,6 +497,7 @@ def model_review_publishable_claims(
         skipped_count=skipped_count,
         readings=reviewed_readings,
         omitted_sections=omitted_sections,
+        missing_coverage=missing_coverage,
     )
 
 
@@ -502,7 +508,8 @@ def _scope_final_results(
     """Keep comparisons only while their explicit facts are covered by public prose."""
     results = reading.experimental_results
     while results:
-        missing = set(uncovered_context(required, public).get("experiment_interpretation", []))
+        missing = set(uncovered_context(required, public, confirmed_only=True)
+                      .get("experiment_interpretation", []))
         kept = [r for r in results if missing.isdisjoint(r.supporting_claim_ids)]
         if len(kept) == len(results):
             break
@@ -517,8 +524,16 @@ def _scope_final_results(
     return reading, public
 
 
+_PARAGRAPH_COVERAGE = (
+    "Judge accuracy in context. Earlier same-paper prose may clarify a reference, not "
+    "supply evidence. Ambiguity requires needs_review. required_covered_claim_ids is a "
+    "report checklist, not a repetition rule. Return covered_claim_ids only for bound "
+    "facts fully explained here with their qualifiers. "
+)
+
+
 def _target_review_contract() -> str:
-    return """Fill the supplied finite review checklist. Return only decisions in the schema.
+    return f"""Fill the supplied finite review checklist. Return only decisions in the schema.
 Every target key is required; return needs_review if uncertain, never omit it.
 Copy target keys exactly. Return no indexes, invented targets, aggregate approvals or new prose.
 For fact, paragraph, operation and typed-link targets, assertion.text is this target's exact text.
@@ -567,10 +582,7 @@ A consumer mentioned in this paragraph needs its own support here; another parag
 approval cannot supply it. Method narrative_scope certifies only indexed facts, not an
 exhaustive workflow. Approved precedes links do not establish immediately consecutive stages.
 Distinguish a scoped account of selected stages from an unsupported claim to cover all stages.
-covered_claim_ids lists only supplied IDs actually explained with qualifiers in this paragraph;
-an unused reference or a translation elsewhere is not coverage. For supported status, confirm
-every required_covered_claim_ids entry on this target. If any is not fully covered here, return
-needs_review and explain the gap rather than adding an ID or borrowing coverage from nearby prose.
+{_PARAGRAPH_COVERAGE}
 Preserve query-time inputs,
 task, retrieval, aggregation, comparison scope, outcome stage and uncertainty.
 Never generalize one table cell into a ranking. Check full-source counterexamples and negation.
@@ -629,10 +641,7 @@ def _paragraph_review_contract() -> str:
         "Reject a mislabeled operation without reversing a separately supported fact decision. "
         "A true setup statistic is not automatically a method input. "
         "Final prose must respect the verified roles, links and unresolved gaps. "
-        "For paragraphs citing required_coverage facts, also return covered_claim_ids: "
-        "the subset of supporting IDs whose actual assertions and qualifiers are explicitly "
-        "explained in that exact paragraph. An unused reference or a translation in the "
-        "separate claims array does not count. Missing conditions must not be marked covered. "
+        f"{_PARAGRAPH_COVERAGE}"
         "Check every assertion and qualifier, including cross-model generalizations and "
         "counterexamples in the complete sources. Review data selection/exclusions, available "
         "system/evaluator inputs, measurement units and pre/post-correction outcomes together. "

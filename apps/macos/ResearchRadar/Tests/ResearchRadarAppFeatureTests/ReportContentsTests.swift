@@ -23,11 +23,44 @@ struct ReportContentsTests {
             let data = paperDraft(overrides: [
                 "reader_explanation": ["core_thesis": "Retained"],
                 "reader_citations": ["core_thesis": groups, "solution_walkthrough": [[0]]],
+                "reader_attachments": ["core_thesis": [["table_sources": ["Table 3 · p. 9"]]]],
                 "solution": ["core": "Legacy"]
             ])
             let blocks = try ReportContents.decode(data, topicID: "reader").papers[0].paragraphs.flatMap(\.blocks)
             #expect(blocks.map(\.text) == ["Retained", "Legacy"])
             #expect(blocks.compactMap(\.citation).isEmpty)
+            #expect(blocks.compactMap(\.attachments).isEmpty)
+        }
+    }
+
+    @Test func exhibitsFollowOnlyTheMatchingCitedBlock() throws {
+        let table: [String: Any] = ["label": "Table 3", "page": 6, "claim_indices": [0],
+            "columns": ["JGA", "DTE"],
+            "rows": [["headers": ["A", "FCP"], "values": ["0.64", "5.37"]]]]
+        let exhibit: [String: Any] = ["tables": [table], "figures": ["figures/example.png"]]
+        let section = "experiment_interpretation"
+        let sources = ["Table 3 · p. 9", "Table 10 · p. 27"]
+        for attachments in [[["table_sources": sources], exhibit], [exhibit]] {
+            let data = paperDraft(overrides: [
+                "reader_explanation": [section: "Setup\n\nComparison"],
+                "reader_citations": [section: [[0], [0]]],
+                "reader_attachments": [section: attachments],
+            ])
+            let paper = try #require(ReportContents.decode(data, topicID: "reader").papers.first)
+            let blocks = try #require(paper.paragraphs.first { $0.key == "experiments" }?.blocks)
+            #expect(blocks[0].attachments?.tables == nil)
+            #expect(blocks[0].attachments?.tableSources == (attachments.count == 2 ? sources : nil))
+            #expect(blocks[1].attachments?.tableSources == nil)
+            #expect(blocks[1].citation != nil)
+            if attachments.count == 2 {
+                let table = try #require(blocks[1].attachments?.tables?.first)
+                #expect(table.rows.first?.values == ["0.64", "5.37"])
+                #expect(table.evidence(in: .init(number: 2, claimIndices: [1, 0]))?.claimIndices == [0])
+                #expect(table.evidence(in: .init(number: 2, claimIndices: [1])) == nil)
+                #expect(blocks[1].attachments?.figures == ["figures/example.png"])
+            } else {
+                #expect(blocks[1].attachments == nil)
+            }
         }
     }
 

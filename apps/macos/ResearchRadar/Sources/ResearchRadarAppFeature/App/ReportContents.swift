@@ -53,10 +53,35 @@ struct ReportContents: Sendable {
         let claimIndices: [Int]
     }
 
+    struct Comparison: Decodable, Sendable {
+        struct Row: Decodable, Sendable {
+            let headers: [String]
+            let values: [String]
+        }
+        let label: String
+        let page: Int
+        let columns: [String]
+        let rows: [Row]
+        let claimIndices: [Int]
+
+        func evidence(in paragraph: Citation) -> Citation? {
+            guard !claimIndices.isEmpty, claimIndices.allSatisfy(paragraph.claimIndices.contains)
+            else { return nil }
+            return Citation(number: paragraph.number, claimIndices: claimIndices)
+        }
+    }
+
+    struct Attachments: Decodable, Sendable {
+        let tables: [Comparison]?
+        let tableSources: [String]?
+        let figures: [String]?
+    }
+
     struct Paragraph: Sendable {
         struct Block: Sendable {
             let text: String
             let citation: Citation?
+            var attachments: Attachments?
         }
 
         let key: String
@@ -131,12 +156,15 @@ struct ReportContents: Sendable {
                       parts.count == refs.count else {
                     return Paragraph(key: key, text: text, blocks: [.init(text: text, citation: nil)])
                 }
-                let blocks = zip(parts, refs).map { part, indices -> Paragraph.Block in
+                let attachments = entry.readerAttachments?[field]
+                let blocks = parts.indices.map { index -> Paragraph.Block in
+                    let part = parts[index], indices = refs[index]
                     guard !indices.isEmpty, Set(indices).count == indices.count,
                           indices.allSatisfy({ entry.claims.indices.contains($0) && !entry.claims[$0].evidence.isEmpty })
                     else { return .init(text: part, citation: nil) }
                     number += 1
-                    return .init(text: part, citation: Citation(number: number, claimIndices: indices))
+                    return .init(text: part, citation: Citation(number: number, claimIndices: indices),
+                                 attachments: attachments?.count == parts.count ? attachments?[index] : nil)
                 }
                 return Paragraph(key: key, text: text, blocks: blocks)
             }
@@ -200,6 +228,7 @@ struct ReportContents: Sendable {
         let essence: String?
         let readerExplanation: [String: String]?
         let readerCitations: [String: [[Int]]]?
+        let readerAttachments: [String: [Attachments]]?
         let problem: Fields?
         let solution: Fields?
         let experiments: Fields?

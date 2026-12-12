@@ -7,6 +7,7 @@ import pytest
 from test_publication_composition import Composer, candidates
 from test_review_targets import SchemaReviewer
 
+from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.paper_reading import (
     PaperReading,
@@ -105,13 +106,10 @@ def run_review(
     return reading, result
 
 
-def test_supported_receipt_missing_required_c22_is_rejected_at_the_target() -> None:
+def test_supported_receipt_missing_required_c22_cannot_complete_the_report() -> None:
     provider = CoverageReviewer("supported", ["c3"])
-    with pytest.raises(ReviewContractError, match="review_incomplete_paragraph_coverage") as error:
+    with pytest.raises(AnalysisError, match="omitted reviewed context coverage.*c22"):
         run_review(provider)
-    assert error.value.diagnostics["paragraph_id"] == "p1.solution_walkthrough.1"
-    assert error.value.diagnostics["missing_claim_ids"] == ["c22"]
-    assert "p1.solution_walkthrough.1 missing c22" in str(error.value)
     assert len(provider.requests) == 1
 
 
@@ -134,6 +132,8 @@ def test_explicit_full_coverage_passes_without_rewriting_prose() -> None:
                if t["kind"] == "paragraph"}
     assert set(targets["p1.solution_walkthrough.1"]["required_covered_claim_ids"]) == {"c3", "c22"}
     assert "required_covered_claim_ids" not in targets["p1.solution_walkthrough.2"]
+
+
 @pytest.mark.parametrize("preexisting", [False, True])
 def test_cache_rejects_incomplete_coverage_and_only_reuses_valid_reply(
     tmp_path, preexisting: bool,
@@ -141,7 +141,7 @@ def test_cache_rejects_incomplete_coverage_and_only_reuses_valid_reply(
     provider = CoverageReviewer("supported", ["c3"])
     cache = CachedLLMProvider(provider, cache_dir=tmp_path, task_name="verifier")
     # Keep the request and candidate identical; only the explicit decision changes.
-    with pytest.raises(ReviewContractError, match="review_incomplete_paragraph_coverage"):
+    with pytest.raises(AnalysisError, match="omitted reviewed context coverage.*c22"):
         run_review(cache, complete=True)
     assert not list(tmp_path.rglob("*.json"))
     assert len(provider.requests) == 1
@@ -155,6 +155,119 @@ def test_cache_rejects_incomplete_coverage_and_only_reuses_valid_reply(
     run_review(cache, complete=True)
     assert len(provider.requests) == (3 if preexisting else 2)
     assert cache.hit_count == 1
+
+
+@pytest.mark.parametrize("ids", [["c3", "c3"], ["c5"], ["foreign"]])
+def test_coverage_ids_must_still_belong_to_the_exact_paragraph(ids: list[str]) -> None:
+    with pytest.raises(ReviewContractError, match="review_invalid_coverage"):
+        run_review(CoverageReviewer("supported", ids))
+
+
+@pytest.mark.parametrize("mode", ["saved", "confirmed", "withdrawn", "missing_input"])
+def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
+    """Reduced Sol/Luna receipts. Only the controls change the saved coverage decisions."""
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {
+        "c12": "The CoT reasoner uses context and the task goal to identify missing slots.",
+        "c24": "GPT-4 rates response quality on a 1–10 scale.",
+        "c30": "The judge receives context, task goal, reference and predicted responses.",
+        "c31": "Table 3 pairs FCP and MemGuide for LLaMA3-8B, Qwen-7B, Mistral-7B and GPT-4o-mini.",
+        "c28": "A.I.C. averages accuracy, informativeness and coherence.",
+        "c32": "GPT-4 scores are higher for MemGuide under all four settings.",
+        "c52": "All four A.I.C. averages are higher for MemGuide.",
+    }
+    claims = [Claim(text, ClaimStatus.SUPPORTED, evidence=[EvidenceAnchor(url, text)],
+                    metadata={"paper_reading": {"claim_id": cid, "section": "experiment"}})
+              for cid, text in facts.items()]
+    artifact = Artifact(SourceCandidate("MemGuide", url, SourceType.PAPER, "offline"),
+                        "\n".join(facts.values()))
+    paragraphs = [
+        ReaderExplanationParagraph("思维链推理器依据上下文和任务目标识别缺失槽位。", ["c12"]),
+        ReaderExplanationParagraph("系统识别缺失槽位。评分器看到上下文、目标、参考和预测回复，"
+                                   "GPT-4 给出 1–10 分的质量评分。", ["c12", "c24", "c30"]),
+        ReaderExplanationParagraph("表 3 分别用 LLaMA3-8B、Qwen-7B、Mistral-7B 和 GPT-4o-mini "
+                                   "配对比较 FCP 与 MemGuide，四组 GPT-4 评分均更高。",
+                                   ["c31", "c32"]),
+        ReaderExplanationParagraph("A.I.C. 是准确性、信息量和连贯性三项的平均分。"
+                                   "四种模型使用 MemGuide 后，这项均分均高于 FCP。",
+                                   ["c28", "c31", "c52"]),
+    ]
+    # Both comparisons explicitly bind the same four settings, not the judge inputs.
+    results = [ExperimentalResult(rid, "How do the systems compare?", [], metric, [], [], [],
+                                  ids, [EvidenceAnchor(url, facts[ids[-1]])],
+                                  "text", "Table 3", None, "text_bound")
+               for rid, metric, ids in (("r3", "GPT-4", ["c31", "c32"]),
+                                        ("r23", "A.I.C.", ["c28", "c31", "c52"]))]
+    reading = replace(reading, experimental_results=results, reader_explanation=ReaderExplanation(
+        solution_walkthrough=paragraphs[:1], experiment_interpretation=paragraphs[1:]))
+    covered = [["c12"], ["c24"], ["c31", "c32"], ["c28", "c52"]]
+    if mode in {"confirmed", "withdrawn"}:
+        covered[1].append("c30")
+    statuses = ["supported", "supported", "supported", "supported"]
+    if mode == "saved":
+        statuses[3] = "needs_review"
+    if mode == "withdrawn":
+        statuses[2] = "unsupported"
+    sections = ["solution_walkthrough.1", "experiment_interpretation.1",
+                "experiment_interpretation.2", "experiment_interpretation.3"]
+    provider = Composer({
+        "decisions": [{"claim_index": i, "status": "supported", "reason": "Offline control."}
+                      for i in range(1, len(facts) + 1)],
+        "explanation_decisions": [
+            {"paragraph_id": f"p1.{name}", "status": status, "covered_claim_ids": ids,
+             "reason": "No decisions may be inferred from this text: c12 c30 c31."}
+            for name, status, ids in zip(sections, statuses, covered, strict=True)],
+    })
+    result = model_review_publishable_claims(
+        claims, provider, model="offline", readings=[reading], artifacts=[artifact],
+        analysis_claims=claims, allow_partial_prose=True, required_coverage={url: {
+            "solution_walkthrough": ["c12"], "experiment_interpretation": list(facts)}})
+    assert len(provider.requests) == 1
+    public = [p.text for p in result.readings[0].reader_explanation.experiment_interpretation
+              if paragraph_is_public(p, result.claims, source_url=url)]
+    assert paragraphs[1].text in public
+    assert (paragraphs[2].text in public) == (mode != "withdrawn")
+    assert (paragraphs[3].text in public) == (mode in {"confirmed", "missing_input"})
+    assert set(result.missing_coverage.get(url, ())) == {
+        "saved": {"c30", "c28", "c52"}, "confirmed": set(), "missing_input": {"c30"},
+        "withdrawn": {"c31", "c32", "c28", "c52"},
+    }[mode]
+    assert [r.result_id for r in result.readings[0].experimental_results] == {
+        "saved": ["r3"], "confirmed": ["r3", "r23"], "missing_input": ["r3", "r23"],
+        "withdrawn": [],
+    }[mode]
+
+
+def test_reference_only_paragraph_requires_its_own_papers_earlier_context() -> None:
+    reading, claim = candidates()
+    first, other = reading.source_url, "https://example.org/other"
+    setup = ReaderExplanationParagraph("作者评估了 12 个模拟用户。", ["c1"])
+    reference = ReaderExplanationParagraph("这些用户都是模拟的。", ["c1"])
+    papers = [replace(reading, source_url=url, reader_explanation=ReaderExplanation(
+        experiment_interpretation=[setup, reference])) for url in (first, other)]
+    claims = [replace(claim, evidence=[replace(claim.evidence[0], source_url=url)])
+              for url in (first, other)]
+    artifacts = [Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                          claim.evidence[0].quote) for url in (first, other)]
+    provider = Composer({
+        "decisions": [{"claim_index": i, "status": "supported", "reason": "Offline fact."}
+                      for i in (1, 2)],
+        "explanation_decisions": [
+            {"paragraph_id": f"p{i}.experiment_interpretation.{j}", "reason": "Offline control.",
+             "status": "supported" if (i, j) != (2, 1) else "needs_review",
+             "covered_claim_ids": ["c1"] if j == 1 else []}
+            for i in (1, 2) for j in (1, 2)],
+    })
+    with pytest.raises(AnalysisError, match="omitted reviewed context coverage.*c1") as error:
+        model_review_publishable_claims(claims, provider, model="offline", readings=papers,
+            artifacts=artifacts, analysis_claims=claims, required_coverage={
+                url: {"experiment_interpretation": ["c1"]} for url in (first, other)})
+    a, b = error.value.readings
+    assert paragraph_is_public(a.reader_explanation.experiment_interpretation[1],
+                               error.value.claims, source_url=first)
+    assert not paragraph_is_public(b.reader_explanation.experiment_interpretation[1],
+                                   error.value.claims, source_url=other)
 
 
 def test_cache_can_reuse_valid_abstention_without_publishing(tmp_path) -> None:

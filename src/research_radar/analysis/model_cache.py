@@ -79,11 +79,12 @@ class CachedLLMProvider:
         self, messages: list[Message], *, model: str, response_schema: dict[str, object] | None,
         validate_response: Callable[[str], object] | None = None,
     ) -> ModelResponse:
-        def validate(content: str) -> None:
+        def cacheable(content: str) -> bool:
+            # A valid but partial reply may be usable for this run only.
             if validate_response is not None:
-                validate_response(content)
-            else:
-                _validate_review_cache(content, response_schema)
+                return validate_response(content) is not False
+            _validate_review_cache(content, response_schema)
+            return True
 
         identity = self.provider_cache_identity
         if response_schema is not None:
@@ -102,7 +103,8 @@ class CachedLLMProvider:
         cached = _read_cached_response(cache_path, cache_key)
         if cached is not None:
             try:
-                validate(str(cached["content"]))
+                if not cacheable(str(cached["content"])):
+                    cached = None
             except AnalysisError:
                 cached = None  # A rejected historical reply is a miss, not a retry.
         if cached is not None:
@@ -127,7 +129,8 @@ class CachedLLMProvider:
             response = self._provider.complete_with_schema(
                 messages, model=model, response_schema=response_schema,
             )
-        validate(response.content)
+        if not cacheable(response.content):
+            return response
         _write_cached_response(
             cache_path,
             cache_key=cache_key,

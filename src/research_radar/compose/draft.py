@@ -14,6 +14,7 @@ from research_radar.analysis.paper_reading import ReaderExplanation
 from research_radar.analysis.research_outcome import ResearchOutcome
 from research_radar.analysis.source_gist import sanitize_source_gist
 from research_radar.compose.diagrams import build_mechanism_diagram
+from research_radar.compose.reading import reader_attachments, unique_figures
 from research_radar.compose.source_groups import source_group_for_candidate
 from research_radar.evidence.policy import publishable_claims
 from research_radar.models import ArticleDraft, ArticleSection, Claim, SourceCandidate
@@ -98,6 +99,15 @@ def _build_long_form_daily_draft(
     reviewed_prose_only: bool,
 ) -> ArticleDraft:
     labels = _long_form_labels(language)
+    # Figure selection is not prose review. Keep the source asset and its original caption.
+    figures_by_source_url = {
+        url: [
+            {k: v for k, v in figure.items()
+             if k not in {"matched_claim", "explanation", "localized_caption"}}
+            for figure in unique_figures(figures)
+        ]
+        for url, figures in figures_by_source_url.items()
+    }
     deep_read_entries = _deep_read_entries(
         readings,
         deep_read_sources,
@@ -150,7 +160,7 @@ def _build_long_form_daily_draft(
             metadata={
                 "kind": "references",
                 "sources": source_entries,
-                "figures": _all_figure_entries(figures_by_source_url),
+                "figures": [f for group in figures_by_source_url.values() for f in group],
             },
         ),
     ]
@@ -387,12 +397,18 @@ def _deep_read_entries(
             "title": str(getattr(reading, "title", "") or getattr(source, "title", "")),
             "source": source_entry,
             "reader_explanation": reader_explanation,
-            "figures": _figure_entries(source, figures_by_source_url),
+            "figures": figures_by_source_url.get(source.url, []) if source else [],
             "claims": [_claim_entry(claim, language=language) for claim in reading_claims],
             "explanation_audit": explanation_audit,
         }
         if citations:
             entry["reader_citations"] = citations
+            exhibits = reader_attachments(
+                getattr(reading, "experimental_results", []), reading_claims,
+                citations, entry["figures"],
+            )
+            if exhibits:
+                entry["reader_attachments"] = exhibits
         if not reviewed_prose_only:
             entry.update({
                 "essence": reader_explanation.get("core_thesis", ""),
@@ -446,26 +462,6 @@ def _explanation_audit(entries: list[dict[str, Any]]) -> dict[str, int]:
         )
         for key in keys
     }
-
-
-def _figure_entries(
-    source: SourceCandidate | None,
-    figures_by_source_url: dict[str, list[dict[str, Any]]],
-) -> list[dict[str, Any]]:
-    if source is None:
-        return []
-    return figures_by_source_url.get(source.url, [])
-
-
-def _all_figure_entries(
-    figures_by_source_url: dict[str, list[dict[str, Any]]],
-) -> list[dict[str, Any]]:
-    return [
-        figure
-        for figures in figures_by_source_url.values()
-        for figure in figures
-        if isinstance(figure, dict)
-    ]
 
 
 def _claims_for_reading(

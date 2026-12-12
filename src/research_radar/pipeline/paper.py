@@ -300,11 +300,14 @@ def run_paper(
             withheld_results = tuple(r.result_id for r in display_reading.experimental_results
                                      if r.result_id not in retained_results)
             omitted = review_result.omitted_sections.get(reading.source_url)
+            uncovered = review_result.missing_coverage.get(reading.source_url)
+            if uncovered:
+                gaps["uncovered_claim_ids"] = tuple(uncovered)
             if omitted:
                 gaps["final_prose_sections"] = tuple(omitted)
             if withheld_results:
                 gaps["missing_result_ids"] = gaps.get("missing_result_ids", ()) + withheld_results
-            if omitted or withheld_results:
+            if omitted or withheld_results or uncovered:
                 write_json(run_dir / "publication_gaps.json", {reading.source_url: gaps})
             display_claims = review_result.claims
             display_reading = final_reading
@@ -413,6 +416,8 @@ def run_paper(
             note += " 方法流程还有未核实的步骤或关系。"
         if gaps.get("final_prose_sections"):
             note += " 正文已略去未通过终审的段落。"
+        if gaps.get("uncovered_claim_ids"):
+            note += " 部分必要信息尚未确认在正文中完整说明。"
         first, _, rest = paper_brief.partition("\n")
         paper_brief = f"{first}\n\n{note} 详见 [核验缺口](publication_gaps.json)。\n{rest}"
     deep_reading_report = paper_brief if verified_facts else render_deep_reading_report(

@@ -121,6 +121,34 @@ def test_fresh_selection_uses_second_page_columns(
         assert contexts[0]["positioned"]["table"]["table_id"] == "table-2"
 
 
+@pytest.mark.parametrize("with_note", [False, True])
+def test_prose_comparison_keeps_only_selected_sources_for_baseline_variant(
+    with_note: bool,
+) -> None:
+    note = "† indicates a simplified AutoTOD pipeline."
+    prose = "We compare MemGuide with AutoTOD on response quality."
+    artifact = _artifact(f"[page 6]\nAutoTOD† 0.44\n\nTable 4: Results. {note}\n\n{prose}")
+    payload = json.loads(_reading_response_example(
+        facts_only=True, source_id=_selection(artifact, prose)["source_id"],
+    ))
+    fact = payload["deep_readings"][0]["claim_units"][1]
+    fact["text"] = "The comparison uses a simplified AutoTOD pipeline."
+    if with_note:
+        fact["evidence"].append(_selection(artifact, note))
+    reading = parse_paper_reading(json.dumps(payload), artifact,
+        require_source_references=True, require_explanation_bindings=True,
+        require_method_assertions=True)
+    claims, _ = validate_paper_reading(reading, artifact)
+    target = next(c for c in claims if c.metadata.get("paper_reading", {}).get("claim_id") == "c2")
+    checked, _, _ = apply_anchor_resolution([target], artifact)
+    expected = [_anchor(artifact, prose)]
+    if with_note:
+        expected.append(_anchor(artifact, note))
+    assert [(a.source_url, a.location, a.quote) for a in checked[0].evidence] == [
+        (a.source_url, a.location, a.quote) for a in expected
+    ]
+
+
 def test_repeated_prose_on_one_page_uses_selected_section_context() -> None:
     artifact = _artifact(
         "[page 1]\n1 First Condition\nFirst-context-only.\n\nShared observation.\n\n"

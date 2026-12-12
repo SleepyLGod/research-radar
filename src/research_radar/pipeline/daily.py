@@ -760,29 +760,6 @@ def run_daily(
     display_deep_sources = [
         localized_source_by_url.get(source.url, source) for source in selected_deep_candidates
     ]
-    display_figures_by_source_url = figures_by_source_url
-    if report_language == "zh" and figures_by_source_url:
-        # Figures are selected only after review; their optional caption translation
-        # cannot replace the already reviewed Chinese claims or paragraphs.
-        progress.record("localization", "started", scope="figures")
-        figure_cache_before = provider_cache_stats(localizer)
-        figure_localization = localize_report_content(
-            readings=[], claims=[], sources=[], figures_by_source_url=figures_by_source_url,
-            provider=localizer, model=localization_model, language=report_language,
-        )
-        localization_attempts.extend(figure_localization.attempts)
-        findings.extend(figure_localization.findings)
-        if localization_failed(figure_localization):
-            _write_localization_failed_daily(
-                run_dir, manifest, progress, localization_attempts,
-                status=localization_status_from_attempts(localization_attempts),
-            )
-            raise AnalysisError(
-                "Chinese figure localization failed; no zh public article was generated."
-            )
-        display_figures_by_source_url = figure_localization.figures_by_source_url
-        progress.record("localization", "completed", scope="figures",
-                        **provider_cache_delta(figure_cache_before, localizer))
 
     manifest = replace(
         manifest,
@@ -895,7 +872,7 @@ def run_daily(
             readings=display_readings,
             deep_read_sources=display_deep_sources,
             seen_sources=seen_sources,
-            figures_by_source_url=display_figures_by_source_url,
+            figures_by_source_url=figures_by_source_url,
             reviewed_prose_only=verified_facts,
         )
         outcome_fields = {}

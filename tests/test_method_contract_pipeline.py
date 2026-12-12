@@ -161,6 +161,9 @@ def test_missing_method_review_does_not_block_independent_experiment(tmp_path, m
                 "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
             assert not any(payload["method_flow"].values())
             assert "solution_walkthrough" not in payload["required_coverage"]
+            method_hints = payload["paragraph_scopes"]["method_claim_ids"]
+            assert method_hints and set(method_hints) <= {
+                c["claim_id"] for c in payload["candidate_facts"]}
             experiment = self.response["reader_explanation"]["experiment_interpretation"]
             self.response = {"reader_explanation": {"experiment_interpretation": experiment}}
             return super().complete(messages, model=model)

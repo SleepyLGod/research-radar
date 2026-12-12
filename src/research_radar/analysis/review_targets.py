@@ -459,19 +459,17 @@ class ReviewTargets:
         return {"$id": identity, **_object({"decisions": _object(properties)})}
 
     def validate(self, raw: str) -> dict:
-        """Check response shape and the coverage obligations of the exact offered targets."""
-        payload = validate_review_response(raw, self.schema)
-        for key, target in self.targets.items():
-            required = target.get("required_covered_claim_ids")
-            decision = payload["decisions"][key]
-            if required and decision["status"] == "supported":
-                if missing := sorted(set(required).difference(decision["covered_claim_ids"])):
-                    paragraph = target["paragraph_id"]
-                    raise ReviewContractError("review_incomplete_paragraph_coverage",
-                        detail=f"{paragraph} missing {', '.join(missing)}",
-                        target_id=key, paragraph_id=paragraph,
-                        missing_claim_ids=missing)
-        return payload
+        """Validate target decisions. Coverage is assessed on the surviving report."""
+        return validate_review_response(raw, self.schema)
+
+    def cacheable(self, raw: str) -> bool:
+        """Do not cache a batch that needs other paragraphs to establish coverage."""
+        decisions = self.validate(raw)["decisions"]
+        return all(
+            decisions[key]["status"] != "supported"
+            or set(target["required_covered_claim_ids"]) <= set(decisions[key]["covered_claim_ids"])
+            for key, target in self.targets.items() if target.get("required_covered_claim_ids")
+        )
 
     def normalize(self, raw: str) -> str:
         """Adapt explicit targets to existing review consumers, preserving exact raw output."""

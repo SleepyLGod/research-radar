@@ -1880,6 +1880,10 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
         return Artifact(source=source, text=DEEP_READING_FIXTURE_TEXT)
 
     monkeypatch.setattr(daily, "ingest_source", fake_ingest_source)
+    caption = "Figure 1: Original experiment."
+    monkeypatch.setattr(daily, "_extract_deep_read_figures", lambda *args, **kwargs: (
+        {args[0][0].source.url: [{"caption": caption, "relative_path": "figures/test.png"}]}, [],
+    ))
 
     run_dir = run_daily(
         tmp_path,
@@ -1917,6 +1921,8 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
     assert "fixture benchmark" in daily_text
     assert "请先确认答案是否有 cited memory evidence" in html
     assert "没有 long-horizon deployment evaluation" in deep_report
+    assert caption in html
+    assert len(localizer.messages) == 2
     assert claims[0]["text"] == "Problem: Memory benchmarks reward unsupported answers."
     assert attempts[0]["status"] == "succeeded"
     assert [attempt["scope"] for attempt in attempts] == ["reading", "display"]

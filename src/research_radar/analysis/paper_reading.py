@@ -127,6 +127,7 @@ class ParagraphReview:
     reason: str
     source_url: str
     binding_sha256: str
+    covered_claim_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -416,8 +417,9 @@ Rules:
   Report coverage gaps as input limitations, not as proof the authors omitted an experiment
   or discussion. Keep evaluation units, aggregation, outcome stage and conditions explicit.
 - Table comparisons need the metric and model/group headers plus baseline and target rows.
-  Cite both sides of a comparison; a number appearing somewhere in a table is not support
-  for a particular method/metric pairing. Do not reconstruct unreadable cells.
+  Cite both sides. When a caption or footnote qualifies a baseline or metric, name that
+  qualification in the fact and select its source block too, even for a prose comparison.
+  A number alone does not identify a method/metric pairing. Do not reconstruct unreadable cells.
 - Cross-check results against supplied tables, figures and prose. When they conflict,
   preserve both cited observations as an unresolved discrepancy; do not choose a preferred number.
   Attribution to the authors does not resolve a contradiction or justify an unconditional result.
