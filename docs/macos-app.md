@@ -39,8 +39,11 @@ The App includes its Python engine; you do not need to install Python, `uv`, or 
 Codex is separate: choosing it for verification requires an available executable and an existing
 sign-in. The App does not bundle Codex.
 
-For developers, App source is now on `main` and at tag `v0.3.0b1`; the old feature branch is not
-required. In a checkout of the version you want to build, run from the repository root:
+**First build for developers:** run from the repository root. For subsequent in-place
+updates, configure a local signing certificate **before** building. Set
+`RESEARCH_RADAR_SIGNING_IDENTITY` to its 40-digit SHA-1 fingerprint or use the ignored
+`packaging/macos/signing.local.json` with an `identity` field. Without either, the first
+build uses an ad-hoc signature that the daily updater will not replace.
 
 ```bash
 ./script/stage_macos_app.sh
@@ -53,6 +56,23 @@ each time they open the App. The script runs Swift tests, packaging, and local c
 complete every Python, offline-workflow, or manual acceptance check.
 If macOS blocks a development build, check its source and ask the maintainer to inspect signing.
 Do not disable system security protections.
+
+**Daily updates (current source, not the beta tag):** open `dist/ResearchRadar.app`
+directly for normal use. After edits, let any jobs finish, quit the App and run
+from the repository root:
+
+```bash
+./script/update_app.py && open dist/ResearchRadar.app
+```
+
+The updater requires the same certificate, not ad-hoc signing. The first run builds and
+records fingerprints. Later docs/test-only changes skip the build; UI-only changes reuse the
+bundled engine. Python or dependency changes rebuild it. If dependencies are out of sync, run
+`uv sync --locked --extra dev --extra app-build`. Keep `.build/` and `.venv/`.
+The updater verifies signatures and runs an isolated engine preflight before swapping bundles.
+The old App goes to Trash inside the staging folder. Updating does not launch, publish or commit.
+Keep personal data in App support or ignored `research-radar-data/`; review staged changes
+and never force-add private files.
 
 Look for the icon in the menu bar at the top of your screen:
 
@@ -198,6 +218,12 @@ Use the menu-bar right-click menu to quit. Quitting cancels current work and sto
 it does not leave a hidden scheduler running.
 
 ### Unreleased Candidate: Papers Across Reports
+
+In a single paper, choose **Evidence** to inspect verified claims and original quotes.
+Press Esc to return to your reading position. The reader uses bundled
+[Sleet Mono](https://github.com/Case3y/sleet-mono) for printable ASCII in the title,
+body, claims and quotes. Other scripts and interface controls retain the system font.
+The bundle includes the upstream MIT notice; no system font installation is required.
 
 The current source candidate adds **Papers** to the full workspace. It is not in the published
 `v0.3.0b1` download. Select a topic, search its saved papers, or filter for **With reading** and
