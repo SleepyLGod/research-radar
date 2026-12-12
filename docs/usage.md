@@ -165,9 +165,37 @@ The default quality path is:
 - Verification: `codex/gpt-6-luna` with `xhigh` reasoning effort
 - Web search: Tavily when the web-search secret is present
 
-Existing YAML remains authoritative: change both the verifier model and the Codex provider's
-`reasoning_effort` to adopt Luna/xhigh. This does not change global Codex settings or an installed
-scheduler snapshot. Regenerate a snapshot explicitly when its model should change.
+In the source macOS App, **Settings → Research models** and onboarding expose three
+independent model and reasoning controls. The combination below is an example, not a preset:
+
+| Role | Example | Applies to |
+| --- | --- | --- |
+| Reader | GPT-6.2 Sol / Medium | Reading, citation repair, source summaries, topic setup and knowledge organization |
+| Writer | GPT-6.3 Astra / High | Chinese writing and report localization |
+| Verifier | GPT-6 Luna / XHigh | Fact, method and final paragraph review |
+
+GPT-6.1 Terra and DeepSeek Flash are also available choices. Supported levels come from
+the local engine, not an account availability check. Changing model keeps the current level
+when available, otherwise the menu shows the new model's default. An older engine without
+a catalog leaves the current routes visible but read-only. **Test connections** is a separate,
+explicit live action that can incur charges.
+
+Auxiliary routes that already differ from the Reader stay independent and are listed as
+custom. Knowledge organization uses the Reader directly. Switching verification to DeepSeek
+requires confirmation. All-GPT routes need Codex sign-in, not a DeepSeek key; a custom
+DeepSeek route or Tavily search still needs its own credentials. In **Full-paper reading
+limits**, declare capacity for each exact provider/model pair. Roles using the same pair
+share a declaration; changing model never copies a different model's limits.
+
+CLI YAML is separate. Set `reasoning_effort` on an individual entry under
+`models.task_routes` to override the provider's default, for example
+`deep_reading: {provider: codex, model: gpt-6.2-sol, reasoning_effort: medium}`.
+Omitting the field preserves provider inheritance. For built-in provider/model pairs, the
+effective effort must be supported by the selected model, including after a CLI override.
+The App writes the resolved auxiliary routes to its own config; CLI YAML routes remain
+independent. These changes do not modify
+global Codex settings or an installed scheduler snapshot. Regenerate a snapshot explicitly
+when its model should change.
 
 Daily users usually do not need route flags. Use the defaults first, then inspect or override
 providers only when you are testing another model:
@@ -380,6 +408,24 @@ cache files stay intact. Codex now receives the full prompt on stdin instead of 
 See [input and table-evidence boundaries](reader-input-evidence.md). Offline coverage and
 cached-response replay do not establish better live reading quality.
 
+### Choosing the Chinese Writer
+
+Use `models.task_routes.report_localization` for Chinese prose and report localization.
+It is independent of `deep_reading` and `verifier`. To preview a
+one-run override without contacting a model:
+
+```bash
+uv run research-radar provider routes --config config.yaml --mode paper \
+  --localization-provider codex --localization-model gpt-6.2-sol
+```
+
+Use the same two flags on `run paper --language zh` or `run daily --language zh`. Specify both:
+a model name alone does not select a provider. To use `high` for writing while retaining
+`xhigh` for verification, set each task's `reasoning_effort` on its configured provider/model
+pair. Switching pairs uses the selected provider's default. Declare `reader_contexts` for
+the exact model on that provider. A route preview is not a capacity or login check.
+No default route has changed.
+
 ### Reader Output (Unreleased Source)
 
 The shared reader keeps analysis fields as concise research notes and requests an explanation
@@ -404,8 +450,9 @@ acceptance](reader-output-reliability.md). A translated paragraph does not inher
 different English text. For an uncached successful run, English uses one Verifier pass;
 Chinese with structured facts uses one fact review before writing and one final review of
 the exact Chinese paragraphs and their original supporting facts. Structured Chinese composition
-uses one body request per paper, without translating the fact ledger. Daily figure-caption
-translation can add a later request. Reader, search, repair and transport attempts are separate.
+uses one body request per paper, without translating the fact ledger. New daily reports use
+original figure captions, with no post-review translation or generated figure explanation.
+Reader, search, repair and transport attempts are separate.
 In the structured Chinese single-paper brief, paragraphs rejected at final review are omitted.
 If other paragraphs pass, the brief is marked partial and the original verified facts remain
 in the evidence trail, not as substitute prose. A gap in the method flow alone does not block

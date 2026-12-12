@@ -1,8 +1,56 @@
 # Chinese Publication: Contracts And Acceptance
 
-Status: unreleased source, updated 2026-12-11. Implementation changes below were exercised
+Status: unreleased source, updated 2026-12-12. Implementation changes below were exercised
 offline unless identified as live. Earlier failed or superseded runs remain in the
 [dated history](chinese-publication-history.md); their stopping conditions are not current results.
+
+## Research Brief v2
+
+The earlier MemGuide writing comparison used the same 60 reviewed facts for DeepSeek Flash
+and GPT-6.2 Sol with two prompts. It reused one pre-review draft and generated three others.
+All four cited the 54 required IDs; one still confused sessions with tasks. Sol's concise
+opening and its narrative method example were useful on this paper, not a general ranking.
+The four-way comparison was not a final review. See [Writer selection](usage.md#choosing-the-chinese-writer).
+
+**Saved-input diagnosis.** The Reader received the simplified-baseline footnote
+(MemGuide v2, p. 6, Table 4) but selected only the adjacent prose for the AutoTOD comparisons.
+The original facts and Writer input lacked that qualification. The Reader now requests
+the qualifier and its separate source block; old facts are not retroactively amended.
+
+Writer and renderer now use the same original-column selection. An `inline_column` hint
+allows a scoped comparison without enumerating every row. It does not approve prose or
+replace required facts. The exact published experiment paragraph must still cite the
+supporting facts. Offline replay offered Table 3 JGA/DTE and Table 12 Slot Accuracy/ROUGE,
+not the disputed BLEU column. No new request or review stage. A later MemGuide Sol draft
+stopped at final review under the former per-paragraph coverage contract. Its saved receipts
+inform offline regressions, not a successful rerun with the revised review logic.
+
+**Live CLI, LongMemEval v2** (arXiv 2410.10813v2): the isolated run requested
+GPT-6.2 Sol/high for reading and Chinese writing and GPT-6 Luna/xhigh for review.
+Seven Codex launches took about 25m 41s overall. The result was **partial**: eight result
+groups were omitted, method and coverage gaps remained, and not all experimental prose
+survived review. The later table/page pointers were checked by offline replay of that
+material. They are not newly verified cell values or a fresh end-to-end result.
+
+Single-paper Markdown and daily drafts use the same paragraph links. Optional
+`reader_attachments` entries align with the published blocks in `reader_citations`.
+An original table excerpt requires a bound, reviewed fact and a complete positioned metric
+column. Only identical source grids and row identities can share a comparison. The surrounding
+reviewed text supplies conditions; the renderer does not turn proposals into interpretations.
+A figure needs a same-source caption citation for inline placement, not a lexical match.
+Other figures remain in the gallery. New drafts retain original captions and attribution;
+selection hints and unreviewed interpretations are not publication text. Existing drafts
+need no migration. Where the evidence supports a table reference but not a full column,
+the App, Markdown and WeChat show the supplied table and page without inventing cells.
+
+- Saved revised MemGuide and MemConflict: all 18 and 22 reviewed paragraphs retained.
+  MemGuide's former extra fallback remains a fact in the evidence trail. Table 3 reproduced
+  all 16 JGA/DTE cells on page 6; both conflicting passages stayed unresolved. No method
+  illustration or anecdote was inferred. MemConflict retained K=3 and macro averaging.
+- Offline SwiftUI reading and evidence views and narrow WeChat HTML were inspected, not a
+  packaged or published article. Historical daily image deduplication was checked separately.
+  The four missing DocETL comparisons were covered by a partial-report fixture, not a replay
+  of the original run.
 
 ## Current Acceptance And Request Boundaries
 
@@ -83,6 +131,13 @@ The existing single-paper and daily pipelines retain one research implementation
 5. Final review evaluates the exact Chinese paragraphs and their underlying facts, including
    scope and source contradictions. A valid claim ID alone does not approve a paragraph. Missing,
    foreign or invalid required decisions cannot be cached as a complete review or publish the prose.
+   Paragraph support checks accuracy in context. `covered_claim_ids` records only facts actually
+   explained there, not every reference. Count explicit coverage across surviving paragraphs
+   of the same paper in the eligible sections, including method setup used in experiments.
+   Earlier context can resolve a reference but cannot approve a rejected paragraph. A missing
+   condition withholds explicitly dependent comparisons. Remaining coverage gaps are listed in
+   `publication_gaps.json` as `uncovered_claim_ids` for a partial single-paper brief; they still
+   block a complete daily report.
 6. Structured Chinese single-paper and daily reports render only approved reading paragraphs.
    The daily standalone reading Markdown uses the same projection. A paper with no approved
    paragraph does not count as a daily deep read. Facts and original quotes remain in the
@@ -96,8 +151,8 @@ the declaration stops the plan before any request. Exact supported fact receipts
 only while their target and evidence binding remain unchanged; final prose is reviewed afresh.
 
 For an uncached successful structured Chinese run, writing uses one body request per paper.
-Legacy localization can use a separate display request, and daily figure-caption translation
-can add a later request.
+Legacy localization can use a separate display request for claims and source summaries.
+Daily figures no longer trigger a translation request after final review.
 Reader, search, optional quote repair and provider transport retries are separate costs.
 These are stage descriptions, not a fixed call budget for arbitrary inputs.
 
@@ -153,8 +208,9 @@ the writer declaration when Chinese topics are configured, without constructing 
 Declarations are operator-supplied planning limits, not measured counts or discovered capacities.
 Old configurations without declarations stop before complete-input work; they are not silently
 migrated. A connection check does not establish sufficient reading capacity.
-The installed v0.3.0b1 App/DMG has not been updated. Offline configuration/decoder checks do not
-establish native interaction or real App end-to-end acceptance.
+The published v0.3.0b1 App/DMG is unchanged. The local development App was updated and
+signature-checked; its bundled engine passed offline preflight. This does not establish
+live App end-to-end acceptance.
 
 ## Verification And Next Gate
 
@@ -176,7 +232,7 @@ Local closeout review reproduced and repaired these engineering defects without 
 The follow-up repair also validates legacy translation replies before cache writes and on old
 cache hits, using the same existing completeness, support-ID and quantity checks. Rejected replies
 remain available to the audit projection but cannot become reusable successes. Optional source
-gists and figure translations keep their existing fallback behavior. This is an offline repair,
+gists keep their existing fallback behavior. This is an offline repair,
 not a new model-quality or packaged-App acceptance result; an explicit later run may make a fresh
 request instead of reusing an invalid cached reply.
 

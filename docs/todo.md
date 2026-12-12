@@ -23,7 +23,7 @@ Chinese publication plan now records that gap separately and does not mark the r
 No live incident or unsupported number was observed. See the
 [research-judgment acceptance checklist](research-judgment-acceptance.md).
 
-Updated 2026-12-11. Shared source changes are **unreleased**; the published v0.3.0b1
+Updated 2026-12-12. Shared source changes are **unreleased**; the published v0.3.0b1
 App/DMG has not been rebuilt with them.
 
 - **Implemented:** complete extracted Reader input and explicit budget declarations; scoped
@@ -55,11 +55,13 @@ App/DMG has not been rebuilt with them.
 - **Earlier two-paper acceptance:** saved MemConflict and MemGuide materials completed the
   shared fact/write/final path with the documented local revisions. These were saved-material
   continuations, not fresh-paper runs.
-- **Acceptance limits:** `f9865d7` (retrieval depth and query count parsing) and `f41b37e`
-  (withholding results that lose required context during final review) passed offline regression
-  only: 2,596 Python tests passed, with two opt-in tests skipped. There is no fresh end-to-end
-  result on those fixes or packaged-App acceptance for them. Operator-declared byte estimates
-  are not measured server context capacity. Existing real configurations and packages are unchanged.
+- **Research Brief v2:** the [LongMemEval v2 CLI run](chinese-publication.md#research-brief-v2)
+  reached a **partial** Chinese report with Sol reading/writing and Luna reviewing.
+  Follow-up table references and model selection were checked offline. The signed local
+  development App passed offline engine preflight; this was not a live App run or a release.
+- **Acceptance limits:** the specific retrieval-depth/query-count and lost-condition cases
+  in `f9865d7` and `f41b37e` have offline regressions. A different paper does not verify
+  those cases. Operator-declared byte estimates are not measured server context capacity.
 - **Current offline repairs:** plain and schema Verifiers receive the prior assertion/evidence
   for amended facts. Reader amendment and subsequent Verifier failures retain their actual
   route in progress, manifest and audit records. These two fixes have no new live acceptance.
@@ -98,9 +100,9 @@ Earlier failures and test totals remain history, not repeated current blockers.
 ## Non-Negotiable Quality Rules
 
 - `paper.md` and daily public reports may only use supported claims with complete evidence anchors.
-- Valid support IDs are not paragraph approval. Until paragraph support has a trustworthy separate
-  decision, public reading sections use verified-claim fallbacks, not original reader explanations.
-  Localization cannot add or replace IDs, and original explanations remain audit material.
+- Valid support IDs are not paragraph approval. In the final-reviewed Chinese path, only approved
+  paragraphs become prose. Do not fill gaps with raw claims or unreviewed Reader explanations.
+  Localization cannot add or replace support IDs. Never infer missing links in older reports.
 - `review_report.md` may contain weak evidence, warnings, rejected claims, and follow-up actions; it
   is an internal audit artifact, not the reader-facing report.
 - Readability must never weaken evidence requirements.
@@ -140,16 +142,50 @@ Earlier failures and test totals remain history, not repeated current blockers.
 
 ## Prioritized TODO
 
+### Reading quality: one paper, two reading surfaces (design review, not a release gate)
+
+Use the saved MemGuide v2 reading and its PDF. Can a reader explain why fewer turns need not
+mean more accurate slot predictions, check the four paired comparisons in Table 3 and identify
+where the result may not generalize?
+
+- **macOS model selection (source, offline):** [three independent roles](usage.md#model-routes)
+  in Settings and onboarding, with task-level reasoning effort. Reader follows through to
+  topic setup, summaries, citation repair and knowledge organization; separate custom routes
+  are preserved and identified. Offline checks cover Sol/medium, Astra/high, Luna/xhigh,
+  exact-model budgets, persistence and bilingual layouts. Defaults unchanged. Catalog
+  availability is not live account verification. Inherited and overridden efforts are checked
+  against the selected built-in model. The three-model combination has not been run end to end.
+- **Daily partial reading (open decision):** should verified papers be readable locally when
+  another paper lacks mandatory experimental evidence or conditions? Keep the current daily
+  failure and delivery rules for now. A mixed run may leave a local-only review preview;
+  it is not a registered App report or a delivery candidate. Single-paper partial output
+  does not grant daily publication approval.
+- **Writer follow-up:** the [MemGuide comparison](chinese-publication.md#research-brief-v2)
+  used pre-review drafts. On the next fresh reading, check whether the Reader selects baseline
+  qualifications alongside the result and whether the final prose explains the contrast without
+  repeating the attached columns. A partial report on a different paper does not establish
+  that the original AutoTOD footnote is now selected.
+- **Writing and review:** explain the task with a concrete example, then the mechanism, result
+  and limits. Rewording is a new candidate, not an approved paragraph. Keep source conflicts
+  visible. Do not ask renderers to write interpretations or fill empty sections.
+- **Evidence and composition:** reuse existing paragraph links. Only project a comparison
+  when its methods, metric, conditions and values are explicitly bound. Otherwise keep the
+  approved prose. A same-paper image or word overlap alone does not establish relevance;
+  keep figure identity, caption and reuse status separate from paragraph approval.
+- **Presentation:** compare an App reading with on-demand quotes against a narrow WeChat
+  article with visible page/table references. Check that the same qualifications survive
+  without clicks. Keep editorial mockups and manual PDF crops out of publication; they do
+  not demonstrate automatic extraction, native implementation or WeChat delivery.
+
 ### Next: Normal-Configuration Research Acceptance
 
 1. Offline source close-out is complete. Keep source changes separate from installed packages,
    developer caches and private artifacts.
 2. Use the saved partial report from `6f23f39` as the normal CLI baseline. Do not repeat that run
-   just to update its status. The two later fixes have offline regressions but no live end-to-end
-   acceptance; the Reader-only comparison did not exercise either fix.
+   just to update its status. The Reader-only comparison did not exercise final review.
 3. The Reader-only comparison is complete. Do not rerun this paper just to compare models.
-   Keep the default unchanged; try Sol as an explicit Reader choice on the next important paper
-   the user already wants to read. Consider a default change only if the advantage repeats.
+   Sol was an explicit Reader choice on LongMemEval. Keep the default unchanged unless a
+   repeatable advantage emerges.
 4. If release review needs fresh end-to-end evidence on the latest source, choose an unread paper
    and use the [acceptance checklist](research-judgment-acceptance.md). Topic knowledge changes,
    automatic organization and packaging remain separate decisions.
