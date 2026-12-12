@@ -104,7 +104,8 @@ struct TopicOnboardingView: View {
             }
             ForEach(store.configuration.routes, id: \.task) { route in
                 LabeledContent(localization.text(SettingsPresentation.checkLabelKey(id: route.task)),
-                    value: "\(route.providerID) · \(route.model)")
+                    value: [route.providerID, route.model, store.configuration.effectiveEffort(for: route)]
+                        .compactMap { $0 }.joined(separator: " · "))
             }
             LabeledContent(localization.text("check.name.web_search"),
                 value: store.configuration.discovery.webSearchProvider ?? localization.text("status.not_configured"))

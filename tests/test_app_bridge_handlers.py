@@ -1,3 +1,4 @@
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -6,7 +7,7 @@ from research_radar.analysis.providers import ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.routing import TaskModelRoute
 from research_radar.app_bridge import handlers
-from research_radar.config import ModelProviderConfig
+from research_radar.config import ModelProviderConfig, TaskRouteConfig
 from research_radar.exceptions import ResearchRadarError
 from research_radar.security.secrets import InMemorySecretBackend, SecretManager
 
@@ -25,7 +26,7 @@ class _Provider:
 def test_probe_failure_is_bounded_redacted_and_retains_diagnostic(monkeypatch) -> None:
     secret = "sk-" + "abcdefghijklmnopqrst"
     private_path = "/" + "Users/test/private.txt"
-    route = SimpleNamespace(provider="codex", model="gpt-6-luna")
+    route = TaskRouteConfig(provider="codex", model="gpt-6-luna")
     config = SimpleNamespace(research=SimpleNamespace(
         topics=[],
         models=SimpleNamespace(task_routes={"verifier": route}),
@@ -49,7 +50,7 @@ def test_probe_failure_is_bounded_redacted_and_retains_diagnostic(monkeypatch) -
 
 
 def test_configured_route_checks_call_shared_provider_probe(monkeypatch) -> None:
-    route = SimpleNamespace(provider="deepseek", model="deepseek-flash")
+    route = TaskRouteConfig(provider="deepseek", model="deepseek-flash")
     research = SimpleNamespace(
         topics=[],
         model_providers={"deepseek": ModelProviderConfig(kind="openai_compatible", reader_contexts={
@@ -92,6 +93,32 @@ def test_configured_route_checks_call_shared_provider_probe(monkeypatch) -> None
             "model": "deepseek-flash",
         }
     ]
+
+
+def test_preflight_checks_each_effective_effort_once(monkeypatch) -> None:
+    model = "gpt-6.2-sol"
+    research = SimpleNamespace(
+        topics=[],
+        model_providers={"codex": ModelProviderConfig(
+            kind="codex_cli", command=sys.executable, reasoning_effort="high",
+            reader_contexts={model: ReaderContextBudget(200000, 10000, 5000)},
+        )},
+        models=SimpleNamespace(task_routes={
+            "deep_reading": TaskRouteConfig("codex", model, "medium"),
+            "anchor_repair": TaskRouteConfig("codex", model, "high"),
+            "verifier": TaskRouteConfig("codex", model),
+        }),
+    )
+    calls = []
+    monkeypatch.setattr(
+        handlers, "probe_provider",
+        lambda route, *, probe: calls.append(route.provider.reasoning_effort),
+    )
+    config = SimpleNamespace(research=research)
+    handlers._configured_route_checks(config, object(), live_probe=False)
+    assert not calls
+    handlers._configured_route_checks(config, object(), live_probe=True)
+    assert calls == ["high", "medium"]
 
 
 def test_wechat_secret_manager_maps_configured_secret_names() -> None:
@@ -149,6 +176,10 @@ def test_preflight_search_is_explicit_separate_and_affects_readiness(
         secrets=object(), events=object(), pdf_helper_path=None,
     )
     assert len(calls) == int(live)
+    catalog = {option["model"]: option for option in result["model_options"]}
+    assert "medium" in catalog["gpt-6.2-sol"]["efforts"]
+    assert "medium" not in catalog["deepseek-flash"]["efforts"]
+    assert "persistent" not in catalog["gpt-6-luna"]["efforts"]
     assert result["ready"] is (not live or not search_fails)
     if live:
         check = result["checks"][-1]

@@ -354,7 +354,14 @@ public enum EngineProtocolCodec {
     }
 
     private static func validatePreflight(_ object: [String: Any]) throws {
-        try requireExactKeys(object, preflightKeys)
+        try requireExactKeys(object, object["model_options"] == nil
+                             ? preflightKeys : preflightKeys.union(["model_options"]))
+        if let options = object["model_options"] as? [Any] {
+            for option in options {
+                try requireExactKeys(try requireObject(option),
+                                     ["provider_id", "model", "title", "efforts", "default_effort"])
+            }
+        }
         guard let checks = object["checks"] as? [Any] else {
             throw EngineProtocolError.invalidValue
         }

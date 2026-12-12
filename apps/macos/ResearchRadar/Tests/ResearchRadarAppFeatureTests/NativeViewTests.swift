@@ -197,6 +197,57 @@ import Testing
         }
     }
 
+    @Test func captureTableSourcesWhenRequested() async throws {
+        guard let path = ProcessInfo.processInfo.environment["RESEARCH_RADAR_TABLE_DRAFT"],
+              let output = ProcessInfo.processInfo.environment["RESEARCH_RADAR_TABLE_SCREENSHOT"] else { return }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let draft = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let topic = try #require(draft["topic_id"] as? String)
+        let paper = try #require(ReportContents.decode(data, topicID: topic).papers.first)
+        let section = try #require(paper.paragraphs.first { $0.key == "experiments" })
+        let blocks = section.blocks.filter { $0.attachments?.tableSources?.isEmpty == false }.prefix(2)
+        #expect(!blocks.isEmpty)
+        let excerpt = ReportContents.Paper(id: paper.id, title: paper.title, summary: paper.summary,
+            sourceURL: paper.sourceURL, version: paper.version,
+            paragraphs: [.init(key: section.key, text: section.text, blocks: Array(blocks))],
+            claims: paper.claims, figures: [])
+        let view = PaperDetailView(paper: excerpt, figures: [],
+            localization: LocalizationStore(preference: .simplifiedChinese), showCitation: { _ in })
+        let size = NSSize(width: 650, height: 560)
+        try await capture(VStack(alignment: .leading) { view }.padding(24)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(Color(nsColor: .textBackgroundColor)), size: size,
+            to: URL(fileURLWithPath: output))
+    }
+
+    @Test func captureModelSettingsWhenRequested() async throws {
+        guard let path = ProcessInfo.processInfo.environment["RESEARCH_RADAR_MODEL_UI_ROOT"],
+              path.hasPrefix("/") else { return }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        let runner = SettingsProbeRunner(data: try Data(contentsOf: output.appending(path: "preflight.json")))
+        let root = try task3Root(); defer { task3Trash(root) }
+        let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: nil)
+        let store = AppStore(configuration: config, runtime: .init(updatedAt: Date()), appSupportRoot: root,
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: runner, secretStore: ViewTestSecrets())
+        await store.loadModelOptionsIfNeeded()
+        let options = try #require(store.modelOptions)
+        #expect(options.count == 5)
+        for (task, slug, level) in [("deep_reading", "gpt-6.2-sol", "medium"),
+                                    ("report_localization", "gpt-6.3-astra", "high"),
+                                    ("verifier", "gpt-6-luna", "xhigh")] {
+            let option = try #require(options.first { $0.model == slug })
+            try store.selectModel(option, for: task, effort: level)
+        }
+        for language in [AppLanguagePreference.english, .simplifiedChinese] {
+            let localization = LocalizationStore(preference: language)
+            try await capture(
+                Form { ModelRouteSettingsView(store: store, localization: localization) }.formStyle(.grouped),
+                size: NSSize(width: 480, height: 235),
+                to: output.appending(path: "models-\(language.rawValue).png"), dark: language == .english
+            )
+        }
+    }
+
     @Test func captureBilingualNativeLayoutsWhenRequested() async throws {
         guard let path = ProcessInfo.processInfo.environment["RESEARCH_RADAR_UI_EVIDENCE_ROOT"],
               !path.isEmpty else { return }

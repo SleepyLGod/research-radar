@@ -446,9 +446,26 @@ public struct PreflightCheckV1: Codable, Equatable, Sendable {
     }
 }
 
+public struct ModelOptionV1: Codable, Equatable, Sendable {
+    public let providerID: String
+    public let model: String
+    public let title: String
+    public let efforts: [String]
+    public let defaultEffort: String
+
+    enum CodingKeys: String, CodingKey {
+        case providerID = "provider_id", model, title, efforts, defaultEffort = "default_effort"
+    }
+}
+
 public struct PreflightSummaryV1: Codable, Equatable, Sendable {
     public let checks: [PreflightCheckV1]
     public let ready: Bool
+    public let modelOptions: [ModelOptionV1]?
+
+    enum CodingKeys: String, CodingKey {
+        case checks, ready, modelOptions = "model_options"
+    }
 }
 
 public struct TopicDraftV1: Codable, Equatable, Sendable {

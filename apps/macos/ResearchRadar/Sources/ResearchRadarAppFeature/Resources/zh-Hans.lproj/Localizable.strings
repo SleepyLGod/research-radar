@@ -1,7 +1,7 @@
 "app.name" = "ResearchRadar";
 "error.keychain_lookup_failed" = "钥匙串状态不可用，不代表凭据缺失。可通过测试连接授权模型访问，或解锁钥匙串后在设置中刷新凭据状态。";
 "status.key_saved" = "已保存到钥匙串";
-"error.codex_not_configured" = "尚未配置 Codex，或可执行文件不可用。请在设置中确认检测到的安装、选择可执行文件，或明确将核验模型切换为 DeepSeek。";
+"error.codex_not_configured" = "Codex 不可用。请在设置中确认可执行文件，或更换使用 Codex 的模型。";
 "error.credentials_missing" = "尚未保存研究所需的凭据。请前往设置补充缺少的 API 密钥。";
 "error.credentials_unchecked" = "尚未检查凭据状态。请在开始研究前前往设置。";
 "error.invalid_configuration" = "研究配置不完整或无效。请在开始研究前检查模型路由和相关设置。";
@@ -13,7 +13,7 @@
 "action.manage_api_key" = "前往官方网站管理 API 密钥";
 "action.use_detected_codex" = "使用检测到的 Codex 安装";
 "setting.replace_key" = "替换 API 密钥";
-"setting.deepseek_purpose" = "DeepSeek：阅读资料和撰写报告；仅在明确选择后用于核验。";
+"setting.deepseek_purpose" = "仅选用 DeepSeek 的任务需要此密钥。";
 "setting.tavily_purpose" = "Tavily：搜索研究所需的网页资料。";
 "status.saved_not_verified" = "已保存不代表已授权读取或验证连接。“允许”仅授权本次访问；“始终允许”记住授权。仅在请求方是可信的 ResearchRadar 且钥匙串项目正确时授权。";
 "status.key_missing" = "未保存";
@@ -63,7 +63,7 @@
 "check.action_required" = "需要处理";
 "check.unavailable" = "不可用";
 "confirm.verifier_fallback" = "将核验模型切换为 DeepSeek？";
-"confirm.verifier_fallback_detail" = "分析和核验将使用同一提供商。可在设置中切回 Codex。";
+"confirm.verifier_fallback_detail" = "如果精读也使用 DeepSeek，精读和核验将由同一提供商完成。";
 "error.configuration_write_failed" = "无法保存。请检查填写内容和存储权限后重试。输入已保留；已保存的密钥仍在钥匙串中。";
 "error.codex_path_invalid" = "请选择实际存在且可执行的 Codex 文件。";
 "error.topic_invalid" = "请检查主题名称、研究重点、查询和概念组。ID 必须唯一。";
@@ -279,6 +279,12 @@
 "label.total_storage" = "App 数据总占用";
 "setting.deepseek_key" = "DeepSeek API 密钥";
 "setting.tavily_key" = "Tavily API 密钥";
+"model.title" = "研究模型";
+"model.deep_reading" = "精读";
+"model.report_localization" = "中文写作";
+"model.verifier" = "核验";
+"model.custom" = "自定义";
+"model.read_only" = "模型选项不可用，当前路线只读。";
 "setting.verifier" = "证据核验模型";
 "status.verifier_custom" = "自定义服务";
 "status.configured" = "已配置";
@@ -311,7 +317,7 @@
 "effort.high" = "高";
 "effort.xhigh" = "极高";
 "status.codex_found" = "已找到可执行程序";
-"setting.codex_connection_detail" = "Codex 使用已有登录。找到程序不代表连接成功；更改核验模型或推理强度后，请重新检查连接。";
+"setting.codex_connection_detail" = "Codex 使用已有登录。可通过连接检查确认所选模型是否可用。";
 "schedule.absent" = "尚未设置计划";
 "schedule.disabled" = "此主题或计划已停用";
 "schedule.paused" = "计划已保存，但全部计划暂停";

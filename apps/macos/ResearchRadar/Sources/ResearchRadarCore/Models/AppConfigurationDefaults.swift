@@ -69,6 +69,7 @@ public enum AppConfigurationDefaults {
         if let index = updated.routes.firstIndex(where: { $0.task == "verifier" }) {
             updated.routes[index].providerID = "deepseek"
             updated.routes[index].model = "deepseek-flash"
+            updated.routes[index].reasoningEffort = nil
         }
         return updated
     }

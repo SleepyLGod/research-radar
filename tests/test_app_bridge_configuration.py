@@ -137,6 +137,20 @@ def test_daily_rejects_unavailable_codex_before_research(
     assert caught.value.code == "codex_not_configured"
 
 
+def test_app_routes_with_separate_efforts(tmp_path: Path) -> None:
+    value = _app_config(tmp_path)
+    value["routes"][0]["reasoning_effort"] = "max"
+    value["routes"][1].update(model="gpt-6.3-astra", reasoning_effort="persistent")
+    value["routes"].append({
+        "task": "source_gist", "provider_id": "deepseek", "model": "custom", "independent": True,
+    })
+    config = load_app_configuration(_write_config(tmp_path, value), require_topics=False).research
+    assert config.models.task_routes["deep_reading"].reasoning_effort == "max"
+    assert config.models.task_routes["verifier"].reasoning_effort == "persistent"
+    assert config.model_providers["codex"].reasoning_effort == "high"
+    assert config.models.task_routes["source_gist"].model == "custom"
+
+
 def _app_config(root: Path, *, topics: list[dict[str, object]] | None = None) -> dict[str, object]:
     return {
         "schema_version": 1,

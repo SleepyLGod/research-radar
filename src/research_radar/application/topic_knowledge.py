@@ -199,6 +199,7 @@ def _inference_settings(response: ModelResponse) -> dict[str, str]:
             "xhigh",
             "max",
             "ultra",
+            "persistent",
             "inherited",
         },
     }

@@ -5,14 +5,31 @@ struct ReaderBudgetSettingsView: View {
     let store: AppStore
     let localization: LocalizationStore
 
+    private var models: [RouteRecordV1] {
+        var seen = Set<[String]>()
+        return store.readerBudgetRoutes.filter { seen.insert([$0.providerID, $0.model]).inserted }
+    }
+
     var body: some View {
-        DisclosureGroup(localization.text("setting.reader_budget")) {
-            ForEach(store.readerBudgetRoutes, id: \.task) { route in
+        DisclosureGroup {
+            ForEach(models, id: \.task) { route in
                 ReaderBudgetEditor(store: store, localization: localization, route: route)
                     .id("\(route.providerID):\(route.model):\(route.task)")
             }
             Text(localization.text("setting.reader_budget_help"))
                 .font(.radar(12)).foregroundStyle(.secondary)
+        } label: {
+            HStack {
+                Text(localization.text("setting.reader_budget"))
+                if models.contains(where: { route in
+                    guard let provider = store.configuration.providers.first(where: { $0.id == route.providerID })
+                    else { return false }
+                    return provider.kind != "local" && provider.readerContexts?[route.model] == nil
+                }) {
+                    Label(localization.text("status.not_configured"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary).font(.radar(12))
+                }
+            }
         }
     }
 
@@ -28,8 +45,9 @@ private struct ReaderBudgetEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LabeledContent(localization.text("check.name.\(route.task)")) {
-                Text(route.model).font(.radar(12))
+            LabeledContent(route.model) {
+                Text(store.readerBudgetRoutes.filter { $0.providerID == route.providerID && $0.model == route.model }
+                    .map { localization.text("model.\($0.task)") }.joined(separator: " · ")).font(.radar(12))
             }
             TextField(localization.text("setting.context_window"), text: $context)
             TextField(localization.text("setting.output_reserve"), text: $output)

@@ -7,13 +7,14 @@ import os
 import shlex
 import sys
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from threading import Event
 from typing import cast
 
 from research_radar import __version__
 from research_radar.analysis.research_outcome import parse_research_outcome
-from research_radar.analysis.routing import resolve_task_route
+from research_radar.analysis.routing import resolve_task_route, resolve_task_route_preview
 from research_radar.app_bridge.configuration import LoadedAppConfigurationV1
 from research_radar.app_bridge.events import EventWriter, PaperProgressV1
 from research_radar.app_bridge.knowledge_projection import (
@@ -41,6 +42,7 @@ from research_radar.application.wechat import WeChatDraftOptions, publish_wechat
 from research_radar.application.wechat_cover import upload_wechat_cover
 from research_radar.compose.draft_io import load_article_draft
 from research_radar.exceptions import ResearchRadarError
+from research_radar.model_options import MODEL_OPTIONS
 from research_radar.pipeline.progress import ProgressListener
 from research_radar.publishers.wechat.client import WeChatDraftClient
 from research_radar.security.secrets import SecretBackend, SecretManager
@@ -169,6 +171,7 @@ def handle_preflight(
     return {
         "ready": all(item["status"] in {"ready", "optional"} for item in checks),
         "checks": checks,
+        "model_options": [asdict(option) for option in MODEL_OPTIONS],
     }
 
 
@@ -412,12 +415,13 @@ def _configured_route_checks(
     live_probe: bool = True,
 ) -> list[dict[str, object]]:
     checks: list[dict[str, object]] = []
-    probe_status: dict[tuple[str, str], str | None] = {}
+    probe_status: dict[tuple[str, str, str | None], str | None] = {}
     budget_tasks = {"deep_reading", "verifier"}
     if any(topic.report_language == "zh" for topic in config.research.topics):
         budget_tasks.add("report_localization")
     for task, route in sorted(config.research.models.task_routes.items()):
-        key = (route.provider, route.model)
+        preview = resolve_task_route_preview(config.research, task)
+        key = (route.provider, route.model, preview.reasoning_effort)
         provider = config.research.model_providers[route.provider]
         failure = None
         if (task in budget_tasks and provider.kind != "local"

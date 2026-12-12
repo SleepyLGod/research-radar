@@ -57,12 +57,13 @@ def test_app_bootstrap_uses_configured_provider_model_and_cancellation(
         research=parse_config(
             {
                 "topics": [],
-                "model_providers": {"chosen": {"kind": "local"}},
+                "model_providers": {"chosen": {"kind": "codex_cli"}},
                 "models": {
                     "task_routes": {
                         "topic_bootstrap": {
                             "provider": "chosen",
                             "model": "chosen-bootstrap-model",
+                            "reasoning_effort": "medium",
                         }
                     }
                 },
@@ -84,10 +85,12 @@ def test_app_bootstrap_uses_configured_provider_model_and_cancellation(
         secrets: SecretManager,
         provider_name: str,
         *,
+        reasoning_effort: str | None,
         cancellation_event: Event | None,
     ) -> LLMProvider:
         assert research is config.research and secrets is manager
         assert provider_name == "chosen" and cancellation_event is cancel
+        assert reasoning_effort == "medium"
         return OfflineModel()
 
     monkeypatch.setattr("research_radar.analysis.routing.build_provider", build)

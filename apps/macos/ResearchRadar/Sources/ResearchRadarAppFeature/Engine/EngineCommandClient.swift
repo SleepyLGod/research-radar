@@ -46,7 +46,7 @@ public actor EngineCommandClient {
         let request = try EngineRequestV1(
             requestID: requestID, command: .preflight, createdAt: clock(),
             appSupportRoot: appSupportRoot.path,
-            configPath: appSupportRoot.appending(path: "config/app-config.json").path,
+            configPath: liveProbe ? appSupportRoot.appending(path: "config/app-config.json").path : nil,
             payload: .preflight(PreflightPayloadV1(liveProbe: liveProbe))
         )
         let result = try await execute(request)

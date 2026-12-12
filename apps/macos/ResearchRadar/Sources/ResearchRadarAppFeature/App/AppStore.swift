@@ -25,7 +25,8 @@ public final class AppStore {
     public private(set) var topicDraftRevision = 0
     public private(set) var secretPresence: [String: Bool] = [:]
     @ObservationIgnored private var secretPresenceLoaded = false
-    @ObservationIgnored private var secretLookupFailed = false
+    @ObservationIgnored private var failedSecretLookups: Set<String> = []
+    public private(set) var modelOptions: [ModelOptionV1]?
     public private(set) var preflight: PreflightSummaryV1?
     public private(set) var isEngineRunning = false
     public private(set) var storageUsage: StorageUsageSnapshot?
@@ -143,7 +144,7 @@ public final class AppStore {
             default: return "invalid_configuration"
             }
         }
-        if secretLookupFailed { return "keychain_lookup_failed" }
+        if !failedSecretLookups.isDisjoint(with: researchSecretNames) { return "keychain_lookup_failed" }
         guard secretPresenceLoaded else { return "credentials_unchecked" }
         if researchSecretNames.contains(where: { secretPresence[$0] != true }) { return "credentials_missing" }
         let chinese = configuration.topics.first { $0.id == topicID }?.reportLanguage == .chinese
@@ -395,13 +396,37 @@ public final class AppStore {
         }
     }
 
+    func loadModelOptionsIfNeeded() async {
+        guard modelOptions == nil, !behaviorChangesBlocked, let commandClient else { return }
+        commandActive = true; isEngineRunning = true; cancellationRequested = false
+        defer { finishCommand() }
+        do {
+            modelOptions = try await commandClient.preflight(liveProbe: false).modelOptions ?? []
+        } catch {
+            modelOptions = []
+            lastErrorCode = "preflight_not_ready"
+        }
+    }
+
+    func selectModel(_ option: ModelOptionV1, for task: String, effort: String? = nil) throws {
+        try requireBehaviorChange()
+        guard modelOptions?.contains(option) == true else { throw DurableStateValidationError.invalidValue }
+        var candidate = configuration
+        try candidate.selectModel(option, for: task, effort: effort)
+        try persistConfiguration(candidate)
+    }
+
     public func testConnections() async {
         guard !behaviorChangesBlocked else { lastErrorCode = "engine_busy"; return }
         guard let commandClient else { lastErrorCode = "engine_missing"; return }
         commandActive = true; isEngineRunning = true; cancellationRequested = false
         preflight = nil
         defer { refreshSecretPresence(); finishCommand() }
-        do { preflight = try await commandClient.preflight(liveProbe: true); lastErrorCode = nil }
+        do {
+            preflight = try await commandClient.preflight(liveProbe: true)
+            modelOptions = preflight?.modelOptions ?? []
+            lastErrorCode = nil
+        }
         catch { lastErrorCode = "preflight_not_ready" }
     }
 
@@ -416,14 +441,14 @@ public final class AppStore {
     }
 
     public func refreshSecretPresence() {
-        secretLookupFailed = false
+        failedSecretLookups = []
         secretPresenceLoaded = true
         for name in researchSecretNames.union(["deepseek.api_key", "web_search.api_key"]) {
             do { secretPresence[name] = try secretStore.contains(account: name) }
             catch {
                 secretPresence[name] = nil
-                if researchSecretNames.contains(name) { secretLookupFailed = true }
-                lastErrorCode = "keychain_lookup_failed"
+                failedSecretLookups.insert(name)
+                if researchSecretNames.contains(name) { lastErrorCode = "keychain_lookup_failed" }
             }
         }
         rearmRecoveredSchedules()
@@ -1028,28 +1053,6 @@ public final class AppStore {
         }
         var candidate = configuration
         candidate.providers[index].commandPath = path
-        try persistConfiguration(candidate)
-    }
-
-    public func useCodexVerifier() throws {
-        try requireBehaviorChange()
-        var candidate = configuration
-        guard let index = candidate.routes.firstIndex(where: { $0.task == "verifier" }),
-              let route = AppConfigurationDefaults.make(workspaceRoot: URL(fileURLWithPath: candidate.workspaceRoot), codexExecutable: nil).routes.first(where: { $0.task == "verifier" }) else {
-            throw DurableStateValidationError.invalidValue
-        }
-        candidate.routes[index] = route
-        try persistConfiguration(candidate)
-    }
-
-    public func setCodexReasoningEffort(_ effort: String) throws {
-        try requireBehaviorChange()
-        guard ["high", "xhigh"].contains(effort),
-              let index = configuration.providers.firstIndex(where: { $0.id == "codex" && $0.kind == "codex_cli" }) else {
-            throw DurableStateValidationError.invalidValue
-        }
-        var candidate = configuration
-        candidate.providers[index].reasoningEffort = effort
         try persistConfiguration(candidate)
     }
 

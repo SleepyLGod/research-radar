@@ -123,9 +123,13 @@ public struct RouteRecordV1: Codable, Equatable, Sendable {
     public let task: String
     public var providerID: String
     public var model: String
+    public var reasoningEffort: String?
+    // Preserve independent auxiliary routes even if the reader later selects the same model.
+    var independent: Bool?
 
-    public init(task: String, providerID: String, model: String) {
+    public init(task: String, providerID: String, model: String, reasoningEffort: String? = nil) {
         self.task = task; self.providerID = providerID; self.model = model
+        self.reasoningEffort = reasoningEffort
     }
 }
 

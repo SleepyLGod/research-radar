@@ -184,11 +184,11 @@ def _optional_route(
     options: DailyRunOptions,
     cancellation_event: Event | None = None,
 ) -> TaskModelRoute:
-    provider, _ = _task_override(options.routes, task)
+    provider, model = _task_override(options.routes, task)
     try:
         return _resolve_route(config, manager, task, options, cancellation_event)
     except ConfigError:
-        if provider or options.routes.provider:
+        if provider or model or options.routes.provider:
             raise
         return TaskModelRoute(provider=None, model=None, provider_name="local")
 

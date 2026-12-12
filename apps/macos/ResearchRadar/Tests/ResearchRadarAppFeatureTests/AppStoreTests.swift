@@ -48,38 +48,106 @@ private actor BootstrapRunner: EngineProcessRunning {
         let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
         let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: URL(fileURLWithPath: "/usr/bin/true"))
         let store = AppStore(configuration: config, runtime: AppRuntimeStateV1(updatedAt: Date()), appSupportRoot: root,
-            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: SettingsProbeRunner())
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: SettingsProbeRunner(), secretStore: AdmissionSecrets())
         await store.testConnections()
         #expect(store.preflight?.ready == true)
-        try store.setCodexReasoningEffort("high")
+        let luna = try #require(store.modelOptions?.first { $0.model == "gpt-6-luna" })
+        try store.selectModel(luna, for: "verifier", effort: "high")
         #expect(store.preflight == nil)
         await store.testConnections()
         #expect(store.preflight != nil)
         try store.useDeepSeekVerifier()
         #expect(store.preflight == nil)
-        try store.useCodexVerifier()
+        try store.selectModel(luna, for: "verifier")
         await store.testConnections()
         #expect(store.preflight != nil)
         try store.setCodexExecutable("/usr/bin/true")
         #expect(store.preflight == nil)
     }
-    @Test func codexSelectionAndEffortSurviveReloadAndFailedSave() throws {
+    @Test func codexSelectionAndEffortSurviveReloadAndFailedSave() async throws {
         let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
         let original = AppConfigurationDefaults.useDeepSeekVerifier(AppConfigurationDefaults.make(
             workspaceRoot: root.appending(path: "workspace"), codexExecutable: URL(fileURLWithPath: "/usr/bin/true")))
-        let store = AppStore(configuration: original, runtime: AppRuntimeStateV1(updatedAt: Date()), appSupportRoot: root)
-        try store.useCodexVerifier()
-        try store.setCodexReasoningEffort("high")
+        let store = AppStore(configuration: original, runtime: AppRuntimeStateV1(updatedAt: Date()), appSupportRoot: root,
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: SettingsProbeRunner(), secretStore: AdmissionSecrets())
+        await store.loadModelOptionsIfNeeded()
+        #expect(store.preflight == nil)
+        let luna = try #require(store.modelOptions?.first { $0.model == "gpt-6-luna" })
+        try store.selectModel(luna, for: "verifier", effort: "high")
         let saved = try AtomicJSONStore(root: root).read(AppConfigurationV1.self, from: "config/app-config.json")
         #expect(saved == store.configuration)
         #expect(saved.routes.first(where: { $0.task == "verifier" })?.model == "gpt-6-luna")
-        #expect(saved.providers.first(where: { $0.id == "codex" })?.reasoningEffort == "high")
-        #expect(throws: (any Error).self) { try store.setCodexReasoningEffort("invalid") }
+        #expect(saved.providers == original.providers)
+        #expect(saved.routes.first { $0.task == "verifier" }?.reasoningEffort == "high")
+        #expect(throws: (any Error).self) { try store.selectModel(luna, for: "verifier", effort: "invalid") }
         #expect(store.configuration == saved)
         try FileManager.default.moveItem(at: root.appending(path: "config"), to: root.appending(path: "saved-config"))
         try Data("blocked".utf8).write(to: root.appending(path: "config"))
-        #expect(throws: (any Error).self) { try store.setCodexReasoningEffort("xhigh") }
+        #expect(throws: (any Error).self) { try store.selectModel(luna, for: "verifier", effort: "xhigh") }
         #expect(store.configuration == saved)
+    }
+
+    @Test func threeModelRolesKeepCredentialsAndBudgetsScoped() async throws {
+        let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
+        var config = ReaderBudgetTestConfiguration.declaringBudgets(AppConfigurationDefaults.make(
+            workspaceRoot: root.appending(path: "workspace"), codexExecutable: URL(fileURLWithPath: "/usr/bin/true")))
+        config.topics = [testTopic()]
+        config.topics[0].reportLanguage = .chinese
+        config.discovery = DiscoverySettingsV1()
+        let store = AppStore(configuration: config, runtime: .init(updatedAt: Date()), appSupportRoot: root,
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: SettingsProbeRunner(),
+            secretStore: AdmissionSecrets(present: false))
+        await store.loadModelOptionsIfNeeded()
+        #expect(store.configuration == config)
+        let choices = try #require(store.modelOptions)
+        let sol = try #require(choices.first { $0.model == "gpt-6.2-sol" })
+        let astra = try #require(choices.first { $0.model == "gpt-6.3-astra" })
+        let flash = try #require(choices.first { $0.model == "deepseek-flash" })
+        store.refreshSecretPresence()
+        try store.selectModel(sol, for: "deep_reading", effort: "medium")
+        #expect(store.researchConfigurationErrorCode == "credentials_missing")
+        try store.selectModel(astra, for: "report_localization")
+        #expect(store.configuration.providers == config.providers)
+        for route in store.configuration.routes {
+            #expect(route.providerID == "codex")
+            let expected = switch route.task {
+            case "verifier": "xhigh"
+            case "report_localization": "high"
+            default: "medium"
+            }
+            #expect(store.configuration.effectiveEffort(for: route) == expected)
+        }
+        for model in [sol.model, astra.model] {
+            #expect(store.researchConfigurationErrorCode == "reader_context_unknown")
+            try store.setReaderContextBudget(providerID: "codex", model: model,
+                budget: .init(contextWindowTokens: 200_000, outputReserveTokens: 10_000, overheadReserveTokens: 5_000))
+        }
+        #expect(store.researchConfigurationErrorCode == nil)
+        try store.selectModel(flash, for: "deep_reading")
+        #expect(store.configuration.routes.first { $0.task == "deep_reading" }?.reasoningEffort == "high")
+        #expect(store.researchConfigurationErrorCode == "credentials_missing")
+
+        var custom = config
+        let index = try #require(custom.routes.firstIndex { $0.task == "source_gist" })
+        custom.routes[index] = .init(task: "source_gist", providerID: "codex", model: sol.model, reasoningEffort: "medium")
+        try custom.selectModel(sol, for: "deep_reading", effort: "medium")
+        custom = try JSONCoding.decode(AppConfigurationV1.self, from: JSONCoding.encode(custom))
+        try custom.selectModel(astra, for: "deep_reading")
+        #expect(custom.independentReaderRoutes.map(\.task) == ["source_gist"])
+        #expect(custom.routes[index].model == sol.model)
+        #expect(custom.routes[index].reasoningEffort == "medium")
+    }
+
+    @Test func oldEngineKeepsModelSettingsReadOnly() async throws {
+        let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
+        let original = AppConfigurationDefaults.make(workspaceRoot: root, codexExecutable: nil)
+        let runner = SettingsProbeRunner(data: Data(#"{"ready":true,"checks":[]}"#.utf8))
+        let store = AppStore(configuration: original, runtime: .init(updatedAt: Date()), appSupportRoot: root,
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: runner, secretStore: AdmissionSecrets())
+        await store.loadModelOptionsIfNeeded()
+        #expect(store.modelOptions == [])
+        #expect(store.preflight == nil)
+        #expect(store.configuration == original)
     }
 
     @Test func scheduleRecoveryValidatesDiskAndCannotUndoQuit() async throws {
@@ -347,12 +415,24 @@ private actor BootstrapRunner: EngineProcessRunning {
     }
 }
 
-private actor SettingsProbeRunner: EngineProcessRunning {
+actor SettingsProbeRunner: EngineProcessRunning {
+    private let data: Data
+    init(data: Data = Data(#"""
+        {"ready":true,"checks":[],"model_options":[
+          {"provider_id":"codex","model":"gpt-6-luna","title":"Luna","efforts":["high","xhigh"],"default_effort":"xhigh"},
+          {"provider_id":"codex","model":"gpt-6.2-sol","title":"Sol","efforts":["medium","high"],"default_effort":"high"},
+          {"provider_id":"codex","model":"gpt-6.3-astra","title":"Astra","efforts":["high","persistent"],"default_effort":"high"},
+          {"provider_id":"deepseek","model":"deepseek-flash","title":"Flash","efforts":["high","max"],"default_effort":"high"}
+        ]}
+        """#.utf8)) { self.data = data }
+
     func run(executable: URL, arguments: [String], eventsURL: URL) async throws -> EngineProcessOutcome {
         let input = try #require(arguments.firstIndex(of: "--request"))
         let output = try #require(arguments.firstIndex(of: "--result"))
         let request = try EngineProtocolCodec.decodeRequest(Data(contentsOf: URL(fileURLWithPath: arguments[input + 1])))
-        let summary = try JSONDecoder().decode(PreflightSummaryV1.self, from: Data(#"{"ready":true,"checks":[]}"#.utf8))
+        guard case .preflight(let payload) = request.payload else { throw AppStoreError.invalidTopic }
+        #expect(payload.liveProbe == (request.configPath != nil))
+        let summary = try JSONDecoder().decode(PreflightSummaryV1.self, from: data)
         let result = EngineResultV1(requestID: request.requestID, command: .preflight, status: .succeeded,
             completedAt: Date(), preflight: summary)
         try EngineProtocolCodec.encode(result).write(to: URL(fileURLWithPath: arguments[output + 1]))

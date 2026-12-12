@@ -18,7 +18,7 @@ import Testing
         try store.setUILanguage(.simplifiedChinese)
         try store.setOnboardingStep(.providers)
         #expect(store.preflight == preflight)
-        try store.setCodexReasoningEffort("high")
+        try store.useDeepSeekVerifier()
         #expect(store.preflight == nil)
         await store.shutdown()
     }

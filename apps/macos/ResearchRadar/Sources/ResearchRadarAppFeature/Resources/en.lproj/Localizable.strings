@@ -1,6 +1,6 @@
 "app.name" = "ResearchRadar";
 "error.keychain_lookup_failed" = "Keychain status is unavailable, not necessarily missing. Use Test Connections to authorize model access, or unlock Keychain and refresh credential status in Settings.";
-"error.codex_not_configured" = "Codex is not configured or its executable is unavailable. Open Settings to confirm a detected installation, choose an executable, or explicitly switch the verifier to DeepSeek.";
+"error.codex_not_configured" = "Codex is unavailable. Confirm its executable in Settings or change the models that use it.";
 "error.credentials_missing" = "Required research credentials are not saved. Open Settings to add the missing API keys.";
 "error.credentials_unchecked" = "Credential status has not been checked. Open Settings before starting research.";
 "error.invalid_configuration" = "Research configuration is incomplete or invalid. Check provider routes and settings before starting research.";
@@ -12,7 +12,7 @@
 "action.manage_api_key" = "Manage API keys on the official site";
 "action.use_detected_codex" = "Use detected Codex installation";
 "setting.replace_key" = "Replacement API key";
-"setting.deepseek_purpose" = "DeepSeek reads sources and writes reports; it also verifies evidence if explicitly selected.";
+"setting.deepseek_purpose" = "Only tasks assigned to DeepSeek use this key.";
 "setting.tavily_purpose" = "Tavily: web search for research sources.";
 "status.saved_not_verified" = "Saved is not access authorized or connection verified. Allow grants access once; Always Allow remembers permission. Approve only a trusted ResearchRadar requester and the correct Keychain item.";
 "status.key_saved" = "Saved in Keychain";
@@ -63,7 +63,7 @@
 "check.action_required" = "Action required";
 "check.unavailable" = "Unavailable";
 "confirm.verifier_fallback" = "Switch verifier to DeepSeek?";
-"confirm.verifier_fallback_detail" = "This uses the same provider for analysis and verification. You can return to Codex in Settings.";
+"confirm.verifier_fallback_detail" = "If the reader also uses DeepSeek, the same provider will read and verify the paper.";
 "error.configuration_write_failed" = "Could not save. Check the fields and storage permissions, then retry. Inputs were retained; any keys already saved remain in Keychain.";
 "error.codex_path_invalid" = "Choose an existing executable file for Codex.";
 "error.topic_invalid" = "Check the topic name, focus, queries and concept groups. The ID must remain unique.";
@@ -279,6 +279,12 @@
 "label.total_storage" = "Total App data";
 "setting.deepseek_key" = "DeepSeek API key";
 "setting.tavily_key" = "Tavily API key";
+"model.title" = "Research models";
+"model.deep_reading" = "Reader";
+"model.report_localization" = "Writer";
+"model.verifier" = "Verifier";
+"model.custom" = "Custom";
+"model.read_only" = "Model choices unavailable. Current routes are read-only.";
 "setting.verifier" = "Evidence verifier";
 "status.verifier_custom" = "Custom provider";
 "status.configured" = "Configured";
@@ -311,7 +317,7 @@
 "effort.high" = "High";
 "effort.xhigh" = "Extra high";
 "status.codex_found" = "Executable found";
-"setting.codex_connection_detail" = "Codex uses its existing sign-in. Finding the program does not verify the connection; test after changing the verifier or reasoning effort.";
+"setting.codex_connection_detail" = "Codex uses your existing sign-in. Test the connection to check access to the selected models.";
 "schedule.absent" = "No schedule set";
 "schedule.disabled" = "This topic or its schedule is disabled";
 "schedule.paused" = "Schedule saved; all schedules are paused";

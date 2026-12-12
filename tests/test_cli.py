@@ -363,8 +363,8 @@ def test_provider_routes_show_task_specific_override_precedence(
             verifier_model=None,
             anchor_repair_provider=None,
             anchor_repair_model=None,
-            localization_provider=None,
-            localization_model=None,
+            localization_provider="codex",
+            localization_model="gpt-6.2-sol",
             bootstrap_provider=None,
             bootstrap_model=None,
         )
@@ -378,6 +378,25 @@ def test_provider_routes_show_task_specific_override_precedence(
     assert routes["deep_reading"]["reasoning_effort"] == "high"
     assert routes["verifier"]["provider"] == "xiaomi"
     assert routes["verifier"]["model"] == "mimo-v2.5-pro"
+    assert routes["report_localization"]["provider"] == "codex"
+    assert routes["report_localization"]["model"] == "gpt-6.2-sol"
+
+
+def test_invalid_model_override_cannot_silently_fall_back_to_reader() -> None:
+    config = parse_config({
+        "topics": [],
+        "model_providers": {"codex": {"kind": "codex_cli", "reasoning_effort": "persistent"}},
+        "models": {"task_routes": {
+            "deep_reading": {"provider": "local", "model": "local"},
+            "verifier": {"provider": "codex", "model": "gpt-6.3-astra"},
+        }},
+    }, require_topics=False)
+    args = Namespace(mode="paper", verifier_model="gpt-6-luna")
+    with pytest.raises(cli.ConfigError, match="reasoning_effort.*gpt-6-luna"):
+        cli._resolve_route_preview_for_task(args, config, "verifier")
+    with pytest.raises(cli.ConfigError, match="reasoning_effort.*gpt-6-luna"):
+        cli._resolve_verifier_route(args, config, SecretManager(InMemorySecretBackend()),
+                                    fallback=cli.TaskModelRoute(None, None, "local"))
 
 
 def test_provider_routes_unknown_provider_fails_clearly(monkeypatch, tmp_path: Path) -> None:

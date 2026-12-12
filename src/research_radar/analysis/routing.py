@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Event
 
 from research_radar.analysis.anthropic import AnthropicMessagesProvider
@@ -11,6 +11,7 @@ from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
 from research_radar.analysis.providers import LLMProvider, StaticProvider
 from research_radar.config import AppConfig, ModelProviderConfig
 from research_radar.exceptions import ConfigError
+from research_radar.model_options import validate_model_effort
 from research_radar.security.secrets import SecretManager
 
 
@@ -29,6 +30,7 @@ class TaskRoutePreview:
 
     provider_name: str
     model: str | None
+    reasoning_effort: str | None = None
 
 
 def resolve_task_route(
@@ -64,6 +66,7 @@ def resolve_task_route(
         )
     provider = build_provider(
         config, secrets, preview.provider_name, cancellation_event=cancellation_event,
+        reasoning_effort=preview.reasoning_effort,
     )
     return TaskModelRoute(
         provider=provider,
@@ -111,7 +114,11 @@ def resolve_task_route_preview(
         raise ConfigError(f"Unknown model provider: {provider_name}")
     if model is None:
         raise ConfigError(f"No model configured for task {task_name} provider {provider_name}.")
-    return TaskRoutePreview(provider_name=provider_name, model=model)
+    effort = config.model_providers[provider_name].reasoning_effort
+    if route and (route.provider, route.model) == (provider_name, model):
+        effort = route.reasoning_effort or effort
+    validate_model_effort(provider_name, model, effort)
+    return TaskRoutePreview(provider_name, model, effort)
 
 
 def _replacement_provider(
@@ -137,6 +144,7 @@ def build_provider(
     secrets: SecretManager,
     provider_name: str,
     *,
+    reasoning_effort: str | None = None,
     cancellation_event: Event | None = None,
 ) -> LLMProvider:
     """Build one configured provider instance."""
@@ -146,6 +154,8 @@ def build_provider(
     except KeyError as exc:
         raise ConfigError(f"Unknown model provider: {provider_name}") from exc
 
+    if reasoning_effort is not None:
+        provider_config = replace(provider_config, reasoning_effort=reasoning_effort)
     provider = _build_provider(provider_name, provider_config, secrets, cancellation_event)
     provider.reader_contexts = provider_config.reader_contexts
     health_check = getattr(provider, "health_check", None)

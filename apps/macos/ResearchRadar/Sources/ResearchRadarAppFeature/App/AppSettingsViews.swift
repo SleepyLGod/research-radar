@@ -45,9 +45,9 @@ struct ProviderSettingsView: View {
     var onboarding = false
     @State private var credentials = ProviderCredentialDraft()
     @State private var detectedCodex: URL?
-    @State private var confirmFallback = false
 
     var body: some View {
+        ModelRouteSettingsView(store: store, localization: localization)
         Section(localization.text("onboarding.providers")) {
             secretStatus("DeepSeek", name: "deepseek.api_key")
             if onboarding { deepSeekHelp }
@@ -100,32 +100,6 @@ struct ProviderSettingsView: View {
                 }
             }
             .disabled(store.behaviorChangesBlocked)
-            Picker(localization.text("setting.verifier"), selection: Binding(
-                get: { store.configuration.routes.first(where: { $0.task == "verifier" })?.providerID ?? "" },
-                set: { provider in
-                    if provider == "deepseek" { confirmFallback = true }
-                    else if provider == "codex" { store.performAction { try store.useCodexVerifier() } }
-                }
-            )) {
-                Text(localization.text("setting.codex_recommended")).tag("codex")
-                Text("DeepSeek").tag("deepseek")
-                if let provider = store.configuration.routes.first(where: { $0.task == "verifier" })?.providerID,
-                   provider != "codex", provider != "deepseek" {
-                    Text(localization.text("status.verifier_custom")).tag(provider)
-                } else if !store.configuration.routes.contains(where: { $0.task == "verifier" }) {
-                    Text(localization.text("status.not_configured")).tag("")
-                }
-            }
-            .disabled(store.behaviorChangesBlocked)
-            if let route = store.configuration.routes.first(where: { $0.task == "verifier" }) {
-                Text("\(route.providerID) · \(route.model) · \(store.configuration.providers.first(where: { $0.id == route.providerID })?.reasoningEffort ?? "—")")
-                    .font(.radar(12)).textSelection(.enabled)
-                if route.providerID == "codex" {
-                    if onboarding {
-                        DisclosureGroup(localization.text("setting.codex_advanced")) { effortPicker }
-                    } else { effortPicker }
-                }
-            }
             if onboarding {
                 Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
             } else {
@@ -133,18 +107,12 @@ struct ProviderSettingsView: View {
                     Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
-            ReaderBudgetSettingsView(store: store, localization: localization)
             if !onboarding { ConnectionChecksView(store: store, localization: localization) }
         }
         .onAppear {
             store.loadSecretPresenceIfNeeded()
             detectedCodex = store.detectedCodexExecutable()
         }
-        .confirmationDialog(localization.text("confirm.verifier_fallback"), isPresented: $confirmFallback) {
-            Button(localization.text("action.use_deepseek_verifier")) {
-                store.performAction { try store.useDeepSeekVerifier() }
-            }
-        } message: { Text(localization.text("confirm.verifier_fallback_detail")) }
     }
 
     @ViewBuilder private var deepSeekHelp: some View {
@@ -157,18 +125,6 @@ struct ProviderSettingsView: View {
         Text(localization.text("setting.tavily_purpose")).font(.radar(12)).foregroundStyle(.secondary)
         Text(localization.text("setting.tavily_fees")).font(.radar(12)).foregroundStyle(.secondary)
         Link(localization.text("action.manage_api_key"), destination: URL(string: "https://app.tavily.com/")!)
-    }
-
-    private var effortPicker: some View {
-        Picker(localization.text("setting.reasoning_effort"), selection: Binding(
-                        get: { store.configuration.providers.first(where: { $0.id == "codex" })?.reasoningEffort ?? "xhigh" },
-                        set: { value in store.performAction { try store.setCodexReasoningEffort(value) } }
-                    )) {
-                        Text(localization.text("effort.high")).tag("high")
-                        Text(localization.text("effort.xhigh")).tag("xhigh")
-                        if let effort = store.configuration.providers.first(where: { $0.id == "codex" })?.reasoningEffort,
-                           !["high", "xhigh"].contains(effort) { Text(effort).tag(effort) }
-                    }.disabled(store.behaviorChangesBlocked)
     }
 
     private func secretStatus(_ provider: String, name: String) -> some View {

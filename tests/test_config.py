@@ -493,12 +493,12 @@ def test_codex_reasoning_effort_rejects_unknown_value() -> None:
             "codex": {
                 "kind": "codex_cli",
                 "command": "codex",
-                "reasoning_effort": "ultra",
+                "reasoning_effort": "unsupported",
             }
         },
     }
 
-    with pytest.raises(ConfigError, match="medium, high, or xhigh"):
+    with pytest.raises(ConfigError, match="reasoning_effort"):
         parse_config(data)
 
 
