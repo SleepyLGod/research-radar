@@ -27,16 +27,21 @@ published v0.3.0b1 App/DMG. Earlier dated checkpoints below describe their own r
   matching the quote. A simulated rejection kept it out. The 225 saved LongMemEval
   and LOTUS decisions decoded identically. A legacy two-paper draft rendered unchanged
   and still populated the ledger; an unversioned receipt was not accepted for reuse.
-- **Pre-merge checks:** 2,640 regular Python tests, both separately enabled frozen tests
+- **Daily verification:** Replaying the saved LOTUS c28 match without a Verifier
+  retained the local evidence but marked the claim `needs_review`. The report was
+  `incomplete`; Markdown, WeChat HTML and the App draft omitted the unreviewed result.
+- **Pre-merge checks:** 2,641 regular Python tests, both separately enabled frozen tests
   and 424 Swift tests passed. Ruff, privacy and diff checks passed. An isolated
   copy of the native App with the rebuilt offline engine generated one scheduled report;
   restarting preserved the index and did not duplicate jobs. Delivery was simulated.
   For this native test, use the Swift fixture with a local provider and all five daily
   routes. The Python-only config lacks required topic fields; empty routes prevent scheduling.
-- **Next:** review the latest PR checks and outstanding feedback before deciding on merge.
-  Hosted tests cover reading, evidence navigation, model settings, window placement and graph
-  state. Physical input (including evidence clicks and focus return), VoiceOver and real
-  display changes still need manual checks. No live run, daily App update or release here.
+- **Local App:** updated the daily development bundle in place. Signature and both
+  Swift and engine input fingerprints matched. The scheduled workflow above used an
+  isolated copy with an offline test engine, not a live run or a release.
+- **Manual follow-up:** hosted tests cover reading, evidence navigation, model settings,
+  window placement and graph state. Physical input (including evidence clicks and focus
+  return), VoiceOver and real display changes still need manual checks.
 
 ### Research acceptance history and limits
 

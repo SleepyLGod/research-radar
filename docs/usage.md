@@ -935,6 +935,11 @@ other systems and still needs matching experimental evidence. Missing labels or 
 be supported by source context or remain unpublishable. Local anchor eligibility is not completed
 model verification.
 
+For English daily deep reads, `--verifier-provider local` skips model review. The
+Reader's original matches stay in `deep_claims.jsonl`; without a Verifier they remain
+`needs_review` in `claims.jsonl` and cannot make the report `ready`. This does not
+change source-only runs. Structured Chinese writing still requires a Verifier.
+
 Unreleased source does not treat ordinary attribution wording such as `Author-reported` as a
 method name that must appear verbatim in the source. Actual named entities and numerical values
 still need evidence; an attributed claim is not an independently established fact.
