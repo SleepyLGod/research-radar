@@ -6,7 +6,9 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.exceptions import ConfigError
+from research_radar.model_options import CODEX_EFFORTS, validate_model_effort
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,9 @@ class ModelProviderConfig:
     timeout_seconds: int = 120
     thinking: str | None = None
     reasoning_effort: str | None = None
+    max_tokens: int | None = None
+    stream: bool = False
+    reader_contexts: dict[str, ReaderContextBudget] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -72,6 +77,7 @@ class TaskRouteConfig:
 
     provider: str
     model: str
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -212,14 +218,15 @@ def parse_config(data: dict[str, Any], *, require_topics: bool = True) -> AppCon
             )
         )
 
+    providers = _model_provider_configs(
+        _mapping(data.get("model_providers", {}), "model_providers")
+    )
     return AppConfig(
         project=ProjectConfig(name=str(project_data.get("name", "ResearchRadar"))),
         topics=topics,
-        model_providers=_model_provider_configs(
-            _mapping(data.get("model_providers", {}), "model_providers")
-        ),
+        model_providers=providers,
         discovery=_discovery_config(_mapping(data.get("discovery", {}), "discovery")),
-        models=_model_config(_mapping(data.get("models", {}), "models")),
+        models=_model_config(_mapping(data.get("models", {}), "models"), providers),
         archive=_archive_publish_config(_mapping(data.get("archive", {}), "archive")),
         email=_email_publish_config(_mapping(data.get("email", {}), "email")),
         security=_security_config(_mapping(data.get("security", {}), "security")),
@@ -359,8 +366,10 @@ def _discovery_config(data: dict[str, Any]) -> DiscoveryConfig:
     )
 
 
-def _model_config(data: dict[str, Any]) -> ModelConfig:
-    routes = _task_route_configs(_mapping(data.get("task_routes", {}), "models.task_routes"))
+def _model_config(data: dict[str, Any], providers: dict[str, ModelProviderConfig]) -> ModelConfig:
+    routes = _task_route_configs(
+        _mapping(data.get("task_routes", {}), "models.task_routes"), providers
+    )
     allowed = {"scout", "analyst", "verifier", "task_routes"}
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -394,6 +403,19 @@ def _model_provider_configs(data: dict[str, Any]) -> dict[str, ModelProviderConf
             f"model_providers.{name}.reasoning_effort",
             kind=kind,
         )
+        max_tokens = item.get("max_tokens")
+        if max_tokens is not None:
+            if kind != "openai_compatible":
+                raise ConfigError(
+                    f"model_providers.{name}.max_tokens is only valid for openai_compatible."
+                )
+            if type(max_tokens) is not int or max_tokens < 1:
+                raise ConfigError(f"model_providers.{name}.max_tokens must be a positive integer.")
+        stream = item.get("stream", False)
+        if type(stream) is not bool:
+            raise ConfigError(f"model_providers.{name}.stream must be a boolean.")
+        if "stream" in item and kind != "openai_compatible":
+            raise ConfigError(f"model_providers.{name}.stream is only valid for openai_compatible.")
         configs[name.strip()] = ModelProviderConfig(
             kind=kind,
             base_url=_optional_string(item.get("base_url"), f"model_providers.{name}.base_url"),
@@ -405,8 +427,30 @@ def _model_provider_configs(data: dict[str, Any]) -> dict[str, ModelProviderConf
             timeout_seconds=timeout_seconds,
             thinking=thinking,
             reasoning_effort=reasoning_effort,
+            max_tokens=max_tokens,
+            stream=stream,
+            reader_contexts=_reader_contexts(item.get("reader_contexts", {})),
         )
     return configs
+
+
+def _reader_contexts(raw: object) -> dict[str, ReaderContextBudget]:
+    contexts = _mapping(raw, "reader_contexts")
+    result = {}
+    fields = {"context_window_tokens", "output_reserve_tokens", "overhead_reserve_tokens"}
+    for model, value in contexts.items():
+        if not isinstance(model, str) or not model.strip() or model != model.strip():
+            raise ConfigError("reader_contexts requires exact, non-empty model names.")
+        item = _mapping(value, f"reader_contexts.{model}")
+        if set(item) != fields:
+            raise ConfigError(
+                f"reader_contexts.{model} requires exactly: {', '.join(sorted(fields))}.",
+            )
+        try:
+            result[model] = ReaderContextBudget(**item)
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"Invalid reader_contexts.{model}: {exc}") from exc
+    return result
 
 
 def _default_model_providers() -> dict[str, ModelProviderConfig]:
@@ -453,16 +497,25 @@ def _default_model_providers() -> dict[str, ModelProviderConfig]:
     }
 
 
-def _task_route_configs(data: dict[str, Any]) -> dict[str, TaskRouteConfig]:
+def _task_route_configs(
+    data: dict[str, Any], providers: dict[str, ModelProviderConfig],
+) -> dict[str, TaskRouteConfig]:
     routes: dict[str, TaskRouteConfig] = {}
     for task_name, raw in data.items():
         if not isinstance(task_name, str) or not task_name.strip():
             raise ConfigError("models.task_routes keys must be non-empty strings.")
         item = _mapping(raw, f"models.task_routes.{task_name}")
-        routes[task_name.strip()] = TaskRouteConfig(
-            provider=_required_string(item, "provider"),
-            model=_required_string(item, "model"),
-        )
+        provider = _required_string(item, "provider")
+        model = _required_string(item, "model")
+        effort = item.get("reasoning_effort")
+        if effort is not None:
+            if provider not in providers:
+                raise ConfigError(f"Unknown model provider: {provider}")
+            name = f"models.task_routes.{task_name}.reasoning_effort"
+            effort = _provider_reasoning_effort(effort, name, kind=providers[provider].kind)
+        if provider in providers:
+            validate_model_effort(provider, model, effort or providers[provider].reasoning_effort)
+        routes[task_name.strip()] = TaskRouteConfig(provider, model, effort)
     return routes
 
 
@@ -542,7 +595,7 @@ def _provider_reasoning_effort(value: Any, name: str, *, kind: str) -> str | Non
     if value is None:
         return None
     if kind == "codex_cli":
-        allowed = ("medium", "high", "xhigh")
+        allowed = CODEX_EFFORTS
     elif kind == "openai_compatible":
         allowed = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
     else:

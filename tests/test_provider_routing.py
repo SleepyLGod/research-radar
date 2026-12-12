@@ -6,11 +6,17 @@ from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError
 
+import pytest
+
 from research_radar.analysis.anthropic import AnthropicMessagesProvider
 from research_radar.analysis.cli_providers import ClaudeCodeCliProvider, CodexCliProvider
 from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
 from research_radar.analysis.providers import Message
-from research_radar.analysis.routing import build_provider, resolve_task_route
+from research_radar.analysis.routing import (
+    build_provider,
+    resolve_task_route,
+    resolve_task_route_preview,
+)
 from research_radar.config import AppConfig, ConfigError, parse_config
 from research_radar.exceptions import AnalysisError
 from research_radar.security.secrets import InMemorySecretBackend, SecretManager
@@ -172,7 +178,6 @@ def test_openai_compatible_sends_explicit_thinking_without_temperature(monkeypat
         "thinking": {"type": "enabled"},
         "reasoning_effort": "high",
     }
-    assert provider.cache_identity == "thinking=enabled;reasoning_effort=high"
 
 
 def test_openai_compatible_without_thinking_keeps_temperature(monkeypatch) -> None:
@@ -209,7 +214,6 @@ def test_openai_compatible_without_thinking_keeps_temperature(monkeypatch) -> No
         "messages": [{"role": "user", "content": "hello"}],
         "temperature": 0.2,
     }
-    assert provider.cache_identity == ""
 
 
 def test_openai_compatible_wraps_incomplete_http_reads(monkeypatch) -> None:
@@ -273,7 +277,8 @@ def test_openai_compatible_reports_incomplete_read_partial_diagnostics(monkeypat
     assert f"partial_byte_count={len(partial)}" in message
     assert "expected_byte_count=100" in message
     assert "transport_state=partial_model_response" in message
-    assert "partial model answer" in message
+    assert "partial model answer" not in message
+    assert "response_excerpt" not in diagnostics
     assert "private prompt" not in message
     assert diagnostics["partial_byte_count"] == len(partial)
     assert diagnostics["expected_byte_count"] == 100
@@ -307,7 +312,8 @@ def test_openai_compatible_redacts_incomplete_read_partial_body(monkeypatch) -> 
     assert "transport_state=partial_provider_error" in message
     assert "fake-token-12345" not in message
     assert diagnostics["transport_state"] == "partial_provider_error"
-    assert "fake-token-12345" not in diagnostics["response_excerpt"]
+    assert "response_excerpt" not in diagnostics
+    assert "fake-token-12345" not in str(diagnostics)
 
 
 def test_openai_compatible_error_includes_redacted_diagnostics(monkeypatch) -> None:
@@ -386,7 +392,8 @@ def test_openai_compatible_invalid_json_reports_provider_context(monkeypatch) ->
     assert "openai request failed" in message
     assert "model=gpt-test" in message
     assert "JSONDecodeError" in message
-    assert "not json" in message
+    assert "response_state=invalid_response_json" in message
+    assert "response_excerpt" not in message
     assert "private prompt" not in message
 
 
@@ -451,7 +458,7 @@ def test_codex_cli_preserves_quoted_executable_and_configured_arguments(tmp_path
     ]
 
 
-def test_codex_cli_provider_passes_explicit_reasoning_effort(tmp_path: Path) -> None:
+def test_task_effort_matches_codex_arguments_preview_and_cache(tmp_path: Path) -> None:
     args_path = tmp_path / "args.txt"
     command = tmp_path / "fake-codex"
     command.write_text(
@@ -467,21 +474,72 @@ def test_codex_cli_provider_passes_explicit_reasoning_effort(tmp_path: Path) -> 
         encoding="utf-8",
     )
     command.chmod(0o755)
-    provider = CodexCliProvider(
-        name="codex",
-        command=str(command),
-        reasoning_effort="high",
-    )
+    choices = {
+        "deep_reading": ("gpt-6.2-sol", "medium"),
+        "report_localization": ("gpt-6.3-astra", "high"),
+        "verifier": ("gpt-6-luna", "xhigh"),
+        "anchor_repair": ("gpt-6.2-sol", "low"),
+    }
+    routes = {task: dict(provider="codex", model=model, reasoning_effort=effort)
+              for task, (model, effort) in choices.items()}
+    del routes["verifier"]["reasoning_effort"]  # Inherit the shared provider default.
+    config = parse_config({
+        "topics": [],
+        "model_providers": {"codex": {"kind": "codex_cli", "command": shlex.quote(str(command))}},
+        "models": {"task_routes": routes},
+    }, require_topics=False)
+    cache = {}
+    for task, (model, effort) in choices.items():
+        route = resolve_task_route(config, SecretManager(InMemorySecretBackend()), task)
+        assert resolve_task_route_preview(config, task).reasoning_effort == effort
+        assert isinstance(route.provider, CodexCliProvider)
+        response = route.provider.complete([Message(role="user", content="hello")],
+                                           model=route.model)
+        args = args_path.read_text(encoding="utf-8").splitlines()
+        assert response.metadata["reasoning_effort"] == effort
+        assert args[args.index("-m") + 1] == model
+        assert f'model_reasoning_effort="{effort}"' in args
+        cache[task] = route.provider.cache_identity
+    assert cache["deep_reading"] != cache["anchor_repair"]
+    assert config.model_providers["codex"].reasoning_effort == "xhigh"
+    other = resolve_task_route_preview(config, "deep_reading", provider_override="deepseek")
+    assert other.reasoning_effort == "high"
+    assert resolve_task_route_preview(
+        config, "deep_reading", model_override="gpt-6-luna",
+    ).reasoning_effort == "xhigh"
 
-    response = provider.complete(
-        [Message(role="user", content="hello")],
-        model="gpt-5.6-terra",
-    )
 
-    args = args_path.read_text(encoding="utf-8").splitlines()
-    assert response.metadata["reasoning_effort"] == "high"
-    assert ["-m", "gpt-5.6-terra"] == args[args.index("-m") : args.index("-m") + 2]
-    assert "model_reasoning_effort=\"high\"" in args
+@pytest.mark.parametrize(("provider", "model", "effort"), [
+    ("codex", "gpt-6-luna", "ultra"),
+    ("codex", "gpt-6.2-sol", "persistent"),
+    ("deepseek", "deepseek-flash", "medium"),
+])
+def test_invalid_task_effort_is_rejected_before_running(provider, model, effort) -> None:
+    route = dict(provider=provider, model=model, reasoning_effort=effort)
+    with pytest.raises(ConfigError, match="reasoning_effort"):
+        parse_config({"topics": [], "models": {"task_routes": {"verifier": route}}},
+                     require_topics=False)
+
+
+def test_task_effort_checks_the_effective_model_and_allows_explicit_override() -> None:
+    route = {"provider": "codex", "model": "gpt-6-luna"}
+    raw = {
+        "topics": [],
+        "model_providers": {"codex": {"kind": "codex_cli", "reasoning_effort": "persistent"}},
+        "models": {"task_routes": {"verifier": route}},
+    }
+    with pytest.raises(ConfigError, match="reasoning_effort.*gpt-6-luna"):
+        parse_config(raw, require_topics=False)
+
+    route["reasoning_effort"] = "xhigh"
+    config = parse_config(raw, require_topics=False)
+    assert resolve_task_route_preview(config, "verifier").reasoning_effort == "xhigh"
+    assert resolve_task_route_preview(
+        config, "verifier", model_override="gpt-6.3-astra",
+    ).reasoning_effort == "persistent"
+    with pytest.raises(ConfigError, match="reasoning_effort.*gpt-6.2-sol"):
+        resolve_task_route(config, SecretManager(InMemorySecretBackend()), "verifier",
+                           model_override="gpt-6.2-sol")
 
 
 def test_claude_code_cli_provider_reads_stdout(tmp_path: Path) -> None:
@@ -548,7 +606,7 @@ def test_task_specific_override_beats_global_provider(tmp_path: Path) -> None:
     )
 
     assert route.provider_name == "codex"
-    assert route.model == "gpt-5.6-luna"
+    assert route.model == "gpt-6-luna"
     assert isinstance(route.provider, CodexCliProvider)
 
 

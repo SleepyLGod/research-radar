@@ -34,15 +34,18 @@ _PROVIDER_FIELDS = {
     "timeout_seconds",
     "thinking",
     "reasoning_effort",
+    "reader_contexts",
 }
 _PROVIDER_OPTIONAL_FIELDS = {
+    "reader_contexts",
     "base_url",
     "api_key_secret",
     "command_path",
     "thinking",
     "reasoning_effort",
 }
-_ROUTE_FIELDS = {"task", "provider_id", "model"}
+_ROUTE_OPTIONAL = {"reasoning_effort", "independent"}
+_ROUTE_FIELDS = {"task", "provider_id", "model"} | _ROUTE_OPTIONAL
 _DISCOVERY_FIELDS = {
     "trusted_domains",
     "web_search_provider",
@@ -205,6 +208,9 @@ def _providers(value: Any) -> dict[str, dict[str, object]]:
             ),
             "thinking": provider.get("thinking"),
             "reasoning_effort": provider.get("reasoning_effort"),
+            "reader_contexts": (
+                provider["reader_contexts"] if provider.get("reader_contexts") is not None else {}
+            ),
         }
     return result
 
@@ -214,7 +220,9 @@ def _routes(value: Any, providers: set[str]) -> dict[str, dict[str, str]]:
     routes: dict[str, dict[str, str]] = {}
     for index, item in enumerate(items):
         route = _mapping(item, f"routes[{index}]")
-        _exact_keys(route, _ROUTE_FIELDS, f"routes[{index}]")
+        _exact_keys(route, _ROUTE_FIELDS, f"routes[{index}]", optional=_ROUTE_OPTIONAL)
+        if "independent" in route:  # Editor preference; execution only consumes resolved routes.
+            _boolean(route["independent"], f"routes[{index}].independent")
         task = _string(route.get("task"), f"routes[{index}].task")
         provider_id = _string(route.get("provider_id"), f"routes[{index}].provider_id")
         if provider_id not in providers:
@@ -225,6 +233,10 @@ def _routes(value: Any, providers: set[str]) -> dict[str, dict[str, str]]:
             "provider": provider_id,
             "model": _string(route.get("model"), f"routes[{index}].model"),
         }
+        if route.get("reasoning_effort") is not None:
+            routes[task]["reasoning_effort"] = _string(
+                route["reasoning_effort"], f"routes[{index}].reasoning_effort",
+            )
     return routes
 
 

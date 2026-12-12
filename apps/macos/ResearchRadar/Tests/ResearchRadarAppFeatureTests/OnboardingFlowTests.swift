@@ -18,7 +18,7 @@ import Testing
         try store.setUILanguage(.simplifiedChinese)
         try store.setOnboardingStep(.providers)
         #expect(store.preflight == preflight)
-        try store.setCodexReasoningEffort("high")
+        try store.useDeepSeekVerifier()
         #expect(store.preflight == nil)
         await store.shutdown()
     }
@@ -51,8 +51,8 @@ import Testing
     @Test func firstRunFailureUsesExistingRetryFlowAndDoesNotReopenWizard() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { trash(root) }
-        let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"),
-            codexExecutable: URL(fileURLWithPath: "/usr/bin/true"))
+        let config = ReaderBudgetTestConfiguration.declaringBudgets(AppConfigurationDefaults.make(
+            workspaceRoot: root.appending(path: "workspace"), codexExecutable: URL(fileURLWithPath: "/usr/bin/true")))
         let store = AppStore(configuration: config, runtime: .init(updatedAt: Date()), appSupportRoot: root,
             engineURL: URL(fileURLWithPath: "/fixture/engine"), runner: OnboardingRunner(), secretStore: AdmissionSecrets())
         try store.saveTopic(topic(), creating: true)
@@ -156,22 +156,22 @@ import Testing
             == "Search connectivity check failed: HTTP 429 [REDACTED]")
     }
 
-    @Test func themeUpdatesRetainedPopoverAndClearsOverridesForSystem() throws {
+    @Test func themeUpdatesRetainedWindowAndClearsOverridesForSystem() throws {
         _ = NSApplication.shared
         let coordinator = WindowCoordinator { AnyView(Text("Fixture")) }
         let content = coordinator.contentView
         coordinator.setAppearance(.dark)
         #expect(NSApp.appearance?.name == .darkAqua)
-        #expect(coordinator.popover.appearance?.name == .darkAqua)
+        #expect(coordinator.window.appearance?.name == .darkAqua)
         #expect(content.appearance?.name == .darkAqua)
         #expect(AppAppearancePreference.dark.colorScheme == .dark)
         coordinator.close()
         coordinator.setAppearance(.light)
-        #expect(coordinator.popover.appearance?.name == .aqua)
+        #expect(coordinator.window.appearance?.name == .aqua)
         #expect(content.appearance?.name == .aqua)
         coordinator.setAppearance(.system)
         #expect(NSApp.appearance == nil)
-        #expect(coordinator.popover.appearance == nil)
+        #expect(coordinator.window.appearance == nil)
         #expect(content.appearance == nil)
         #expect(AppAppearancePreference.system.colorScheme == nil)
         #expect(coordinator.contentView === content)

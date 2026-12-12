@@ -21,6 +21,7 @@ def test_extract_latex_figures_parses_caption_label_and_claim_link(tmp_path: Pat
         r"""
         \begin{figure}
         \centering
+        % \includegraphics[width=\linewidth]{figures/architecture}
         \includegraphics[width=\linewidth]{figures/architecture}
         \caption{Architecture overview for retrieval memory in the agent pipeline.}
         \label{fig:architecture}
@@ -55,7 +56,7 @@ def test_extract_latex_figures_parses_caption_label_and_claim_link(tmp_path: Pat
     assert figure.caption == "Architecture overview for retrieval memory in the agent pipeline."
     assert figure.label == "fig:architecture"
     assert figure.matched_claim == claim.text
-    assert figure.explanation == f"Visual context for this verified point: {claim.text}"
+    assert "explanation" not in figure.to_dict()
     assert figure.reuse_status == "allowed_with_attribution"
     assert figure.attribution == (
         "Memory Paper; Ada Lovelace, Alan Turing; https://arxiv.org/abs/2605.00001"

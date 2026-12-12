@@ -31,7 +31,7 @@ private final class AppContainer {
         localization = LocalizationStore()
     }
 
-    lazy var window = WindowCoordinator {
+    lazy var window = WindowCoordinator(frameName: "ResearchRadarWorkspace") {
         if let store {
             return AnyView(ResearchRadarRootView(store: store, localization: localization, presentation: presentation))
         }
@@ -90,14 +90,15 @@ private final class AppContainer {
             guard let store else { return }
             let mode = store.requiresOnboarding ? WindowMode.full : presentation.windowMode(saved: store.runtime.windowMode)
             window.setAppearance(store.configuration.uiAppearance)
-            window.present(mode: mode, animated: window.popover.isShown)
+            window.present(mode: mode)
             let today = store.todayPresentation
             let active = store.engineStatusPresentation
             let state: String
             if let active {
                 state = active.job.state == .cancelling ? "today.cancelling"
                     : active.job.stage.map { "stage.\($0.rawValue)" }
-                    ?? (active.job.kind == .delivery ? "today.delivering" : "today.running")
+                    ?? (active.job.kind == .organization ? "knowledge.running"
+                        : active.job.kind == .delivery ? "today.delivering" : "today.running")
             } else {
                 state = store.isUploadingWeChatCover ? "stage.wechat_cover"
                     : store.isEngineRunning ? "today.checking" : today.statusKey
@@ -115,9 +116,9 @@ private struct LaunchFailureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(localization.text("error.state_unavailable"), systemImage: "exclamationmark.triangle.fill")
-                .font(.title3.weight(.semibold)).foregroundStyle(.orange)
+                .font(.radar(15, bold: true)).foregroundStyle(.orange)
             Text(localization.text("error.state_unavailable_detail")).foregroundStyle(.secondary)
-            Text(code).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+            Text(code).font(.radar(12)).textSelection(.enabled)
         }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

@@ -17,6 +17,7 @@ from research_radar.compose.display_text import (
     format_display_text as _format_display_text,
 )
 from research_radar.compose.draft import build_daily_draft
+from research_radar.compose.reading import SECTIONS, reading_blocks, unique_figures
 from research_radar.compose.source_display import source_descriptor
 from research_radar.compose.source_groups import group_source_entries, source_group_label
 from research_radar.models import ArticleDraft, ArticleSection, Claim
@@ -47,6 +48,25 @@ PUBLISH_UNSUPPORTED_TAGS = {
 }
 
 
+def _single_reading(draft: ArticleDraft) -> bool:
+    """Skip the daily index only for one cited reading with no other material."""
+    meta = draft.metadata
+    if (meta.get("draft_type") != "daily_long_form" or meta.get("source_count") != 1
+            or meta.get("deep_read_count") != 1 or meta.get("seen_source_count") != 0
+            or meta.get("research_outcome", {}).get("status", "ready") != "ready"):
+        return False
+    return any(entry.get("reader_citations") for section in draft.sections
+               for entry in section.metadata.get("deep_reads", []))
+
+
+def _article_sections(draft: ArticleDraft, single: bool) -> list[ArticleSection]:
+    if not single:
+        return draft.sections
+    return [s for s in draft.sections if _section_kind(s) != "today_summary"
+            and (_section_kind(s) not in {"new_updated_sources", "seen_before", "other_sources"}
+                 or s.metadata.get("sources"))]
+
+
 def render_wechat_html(
     draft: ArticleDraft,
     *,
@@ -57,7 +77,8 @@ def render_wechat_html(
 
     language = str(draft.metadata.get("language", "en"))
     long_form = draft.metadata.get("draft_type") == "daily_long_form"
-    body = [
+    single = _single_reading(draft)
+    body = [] if single else [
         _section(
             "section",
             f"""
@@ -67,9 +88,9 @@ def render_wechat_html(
             class_name="rr-hero",
         )
     ]
-    if long_form:
+    if long_form and not single:
         body.append(_table_of_contents(draft, language=language))
-    for index, section in enumerate(draft.sections, start=1):
+    for index, section in enumerate(_article_sections(draft, single), start=1):
         kind = _section_kind(section)
         if kind == "evidence_trail":
             content = "".join(_evidence_block(claim, language=language) for claim in section.claims)
@@ -98,6 +119,9 @@ def render_wechat_html(
             content = "".join(_claim_card(claim, language=language) for claim in section.claims)
             if not content:
                 content = f"<p>{escape(section.body)}</p>"
+        if single and kind == "deep_reads":
+            body.append(content)
+            continue
         body.append(
             _section(
                 "section",
@@ -123,13 +147,13 @@ def render_wechat_publish_html(
     """Render a WeChat API-safe draft body using a conservative HTML subset."""
 
     language = str(draft.metadata.get("language", "en"))
-    parts = [
-        f'<section style="{PUBLISH_ROOT_STYLE}">',
-        _publish_hero(draft),
-    ]
-    if draft.metadata.get("draft_type") == "daily_long_form":
+    single = _single_reading(draft)
+    parts = [f'<section style="{PUBLISH_ROOT_STYLE}">']
+    if not single:
+        parts.append(_publish_hero(draft))
+    if not single and draft.metadata.get("draft_type") == "daily_long_form":
         parts.append(_publish_toc(draft, language=language))
-    for section in draft.sections:
+    for section in _article_sections(draft, single):
         kind = _section_kind(section)
         if kind == "today_summary":
             content = _publish_today_summary(draft, section.body, language=language)
@@ -162,6 +186,9 @@ def render_wechat_publish_html(
             )
             if not content:
                 content = _publish_paragraph(str(section.body or ""))
+        if single and kind == "deep_reads":
+            parts.append(content)
+            continue
         parts.append(
             _publish_section(
                 _publish_section_title(str(section.title), kind, language=language),
@@ -350,15 +377,10 @@ def _publish_deep_reads(
             continue
         title = str(raw_entry.get("title") or labels["untitled"])
         source = raw_entry.get("source") if isinstance(raw_entry.get("source"), dict) else {}
-        narrative = _publish_reader_explanation(raw_entry.get("reader_explanation"), labels)
-        sections = [narrative or _publish_text_block(labels["essence"], raw_entry.get("essence"))]
-        sections.append(
-            _publish_figure_gallery(
-                raw_entry.get("figures"),
-                labels,
-                media_url_map=media_url_map,
-            )
-        )
+        narrative, gallery = _reading_html(raw_entry, labels, language, media_url_map,
+                                            publish=True)
+        sections = [narrative or _publish_text_block(labels["essence"], raw_entry.get("essence")),
+                    gallery]
         if not narrative:
             sections.extend(
                 [
@@ -550,25 +572,51 @@ def _publish_critical_block(value: object, labels: dict[str, str]) -> str:
     )
 
 
-def _publish_reader_explanation(value: object, labels: dict[str, str]) -> str:
-    if not isinstance(value, dict):
-        return ""
-    sections = [
-        ("opening_context", labels["opening_context"]),
-        ("core_thesis", labels["core_thesis"]),
-        ("problem_walkthrough", labels["problem"]),
-        ("solution_walkthrough", labels["solution"]),
-        ("experiment_interpretation", labels["experiments"]),
-        ("related_work_context", labels["related_work"]),
-        ("limitations_discussion", labels["limitations"]),
-        ("plain_language_story", labels["plain_example"]),
-        ("reader_takeaway", labels["reader_takeaway"]),
-    ]
-    return "".join(
-        _publish_text_block(title, value.get(key))
-        for key, title in sections
-        if str(value.get(key) or "").strip()
-    )
+def _comparison(table: dict, language: str) -> str:
+    # The publish channel excludes <table>. Each line keeps its own metric names.
+    label = "原表摘录" if language == "zh" else "Source excerpt"
+    title = f"{label} · {table['label']} · p. {table['page']}"
+    lines = [f'<strong>{escape(title)}</strong>']
+    for row in table["rows"]:
+        header = " / ".join(row["headers"])
+        values = "　".join(f"{k}: {v}" for k, v in
+                          zip(table["columns"], row["values"], strict=True))
+        lines.append('<p style="border-top:1px solid #dbe4e2;margin:6px 0;padding:6px 0;">'
+                     f'<span style="display:inline-block;min-width:54%;">{escape(header)}</span> '
+                     f'<strong style="display:inline-block;">{escape(values)}</strong></p>')
+    return ('<section style="font-size:13px;line-height:1.6;overflow-wrap:anywhere;'
+            'margin:16px 0;">' + "".join(lines) + "</section>")
+
+
+def _reading_html(
+    entry: dict, labels: dict[str, str], language: str, media: Mapping[str, str] | None,
+    *, publish: bool = False, publish_mode: bool = False,
+) -> tuple[str, str]:
+    def gallery(items: list, *, inline: bool = False) -> str:
+        if publish:
+            return _publish_figure_gallery(items, labels, media_url_map=media, inline=inline)
+        return _figure_gallery(items, labels, publish_mode=publish_mode, media_url_map=media,
+                               inline=inline)
+
+    text_block = _publish_text_block if publish else _deep_text_block
+    parts = []
+    used = set()
+    for key, label in SECTIONS:
+        for i, (text, tables, figures, sources) in enumerate(reading_blocks(entry, key)):
+            if i == 0:
+                parts.append(text_block(labels[label], text))
+            else:
+                parts.append(_publish_paragraph(text) if publish
+                             else f"<p>{_format_display_text(text)}</p>")
+            parts.extend(_comparison(table, language) for table in tables)
+            if sources:
+                parts.append(f'<p style="font-size:13px;color:#526360;">{escape(sources)}</p>')
+            if figures:
+                parts.append(gallery(figures, inline=True))
+                used.update(f["relative_path"] for f in figures)
+    remaining = [f for f in unique_figures(entry.get("figures") or [])
+                 if f.get("relative_path") not in used]
+    return "".join(parts), gallery(remaining)
 
 
 def _publish_list_block(title: str, value: object) -> str:
@@ -591,6 +639,7 @@ def _publish_figure_gallery(
     value: object,
     labels: dict[str, str],
     *,
+    inline: bool = False,
     media_url_map: Mapping[str, str] | None = None,
 ) -> str:
     if not isinstance(value, list) or not value:
@@ -636,8 +685,8 @@ def _publish_figure_gallery(
             'border-bottom:1px solid #e5e7eb;background:#fcfcfd;">'
             f'{"".join(part for part in parts if part)}</section>'
         )
-    if not blocks:
-        return ""
+    if inline or not blocks:
+        return "".join(blocks)
     return (
         f'<h3 style="font-size:18px;margin:24px 0 10px;color:#0f766e;'
         f'font-weight:700;">'
@@ -967,16 +1016,10 @@ def _deep_reads(
         title = escape(str(raw_entry.get("title") or labels["untitled"]))
         source = raw_entry.get("source") if isinstance(raw_entry.get("source"), dict) else {}
         source_link = _source_title_link(source, fallback=title)
-        narrative = _reader_explanation_blocks(raw_entry.get("reader_explanation"), labels)
-        sections = [narrative or _deep_text_block(labels["essence"], raw_entry.get("essence"))]
-        sections.append(
-            _figure_gallery(
-                raw_entry.get("figures"),
-                labels,
-                publish_mode=publish_mode,
-                media_url_map=media_url_map,
-            )
-        )
+        narrative, gallery = _reading_html(raw_entry, labels, language, media_url_map,
+                                            publish_mode=publish_mode)
+        sections = [narrative or _deep_text_block(labels["essence"], raw_entry.get("essence")),
+                    gallery]
         if not narrative:
             sections.extend(
                 [
@@ -1176,6 +1219,7 @@ def _figure_gallery(
     value: object,
     labels: dict[str, str],
     *,
+    inline: bool = False,
     publish_mode: bool = False,
     media_url_map: Mapping[str, str] | None = None,
 ) -> str:
@@ -1227,8 +1271,8 @@ def _figure_gallery(
 {labels["license"]}: {license_value}; {labels["reuse_status"]}: {reuse_status}</p>
 </figure>"""
         )
-    if not blocks:
-        return ""
+    if inline or not blocks:
+        return "".join(blocks)
     return f'<h4>{escape(labels["figures"])}</h4>{"".join(blocks)}'
 
 
@@ -1278,29 +1322,6 @@ def _list_block(title: str, value: object) -> str:
     if not items:
         return ""
     return f"<h4>{escape(title)}</h4><ul>{items}</ul>"
-
-
-def _reader_explanation_blocks(value: object, labels: dict[str, str]) -> str:
-    if not isinstance(value, dict):
-        return ""
-    sections = [
-        ("opening_context", labels["opening_context"]),
-        ("core_thesis", labels["core_thesis"]),
-        ("problem_walkthrough", labels["problem"]),
-        ("solution_walkthrough", labels["solution"]),
-        ("experiment_interpretation", labels["experiments"]),
-        ("related_work_context", labels["related_work"]),
-        ("limitations_discussion", labels["limitations"]),
-        ("plain_language_story", labels["plain_example"]),
-        ("reader_takeaway", labels["reader_takeaway"]),
-    ]
-    blocks = []
-    for key, title in sections:
-        text = str(value.get(key) or "").strip()
-        if not text:
-            continue
-        blocks.append(_deep_text_block(title, text))
-    return "".join(blocks)
 
 
 def _seen_source_list(raw_sources: object, *, language: str) -> str:

@@ -39,8 +39,11 @@ The App includes its Python engine; you do not need to install Python, `uv`, or 
 Codex is separate: choosing it for verification requires an available executable and an existing
 sign-in. The App does not bundle Codex.
 
-For developers, App source is now on `main` and at tag `v0.3.0b1`; the old feature branch is not
-required. In a checkout of the version you want to build, run from the repository root:
+**First build for developers:** run from the repository root. For subsequent in-place
+updates, configure a local signing certificate **before** building. Set
+`RESEARCH_RADAR_SIGNING_IDENTITY` to its 40-digit SHA-1 fingerprint or use the ignored
+`packaging/macos/signing.local.json` with an `identity` field. Without either, the first
+build uses an ad-hoc signature that the daily updater will not replace.
 
 ```bash
 ./script/stage_macos_app.sh
@@ -54,6 +57,23 @@ complete every Python, offline-workflow, or manual acceptance check.
 If macOS blocks a development build, check its source and ask the maintainer to inspect signing.
 Do not disable system security protections.
 
+**Daily updates (current source, not the beta tag):** open `dist/ResearchRadar.app`
+directly for normal use. After edits, let any jobs finish, quit the App and run
+from the repository root:
+
+```bash
+./script/update_app.py && open dist/ResearchRadar.app
+```
+
+The updater requires the same certificate, not ad-hoc signing. The first run builds and
+records fingerprints. Later docs/test-only changes skip the build; UI-only changes reuse the
+bundled engine. Python or dependency changes rebuild it. If dependencies are out of sync, run
+`uv sync --locked --extra dev --extra app-build`. Keep `.build/` and `.venv/`.
+The updater verifies signatures and runs an isolated engine preflight before swapping bundles.
+The old App goes to Trash inside the staging folder. Updating does not launch, publish or commit.
+Keep personal data in App support or ignored `research-radar-data/`; review staged changes
+and never force-add private files.
+
 Look for the icon in the menu bar at the top of your screen:
 
 - Left-click to open or close the panel below the icon.
@@ -63,10 +83,26 @@ Look for the icon in the menu bar at the top of your screen:
 - Click outside the panel or press Escape to close it without cancelling research.
   If a confirmation dialog is open, deal with that first.
 
+**Current source (unreleased):** the compact panel opens from the menu bar. Expand it to
+a movable, resizable workspace that stays open when you switch to another app. Switching
+modes keeps you on the same display. Closing the workspace does not quit the App.
+On the overview, expand current setup notices and previous research outcomes separately.
+
 The App has its own settings. It does not automatically read the CLI's `config.yaml`.
 Even if you already use the CLI, check the topic, providers, recipient, and schedule saved in the App.
 
 ## 2. Set Up Your First Topic
+
+**Unreleased source only:** full-input Reader, Verifier and Chinese writer limits can be declared under
+**Settings > Full-paper reading limits**, separately for each exact model. Use documented
+context capacity and output/thinking/overhead reserves; unknown or insufficient capacity
+stops rather than shortening papers. A connection check does not establish these limits.
+The source App passes declarations through to the same CLI research configuration; it does
+not guess capacities or migrate old settings automatically; changes require an explicit save.
+Chinese topics also check the writer's exact model before admission. English topics do not
+require a capacity declaration for an unused Chinese writer; local routes remain exempt.
+This is not included in the downloadable
+v0.3.0b1 package. [Publication integration and limitations](chinese-publication.md).
 
 Setup has four steps, and you can go back to change your choices.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
@@ -112,7 +148,10 @@ widen the engine's PATH. If Node cannot be found, the check reports that require
 Native Codex executables keep their existing launch behavior.
 
 The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
-`reasoning_effort: high`. The default verifier is Codex `gpt-5.6-luna` with `xhigh` effort.
+`reasoning_effort: high`. The default verifier is Codex `gpt-6-luna` with `xhigh` effort.
+On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
+the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged. This
+source change does not update an already installed App or the existing beta download.
 The App offers `high` and `xhigh`. These settings do not change your global Codex configuration
 or guarantee that your account can use a particular model.
 
@@ -182,6 +221,55 @@ Use **Run Again** and confirm to start a new attempt. This is not a resume opera
 Research continues when the panel closes. Use the task's cancel action to stop it.
 Use the menu-bar right-click menu to quit. Quitting cancels current work and stops App scheduling;
 it does not leave a hidden scheduler running.
+
+### Unreleased Candidate: Papers Across Reports
+
+In a single paper, choose **Evidence** to inspect verified claims and original quotes.
+Press Esc to return to your reading position. Native views and paper readings use bundled
+[Sleet Mono](https://github.com/Case3y/sleet-mono) for English and numbers. Chinese text,
+system menus and standard window controls retain system fonts. Full HTML reports keep
+their original formatting.
+The bundle includes the upstream MIT notice; no system font installation is required.
+
+The current source candidate adds **Papers** to the full workspace. It is not in the published
+`v0.3.0b1` download. Select a topic, search its saved papers, or filter for **With reading** and
+**Source only**. Open a paper to see its inclusion dates and recorded versions. Each occurrence
+links back to its original report; a public reading also offers its text and evidence.
+
+Dates mean inclusion in a saved report, not publication or the first search result. A reading of
+v1 does not mark a source-only v2 as read. Missing version information remains unknown. Identity
+uses identifiers in saved source URLs; similar titles alone are not merged. Unavailable reports
+are flagged rather than treated as empty history.
+
+The ledger reads existing report metadata on demand without models, searches, credentials, or
+delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of
+their prose. Reading the ledger does not generate classifications or relationships.
+Offline projection/protocol/navigation checks do not replace physical-input acceptance.
+
+### Unreleased Candidate: Organize Saved Papers
+
+In **Papers**, choose **Organize** (or **Reorganize**) and review the confirmation. This uses
+the configured reader model and may incur charges. It organizes the topic's saved public deep
+reads, not new search results or PDFs; it does not start research or delivery. Each operation
+uses all saved reports for the selected topic; there is no report/date-range picker yet.
+Automatic/incremental organization is not implemented. Serialized input above 512,000 characters
+is rejected before the model call rather than silently truncated; the previous snapshot remains.
+Long-running topics may reach this limit, and larger-topic use has not been accepted.
+
+**Classification** groups papers by the saved AI-proposed facets and supports text/keyword
+filters. One paper can appear in several groups. **Relations** shows saved, typed paper-to-paper
+connections; selecting an edge reveals its reason and evidence from both papers. **View evidence
+in report** opens the original reading at the cited claim. Report fingerprints prevent silently
+opening changed source content. Returning keeps the selected relation and current graph view.
+Saved views need no model or credential access. A failed or stopped operation retains the previous
+snapshot; a snapshot already committed before stopping is not rolled back.
+
+These are research aids, not independent verification or scientific consensus. A two-paper real
+comparison improved some categories and citations, but still exposed weak relationship labels,
+lost qualifications and incomplete citation coverage. Review the evidence before relying on a
+connection. User-edited facets, structure diagrams, periodic consolidation and larger-topic quality
+remain future work; physical keyboard, VoiceOver and multiple-display checks remain incomplete.
+These changes are source candidates, not an update to the existing beta download.
 
 ## 4. Optional: WeChat Drafts and Private Email
 

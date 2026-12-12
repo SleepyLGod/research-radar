@@ -45,29 +45,33 @@ struct ProviderSettingsView: View {
     var onboarding = false
     @State private var credentials = ProviderCredentialDraft()
     @State private var detectedCodex: URL?
-    @State private var confirmFallback = false
 
     var body: some View {
+        ModelRouteSettingsView(store: store, localization: localization)
         Section(localization.text("onboarding.providers")) {
-            Text(localization.text("setting.deepseek_purpose")).font(.callout).foregroundStyle(.secondary)
-            Text(localization.text("setting.deepseek_fees")).font(.callout).foregroundStyle(.secondary)
-            Link(localization.text("action.manage_api_key"), destination: URL(string: "https://platform.deepseek.com/api_keys")!)
+            secretStatus("DeepSeek", name: "deepseek.api_key")
+            if onboarding { deepSeekHelp }
+            else { DisclosureGroup(localization.text("setting.deepseek_help")) { deepSeekHelp } }
             SecureField(localization.text(store.secretPresence["deepseek.api_key"] == true
                 ? "setting.replace_key" : "setting.deepseek_key"), text: $credentials.deepSeekKey)
-            secretStatus("DeepSeek", name: "deepseek.api_key")
             Button(localization.text("action.save_deepseek")) {
                 store.performAction { try credentials.saveDeepSeek { try store.saveSecret(name: $0, value: $1) } }
             }.disabled(credentials.deepSeekKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
-            Text(localization.text("setting.tavily_purpose")).font(.callout).foregroundStyle(.secondary)
-            Text(localization.text("setting.tavily_fees")).font(.callout).foregroundStyle(.secondary)
-            Link(localization.text("action.manage_api_key"), destination: URL(string: "https://app.tavily.com/")!)
+            secretStatus("Tavily", name: "web_search.api_key")
+            if onboarding { tavilyHelp }
+            else { DisclosureGroup(localization.text("setting.tavily_help")) { tavilyHelp } }
             SecureField(localization.text(store.secretPresence["web_search.api_key"] == true
                 ? "setting.replace_key" : "setting.tavily_key"), text: $credentials.searchKey)
-            secretStatus("Tavily", name: "web_search.api_key")
             Button(localization.text("action.save_tavily")) {
                 store.performAction { try credentials.saveSearch { try store.saveSecret(name: $0, value: $1) } }
             }.disabled(credentials.searchKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
-            Text(localization.text("status.saved_not_verified")).font(.callout).foregroundStyle(.secondary)
+            if onboarding {
+                Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
+            } else {
+                DisclosureGroup(localization.text("setting.keychain_help")) {
+                    Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
+                }
+            }
             Button(localization.text("action.refresh_credentials"), systemImage: "arrow.clockwise") {
                 store.refreshSecretPresence()
             }
@@ -96,56 +100,31 @@ struct ProviderSettingsView: View {
                 }
             }
             .disabled(store.behaviorChangesBlocked)
-            Picker(localization.text("setting.verifier"), selection: Binding(
-                get: { store.configuration.routes.first(where: { $0.task == "verifier" })?.providerID ?? "" },
-                set: { provider in
-                    if provider == "deepseek" { confirmFallback = true }
-                    else if provider == "codex" { store.performAction { try store.useCodexVerifier() } }
-                }
-            )) {
-                Text(localization.text("setting.codex_recommended")).tag("codex")
-                Text("DeepSeek").tag("deepseek")
-                if let provider = store.configuration.routes.first(where: { $0.task == "verifier" })?.providerID,
-                   provider != "codex", provider != "deepseek" {
-                    Text(localization.text("status.verifier_custom")).tag(provider)
-                } else if !store.configuration.routes.contains(where: { $0.task == "verifier" }) {
-                    Text(localization.text("status.not_configured")).tag("")
+            if onboarding {
+                Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
+            } else {
+                DisclosureGroup(localization.text("setting.codex_help")) {
+                    Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
-            .disabled(store.behaviorChangesBlocked)
-            if let route = store.configuration.routes.first(where: { $0.task == "verifier" }) {
-                Text("\(route.providerID) · \(route.model) · \(store.configuration.providers.first(where: { $0.id == route.providerID })?.reasoningEffort ?? "—")")
-                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                if route.providerID == "codex" {
-                    if onboarding {
-                        DisclosureGroup(localization.text("setting.codex_advanced")) { effortPicker }
-                    } else { effortPicker }
-                }
-            }
-            Text(localization.text("setting.codex_connection_detail")).font(.callout).foregroundStyle(.secondary)
             if !onboarding { ConnectionChecksView(store: store, localization: localization) }
         }
         .onAppear {
             store.loadSecretPresenceIfNeeded()
             detectedCodex = store.detectedCodexExecutable()
         }
-        .confirmationDialog(localization.text("confirm.verifier_fallback"), isPresented: $confirmFallback) {
-            Button(localization.text("action.use_deepseek_verifier")) {
-                store.performAction { try store.useDeepSeekVerifier() }
-            }
-        } message: { Text(localization.text("confirm.verifier_fallback_detail")) }
     }
 
-    private var effortPicker: some View {
-        Picker(localization.text("setting.reasoning_effort"), selection: Binding(
-                        get: { store.configuration.providers.first(where: { $0.id == "codex" })?.reasoningEffort ?? "xhigh" },
-                        set: { value in store.performAction { try store.setCodexReasoningEffort(value) } }
-                    )) {
-                        Text(localization.text("effort.high")).tag("high")
-                        Text(localization.text("effort.xhigh")).tag("xhigh")
-                        if let effort = store.configuration.providers.first(where: { $0.id == "codex" })?.reasoningEffort,
-                           !["high", "xhigh"].contains(effort) { Text(effort).tag(effort) }
-                    }.disabled(store.behaviorChangesBlocked)
+    @ViewBuilder private var deepSeekHelp: some View {
+        Text(localization.text("setting.deepseek_purpose")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(localization.text("setting.deepseek_fees")).font(.radar(12)).foregroundStyle(.secondary)
+        Link(localization.text("action.manage_api_key"), destination: URL(string: "https://platform.deepseek.com/api_keys")!)
+    }
+
+    @ViewBuilder private var tavilyHelp: some View {
+        Text(localization.text("setting.tavily_purpose")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(localization.text("setting.tavily_fees")).font(.radar(12)).foregroundStyle(.secondary)
+        Link(localization.text("action.manage_api_key"), destination: URL(string: "https://app.tavily.com/")!)
     }
 
     private func secretStatus(_ provider: String, name: String) -> some View {

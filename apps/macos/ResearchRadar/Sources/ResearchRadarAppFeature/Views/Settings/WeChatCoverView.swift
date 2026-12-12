@@ -28,12 +28,12 @@ struct WeChatCoverView: View {
                 CoverPreview(image: image)
             }
             Text(localization.text("cover.requirements"))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.radar(12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let receipt = store.coverUploadReceipt {
                 let saved = store.configuration.delivery.wechat.thumbMediaID == receipt.mediaID
                 Label(localization.text(saved ? "cover.saved" : "cover.save_failed"),
                     systemImage: saved ? "checkmark.circle" : "exclamationmark.triangle")
-                Text(receipt.mediaID).font(.system(size: 12, design: .monospaced))
+                Text(receipt.mediaID).font(.radar(12))
                     .textSelection(.enabled).lineLimit(3)
                 if !saved {
                     Button(localization.text("cover.save_only"), systemImage: "square.and.arrow.down") {
@@ -77,7 +77,7 @@ private struct CoverPreview: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(image.filename).lineLimit(2)
                 Text("\(image.width) × \(image.height) · \(ByteCountFormatter.string(fromByteCount: Int64(image.data.count), countStyle: .file))")
-                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    .font(.radar(12)).foregroundStyle(.secondary)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -92,7 +92,7 @@ struct WeChatCoverConfirmationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(localization.text("cover.confirm_title"), systemImage: "photo.badge.arrow.down")
-                .font(.headline)
+                .font(.radar(13, bold: true))
             CoverPreview(image: confirmation.image)
             Text(localization.text("cover.confirm_detail")).fixedSize(horizontal: false, vertical: true)
             if confirmation.uncertainPriorUpload {
@@ -105,6 +105,6 @@ struct WeChatCoverConfirmationView: View {
                 Button(localization.text("cover.upload"), action: upload)
                     .keyboardShortcut(.defaultAction).accessibilityIdentifier("cover.confirm_upload")
             }
-        }.font(.system(size: 13)).padding(20).frame(width: 420)
+        }.font(.radar(13)).padding(20).frame(width: 420)
     }
 }

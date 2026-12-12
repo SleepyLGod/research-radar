@@ -23,92 +23,177 @@ public final class WindowPresentationState {
     }
 }
 
-@MainActor
-public final class WindowCoordinator: NSObject, NSPopoverDelegate {
-    public let popover = NSPopover()
-    public var contentView: NSView { popover.contentViewController!.view }
-    public var window: NSWindow? { contentView.window }
-    public var onVisibilityChange: ((Bool) -> Void)?
-    private var mode: WindowMode = .compact
-    private weak var anchor: NSView?
-    private var escapeMonitor: Any?
+private final class QuickPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { close() }
+}
 
-    public init(content: () -> AnyView) {
+@MainActor
+public final class WindowCoordinator: NSObject, NSWindowDelegate {
+    public let contentView: NSView
+    private let panel: QuickPanel
+    private let workspace: NSWindow
+    private weak var anchor: NSView?
+    private var pending = false
+    private var hasWorkspaceFrame = false
+    private var mode: WindowMode = .compact
+    public var window: NSWindow { mode == .compact ? panel : workspace }
+    public var onVisibilityChange: ((Bool) -> Void)?
+
+    public init(frameName: String? = nil, content: () -> AnyView) {
         let hosting = NSHostingView(rootView: content())
         hosting.sizingOptions = []
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 480))
-        hosting.frame = container.bounds
-        hosting.autoresizingMask = [.width, .height]
-        container.addSubview(hosting)
-        let controller = NSViewController()
-        controller.view = container
-        popover.contentViewController = controller
-        popover.contentSize = container.frame.size
-        popover.behavior = .transient
+        hosting.wantsLayer = true
+        contentView = hosting
+        panel = QuickPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 480),
+                           styleMask: .borderless, backing: .buffered, defer: false)
+        workspace = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 660),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         super.init()
-        popover.delegate = self
+        for surface in [panel, workspace] {
+            surface.isReleasedWhenClosed = false
+            surface.delegate = self
+            surface.title = "ResearchRadar"
+        }
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        workspace.contentMinSize = NSSize(width: 720, height: 480)
+        if let frameName {
+            hasWorkspaceFrame = workspace.setFrameUsingName(frameName)
+            workspace.setFrameAutosaveName(frameName)
+        }
+        installContent()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(screenChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(deactivated),
+            name: NSApplication.didResignActiveNotification, object: nil)
     }
 
-    public func attach(to anchor: NSView) { self.anchor = anchor }
+    private func installContent() {
+        contentView.layer?.cornerRadius = mode == .compact ? 16 : 0
+        contentView.layer?.cornerCurve = .continuous
+        contentView.layer?.masksToBounds = mode == .compact
+        window.contentView = contentView
+        contentView.frame = window.contentLayoutRect
+    }
+
+    public func attach(to anchor: NSView) {
+        if self.anchor === anchor { return }
+        self.anchor = anchor
+        guard let owner = anchor.window else { return }
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
+                     NSWindow.didChangeScreenNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(anchorChanged),
+                name: name, object: owner)
+        }
+    }
 
     public func setAppearance(_ preference: AppAppearancePreference) {
         let appearance = preference.appKitAppearance
         NSApplication.shared.appearance = appearance
-        popover.appearance = appearance
+        panel.appearance = appearance
+        workspace.appearance = appearance
         contentView.appearance = appearance
-        window?.appearance = appearance
     }
 
-    public func show() {
-        guard let anchor, anchor.window != nil else { return }
-        present(mode: mode, animated: false)
+    // Use screen coordinates throughout, including displays left of or above the primary.
+    static func fitted(_ rect: NSRect, in visible: NSRect) -> NSRect {
+        let width = min(rect.width, visible.width), height = min(rect.height, visible.height)
+        return NSRect(x: min(max(rect.minX, visible.minX), visible.maxX - width),
+                      y: min(max(rect.minY, visible.minY), visible.maxY - height),
+                      width: width, height: height)
+    }
+
+    static func panelFrame(anchor: NSRect, visible: NSRect) -> NSRect {
+        let bounds = visible.insetBy(dx: 8, dy: 6)
+        return fitted(NSRect(x: anchor.midX - 200, y: min(anchor.minY - 6, bounds.maxY) - 480,
+                             width: 400, height: 480), in: bounds)
+    }
+
+    private func positionPanel(on preferred: NSScreen? = nil) -> Bool {
+        guard let anchor, let owner = anchor.window, let screen = preferred ?? owner.screen else { return false }
+        let rect: NSRect
+        if preferred != nil && owner.screen != screen {
+            // Collapsing a workspace dragged to a different display must not switch displays.
+            rect = NSRect(x: screen.visibleFrame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
+        } else {
+            guard !owner.frame.isEmpty, owner.frame.intersects(screen.frame) else { return false }
+            rect = owner.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        }
+        panel.setFrame(Self.panelFrame(anchor: rect, visible: screen.visibleFrame), display: true)
+        return true
+    }
+
+    private func positionWorkspace(on preferred: NSScreen? = nil) {
+        let savedScreen = hasWorkspaceFrame ? workspace.screen : nil
+        guard let screen = preferred ?? savedScreen ?? anchor?.window?.screen ?? NSScreen.main else { return }
+        let bounds = screen.visibleFrame
+        var frame = workspace.frame
+        if savedScreen != screen || !frame.intersects(bounds) {
+            frame.origin = NSPoint(x: bounds.midX - frame.width / 2, y: bounds.midY - frame.height / 2)
+        }
+        workspace.setFrame(Self.fitted(frame, in: bounds), display: true)
+        hasWorkspaceFrame = true
+    }
+
+    @objc private func anchorChanged() {
+        if pending { show() }
+        else if panel.isVisible { _ = positionPanel(on: panel.screen) }
+    }
+
+    @objc private func screenChanged() {
+        if workspace.isVisible { positionWorkspace() }
+        else { anchorChanged() }
+    }
+
+    @objc private func deactivated() {
+        if panel.isVisible && panel.attachedSheet == nil { close() }
+    }
+
+    public func show(on screen: NSScreen? = nil) {
+        if mode == .compact {
+            pending = !positionPanel(on: screen)
+            guard !pending else { return }
+        } else {
+            positionWorkspace(on: screen)
+        }
         NSApp.activate()
-        if !popover.isShown {
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
-        }
-        window?.makeKey()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        if mode == .compact { panel.makeFirstResponder(nil) }
         onVisibilityChange?(true)
-        if escapeMonitor == nil {
-            escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, event.keyCode == 53, event.window === self.window,
-                      self.window?.attachedSheet == nil else { return event }
-                self.close()
-                return nil
-            }
-        }
     }
 
-    public func toggle() { popover.isShown ? close() : show() }
+    public func toggle() {
+        if pending || (window.isVisible && !window.isMiniaturized && (mode == .compact || window.isKeyWindow)) {
+            close()
+        } else { show() }
+    }
 
     public func close() {
+        pending = false
+        window.orderOut(nil)
         onVisibilityChange?(false)
-        popover.performClose(nil)
-        removeMonitor()
     }
 
-    public static func contentSize(for mode: WindowMode, available: NSSize) -> NSSize {
-        let preferred = mode == .compact ? NSSize(width: 400, height: 480) : NSSize(width: 900, height: 660)
-        return NSSize(width: min(preferred.width, max(1, available.width - 24)),
-                      height: min(preferred.height, max(1, available.height - 32)))
+    public func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === window { onVisibilityChange?(false) }
     }
 
-    public func present(mode: WindowMode, animated: Bool = true) {
+    public func present(mode: WindowMode) {
+        guard self.mode != mode else { return }
+        let showing = window.isVisible || pending
+        let screen = window.isVisible ? window.screen : nil
+        pending = false
+        window.orderOut(nil)
+        window.contentView = nil
         self.mode = mode
-        let available = anchor?.window?.screen?.visibleFrame.size ?? NSSize(width: 1024, height: 768)
-        popover.animates = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let size = Self.contentSize(for: mode, available: available)
-        if popover.contentSize != size { popover.contentSize = size }
-    }
-
-    public func popoverShouldDetach(_ popover: NSPopover) -> Bool { false }
-
-    public func popoverDidClose(_ notification: Notification) {
-        onVisibilityChange?(false)
-        removeMonitor()
-    }
-
-    private func removeMonitor() {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
+        installContent()
+        if showing { show(on: screen) }
     }
 }

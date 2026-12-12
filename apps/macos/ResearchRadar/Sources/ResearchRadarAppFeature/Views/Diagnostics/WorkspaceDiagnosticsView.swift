@@ -20,7 +20,7 @@ struct WorkspaceDiagnosticsView: View {
                 .accessibilityIdentifier("diagnostics.copy")
                 .help(localization.text("diagnostics.copy_detail"))
                 if let copyFeedback {
-                    Text(localization.text(copyFeedback)).font(.callout).foregroundStyle(.secondary)
+                    Text(localization.text(copyFeedback)).font(.radar(12)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("diagnostics.copy_feedback")
                 }
             }
@@ -29,16 +29,16 @@ struct WorkspaceDiagnosticsView: View {
             if let preflight = store.preflight {
                 ForEach(preflight.checks.filter { $0.status != .ready }, id: \.id) { check in
                     LabeledContent(check.model ?? check.id) {
-                        Text(check.message).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                        Text(check.message).font(.radar(12)).textSelection(.enabled)
                     }
                 }
             }
             if let error = store.lastErrorCode {
                 Text(UserFacingErrorCatalog(localization: localization).message(for: error))
-                Text(error).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                Text(error).font(.radar(12)).textSelection(.enabled)
             } else {
                 Label(localization.text("diagnostics.none"), systemImage: "checkmark.circle")
             }
-        }.formStyle(.grouped).padding(20)
+        }.formStyle(.grouped).scrollContentBackground(.hidden)
     }
 }

@@ -84,7 +84,7 @@ struct Command: Codable {
 
     @objc func togglePopover() {
         statusActionCount += 1
-        lastAction["popover_shown_when_action_ran"] = coordinator?.popover.isShown ?? false
+        lastAction["popover_shown_when_action_ran"] = coordinator?.window.isVisible ?? false
         lastAction["status_action_count"] = statusActionCount
         coordinator?.toggle()
     }
@@ -93,7 +93,7 @@ struct Command: Codable {
         guard let button = statusItem?.button, let window = button.window, coordinator != nil else {
             throw HarnessError.controlNotFound
         }
-        if coordinator?.popover.isShown == true { rememberReaders() }
+        if coordinator?.window.isVisible == true { rememberReaders() }
         let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         try postClick(in: window, at: point, target: "status-item")
     }
@@ -102,7 +102,7 @@ struct Command: Codable {
         let screenPoint = window.convertPoint(toScreen: point)
         guard window.isVisible, window.frame.contains(screenPoint) else { throw HarnessError.pressRejected }
         lastAction = ["target": target, "accepted": false,
-                      "popover_shown_before_input": coordinator?.popover.isShown ?? false]
+                      "popover_shown_before_input": coordinator?.window.isVisible ?? false]
         if CGPreflightPostEventAccess(), let primary = NSScreen.screens.first {
             let location = CGPoint(x: screenPoint.x, y: primary.frame.maxY - screenPoint.y)
             guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
@@ -131,7 +131,7 @@ struct Command: Codable {
     }
 
     func pressEscape() throws {
-        guard let window = coordinator?.window, coordinator?.popover.isShown == true,
+        guard let window = coordinator?.window, coordinator?.window.isVisible == true,
               window.isKeyWindow, NSApp.isActive else { throw HarnessError.pressRejected }
         rememberReaders()
         lastAction = ["target": "escape", "accepted": false]
@@ -411,13 +411,13 @@ struct Command: Codable {
         guard let button = statusItem?.button else { throw HarnessError.controlNotFound }
         window.attach(to: button)
         window.setAppearance(config.uiAppearance)
-        window.present(mode: mode, animated: false)
+        window.present(mode: mode)
         try clickStatusItem()
     }
 
     func poll() {
         // Mirror production mode synchronization, without starting its scheduler.
-        if let store { coordinator?.present(mode: store.runtime.windowMode, animated: false) }
+        if let store { coordinator?.present(mode: store.runtime.windowMode) }
         let input = root.appending(path: "command.json")
         guard FileManager.default.fileExists(atPath: input.path) else { return }
         do {
@@ -428,10 +428,10 @@ struct Command: Codable {
                 switch command.action {
                 case "configure": try configure(command)
                 case "closeReader":
-                    guard coordinator?.popover.isShown == true else { throw HarnessError.invalidCommand }
+                    guard coordinator?.window.isVisible == true else { throw HarnessError.invalidCommand }
                     try clickStatusItem()
                 case "openReader":
-                    if coordinator?.popover.isShown == false { try clickStatusItem() }
+                    if coordinator?.window.isVisible == false { try clickStatusItem() }
                     else { try press("action.open_report") }
                 case "inspect", "snapshot": break
                 case "clickStatusItem": try clickStatusItem()
@@ -465,7 +465,7 @@ struct Command: Codable {
         let size = coordinator?.contentView.bounds.size ?? .zero
         let available = statusItem?.button?.window?.screen?.visibleFrame.size ?? .zero
         let mode = store?.runtime.windowMode ?? .compact
-        let expected = WindowCoordinator.contentSize(for: mode, available: available)
+        let expected = mode == .compact ? NSSize(width: 400, height: 480) : NSSize(width: 900, height: 660)
         let buttonRect: NSRect?
         if let button = statusItem?.button, let statusWindow = button.window {
             buttonRect = statusWindow.convertToScreen(button.convert(button.bounds, to: nil))
@@ -480,7 +480,7 @@ struct Command: Codable {
             "outside_click_count": outsideClickCount,
             "window_mode": store?.runtime.windowMode.rawValue ?? "",
             "configuration_error": store?.researchConfigurationErrorCode ?? "",
-            "popover_shown": coordinator?.popover.isShown ?? false,
+            "popover_shown": coordinator?.window.isVisible ?? false,
             "status_item_present": statusItem?.button?.window != nil,
             "status_anchor_visible": statusItem?.button?.window?.isVisible ?? false,
             "expected_width": expected.width, "expected_height": expected.height,

@@ -35,6 +35,7 @@ from research_radar.application.wechat import (
 from research_radar.compose.archive import export_archive_run
 from research_radar.compose.draft_io import load_article_draft
 from research_radar.compose.wechat import (
+    compose_wechat_html,
     render_wechat_html,
 )
 from research_radar.compose.zhihu import export_zhihu_run
@@ -315,16 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Model for quote-only anchor repair.",
     )
-    daily.add_argument(
-        "--localization-provider",
-        default=None,
-        help="Provider instance for report localization.",
-    )
-    daily.add_argument(
-        "--localization-model",
-        default=None,
-        help="Model for report localization.",
-    )
+    _add_localization_arguments(daily)
     daily.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -396,16 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Model for quote-only anchor repair.",
     )
-    paper.add_argument(
-        "--localization-provider",
-        default=None,
-        help="Provider instance for report localization.",
-    )
-    paper.add_argument(
-        "--localization-model",
-        default=None,
-        help="Model for report localization.",
-    )
+    _add_localization_arguments(paper)
     paper.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -514,16 +497,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Model for quote-only anchor repair.",
     )
-    eval_topics.add_argument(
-        "--localization-provider",
-        default=None,
-        help="Provider instance for report localization.",
-    )
-    eval_topics.add_argument(
-        "--localization-model",
-        default=None,
-        help="Model for report localization.",
-    )
+    _add_localization_arguments(eval_topics)
     eval_topics.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -741,16 +715,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Model for quote-only anchor repair.",
     )
-    daily_draft.add_argument(
-        "--localization-provider",
-        default=None,
-        help="Provider instance for report localization.",
-    )
-    daily_draft.add_argument(
-        "--localization-model",
-        default=None,
-        help="Model for report localization.",
-    )
+    _add_localization_arguments(daily_draft)
     daily_draft.add_argument(
         "--publish-dry-run",
         action="store_true",
@@ -793,6 +758,17 @@ def _non_negative_float(value: str) -> float:
     return parsed
 
 
+def _add_localization_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--localization-provider",
+        help="Provider for the Chinese Writer and report localization (report_localization).",
+    )
+    parser.add_argument(
+        "--localization-model",
+        help="Writer model on that provider. Does not change the Reader or Verifier.",
+    )
+
+
 def _add_provider_route_override_arguments(parser: argparse.ArgumentParser) -> None:
     """Add route override flags shared by provider route inspection."""
 
@@ -823,12 +799,7 @@ def _add_provider_route_override_arguments(parser: argparse.ArgumentParser) -> N
         default=None,
         help="Model for quote-only anchor repair.",
     )
-    parser.add_argument(
-        "--localization-provider",
-        default=None,
-        help="Provider instance for report localization.",
-    )
-    parser.add_argument("--localization-model", default=None, help="Model for localization.")
+    _add_localization_arguments(parser)
     parser.add_argument(
         "--bootstrap-provider",
         default=None,
@@ -943,10 +914,7 @@ def handle_provider_routes(args: argparse.Namespace) -> None:
                 "model": preview.model or "",
                 "kind": provider_config.kind if provider_config else "local",
                 "thinking": (provider_config.thinking if provider_config else None) or "",
-                "reasoning_effort": (
-                    provider_config.reasoning_effort if provider_config else None
-                )
-                or "",
+                "reasoning_effort": preview.reasoning_effort or "",
             }
         )
     print(json.dumps({"mode": args.mode, "routes": routes}, ensure_ascii=False, indent=2))
@@ -1057,9 +1025,21 @@ def handle_run_daily(args: argparse.Namespace) -> None:
         raise ResearchRadarError("--limit must be at least 1.")
     if args.deep_limit < 0:
         raise ResearchRadarError("--deep-limit cannot be negative.")
+    config = load_config(args.config)
+    if args.deep_limit > 0:
+        reader = _resolve_route_preview(args, config, "deep_reading", default_local=True)
+        if (
+            reader.model is not None
+            and reader.model not in config.model_providers[reader.provider_name].reader_contexts
+        ):
+            raise ConfigError(
+                "reader_context_unknown: Add a context declaration at "
+                f"model_providers.{reader.provider_name}.reader_contexts.{reader.model} "
+                f"in {args.config.name} before running daily deep reads. "
+                "Use --deep-limit 0 to skip deep reading."
+            )
     if args.env_file is not None:
         _load_env_file(args.env_file)
-    config = load_config(args.config)
     manager = _secret_manager(args.secret_source)
     run_dir = run_daily_application(
         DailyRunOptions(
@@ -1248,9 +1228,15 @@ def handle_compose_wechat(args: argparse.Namespace) -> None:
         print(f"Wrote {args.run_dir / 'wechat.html'}")
         return
 
+    # These runs retain pre-final claims for diagnosis, not legacy composition.
+    if any((args.run_dir / name).exists() for name in (
+        "run_error.json", "localization_error.json", "publication_gaps.json",
+    )):
+        raise ResearchRadarError(
+            "No completed article draft: cannot compose WeChat HTML from an incomplete run."
+        )
     claims = load_claims(args.run_dir / "claims.jsonl")
     topic_id = args.topic or args.run_dir.name
-    from research_radar.compose.wechat import compose_wechat_html
     write_text(args.run_dir / "wechat.html", compose_wechat_html(topic_id, claims))
     print(f"Wrote {args.run_dir / 'wechat.html'}")
 
@@ -1475,7 +1461,7 @@ def _scheduled_verifier_model(provider_name: str, model_name: str | None) -> str
     if model_name is not None:
         return model_name
     if provider_name == "codex":
-        return "gpt-5.6-luna"
+        return "gpt-6-luna"
     return None
 
 
@@ -1581,7 +1567,7 @@ def _resolve_route_preview_for_task(
         try:
             return _resolve_route_preview(args, config, task_name, default_local=False)
         except ConfigError:
-            if getattr(args, "verifier_provider", None) or getattr(args, "provider", None):
+            if _has_route_override(args, task_name):
                 raise
             return reader_preview
     return _resolve_route_preview(
@@ -1620,6 +1606,11 @@ def _resolve_route_preview(
         provider_replacements=_deepseek_provider_replacements(args),
         default_local=default_local,
     )
+
+
+def _has_route_override(args: argparse.Namespace, task_name: str) -> bool:
+    names = ("provider", *_route_override_attrs(task_name))
+    return any(getattr(args, name, None) for name in names)
 
 
 def _route_override_attrs(task_name: str) -> tuple[str, str]:
@@ -1707,7 +1698,7 @@ def _resolve_verifier_route(
             default_local=False,
         )
     except ConfigError:
-        if getattr(args, "verifier_provider", None) or getattr(args, "provider", None):
+        if _has_route_override(args, "verifier"):
             raise
         return fallback
 
@@ -1730,7 +1721,7 @@ def _resolve_anchor_repair_route(
             default_local=True,
         )
     except ConfigError:
-        if getattr(args, "anchor_repair_provider", None) or getattr(args, "provider", None):
+        if _has_route_override(args, "anchor_repair"):
             raise
         return TaskModelRoute(provider=None, model=None, provider_name="local")
 
@@ -1757,7 +1748,7 @@ def _resolve_localization_route(
             default_local=True,
         )
     except ConfigError:
-        if getattr(args, "localization_provider", None) or getattr(args, "provider", None):
+        if _has_route_override(args, "report_localization"):
             raise
         return TaskModelRoute(provider=None, model=None, provider_name="local")
 

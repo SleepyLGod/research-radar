@@ -7,79 +7,137 @@ drive the research model.
 
 ## Current State
 
-- **v0.3.0b1 Pre-release published (2026-10-25):** source metadata is aligned at `0.3.0b1` for CLI and
-  bundled engine, with App short version `0.3.0`, build `2`, and the same full beta identifier.
-  PR #1 was merged using Rebase and merge; tag `v0.3.0b1` points to merged `main` commit `e1eca67`.
-  The [Release](https://github.com/SleepyLGod/research-radar/releases/tag/v0.3.0b1) provides the final
-  DMG and checksum; CLI installation uses the source tag, not a standalone executable or PyPI package.
-  Earlier versions remain unchanged. [Release notes](releases/v0.3.0b1.md) describe the packages,
-  completed checks, and known limits. Publication is not notarization or complete first-use acceptance.
+**PR #3 review handoff (2026-12-12).** The source branch covers research and publication,
+the native reader and topic workspace, and model configuration. It does not replace the
+published v0.3.0b1 App/DMG. Earlier dated checkpoints below describe their own revisions.
 
-- Paper-first source selection for research briefs.
-- Topic concept gates for precision-sensitive discovery.
-- Outcome-based source history so daily reports suppress a paper only after a successful report
-  outcome. A failed reader, verifier, or artifact write can be retried as new; version updates and
-  paper-family aliases remain visible.
-- Source-history outcome memory so later runs can show when a source previously appeared in a
-  daily report or WeChat draft. History write failures warn without invalidating an otherwise
-  successful research run.
-- Unique attempt IDs and owner-only run/history directories, so same-day reruns never overwrite
-  one another and the report date remains a separate manifest field.
-- Multi-topic eval gate v1 across `agent-memory`, `llm-reasoning-eval`, `rag-systems`, and
-  `llm-inference`, validated with a real four-topic WeChat draft smoke.
-- Topic bootstrap quality lint for editable YAML drafts, with topic-specific signals for inference
-  serving, robot foundation models, and long-context evaluation.
-- Source-aware paper acquisition for arXiv and OpenReview, including OpenReview PDF ingestion.
-- Full-paper reading packets from extracted PDFs, with a completeness gate that rejects
-  abstract-only HTML for research briefs.
-- Atomic claim units, claim linting, anchor completeness checks, and quote-only anchor repair.
-- Claim-bound public explanations: reader paragraphs carry supporting claim IDs, localization must
-  preserve those IDs, and `ArticleDraft` keeps only paragraphs whose same-paper claims remain
-  publishable. Unsafe prose falls back to verified atomic claim text.
-- Table-aware evidence windows for experiment and result claims.
-- Tavily web search adapter, web-result canonicalization, and web search diagnostics.
-- Source centrality reranking and curated public daily source lists.
-- DeepSeek `deepseek-flash` with explicit thinking and `high` reasoning effort as the default reader route.
-- Codex `gpt-5.6-luna` with `xhigh` reasoning effort as the default verifier route; other
-  command-backed providers remain optional.
-- Opt-in model call cache and runtime summaries for reader/verifier cost audit.
-- Publishable-only verifier review and conservative anchor-repair skipping to reduce wasted first-run
-  model work.
-- Failed-run diagnostics for provider and transport failures.
-- OpenAI-compatible model requests retry a typed connection interruption once after one second,
-  within the remaining request budget. HTTP/configuration/response-format errors are not retried;
-  cancellation interrupts retry waiting. Publishers and whole research runs are not auto-retried.
-- WeChat draft-only creation for manual review in the WeChat editor, validated with real drafts;
-  no auto-publish or mass-send.
-- Long-form daily article rendering with a top contents list, deep-read paper sections, other-source
-  links, seen-before fallback, and concise evidence notes.
-- Public writing style contract for reader explanations and localization, plus non-blocking style
-  warnings for template-like public text.
-- Paper figure support from arXiv source assets and conservative PDF-only figure crops. PDF point
-  coordinates are converted once at render time, and crops containing text, another caption, or
-  clipped edges fail closed; full-page PDF screenshots are not allowed as public figures.
-- Verified mechanism diagrams and improved figure selection for daily public articles.
-- Local Public Archive/RSS export from `ArticleDraft`, including static daily report pages, a
-  research-journal index, public metadata, and a feed. A Chinese GitHub Pages deployment is live;
-  the Git checkout publisher adds preflight, signed-off commit, and push automation without tying
-  the exporter to GitHub. `/papers/` remains a future single-paper knowledge base.
-- Private SMTP email v1 can render HTML/plain-text from `ArticleDraft`, embed safe PNG/JPEG figures
-  with CID, and send one report to one personal inbox. Gmail TLS/App Password self-send has been
-  validated end to end. It does not manage public subscribers.
-- Local launchd scheduler generation and lifecycle commands for daily WeChat draft jobs, including
-  install, status, run-now, uninstall, overlap protection, validated run handoff, process-group
-  watchdogs, live bounded logs, and redacted last-run state.
-- Zhihu-specific Markdown export v2 from `ArticleDraft`, including a title-free two-level document,
-  flat source lists, safe local assets or public image URLs, and schema-v2 export metadata. The
-  export has been validated in the real Zhihu editor; login and automatic publishing remain out of
-  scope.
-- Privacy scan, redaction, local secret handling, and no auto-publish boundary.
+- **Offline checks at `0fd762b`:** 2,648 regular Python tests passed. Both opt-in frozen
+  integrations also passed separately with the test engine after allowing the harness to
+  sample its child process. Swift: 424 tests in 77 suites passed. Ruff, privacy, branch
+  diff checks and local bundle signature verification passed. The isolated engine exercised
+  a synthetic PDF, report generation and simulated delivery. The production engine passed
+  local preflight only. No live research, actual delivery or release was part of this review.
+- **Upgrade note:** check [full-paper limits](usage.md#complete-reader-input-unreleased-source)
+  for the exact Reader, Verifier and, for Chinese reports, Writer models. The built-in Codex
+  verifier moved to GPT-6 Luna earlier in this branch. The later role picker does not switch
+  users to the example three-model combination.
+- **Research cleanup (offline, compared with `d418535`):** LongMemEval, MemGuide,
+  MemConflict and LOTUS retained the same anchor resolutions for all 344 saved claims.
+  LOTUS c28 (accuracy at equal latency) became eligible for review, not approved by
+  matching the quote. A simulated rejection kept it out. The 225 saved LongMemEval
+  and LOTUS decisions decoded identically. A legacy two-paper draft rendered unchanged
+  and still populated the ledger; an unversioned receipt was not accepted for reuse.
+- **Daily verification:** Replaying the saved LOTUS c28 match without a Verifier
+  retained the local evidence but marked the claim `needs_review`. The report was
+  `incomplete`; Markdown, WeChat HTML and the App draft omitted the unreviewed result.
+- **Pre-merge checks:** 2,641 regular Python tests, both separately enabled frozen tests
+  and 424 Swift tests passed. Ruff, privacy and diff checks passed. An isolated
+  copy of the native App with the rebuilt offline engine generated one scheduled report;
+  restarting preserved the index and did not duplicate jobs. Delivery was simulated.
+  For this native test, use the Swift fixture with a local provider and all five daily
+  routes. The Python-only config lacks required topic fields; empty routes prevent scheduling.
+- **Local App:** updated the daily development bundle in place. Signature and both
+  Swift and engine input fingerprints matched. The scheduled workflow above used an
+  isolated copy with an offline test engine, not a live run or a release.
+- **Manual follow-up:** hosted tests cover reading, evidence navigation, model settings,
+  window placement and graph state. Physical input (including evidence clicks and focus
+  return), VoiceOver and real display changes still need manual checks.
+
+### Research acceptance history and limits
+
+2026-11-18 follow-up (unreleased): FrugalGPT v1 passed the revised Reader contract and ran
+fact review, but stopped before Chinese writing. Replaying the saved decisions separates
+37 verified facts from four experimental result groups missing approved support. The source
+now plans Chinese coverage once for writing and final review. An affected paper stays out of
+completed deep reads; a mixed daily run can retain other final-reviewed papers in
+`local_review_preview.md` without creating a delivery draft, registering a successful report,
+or advancing source history. This is offline-validated, not a new final FrugalGPT report
+or new packaged-App acceptance.
+
+2026-11-21 source review: offline regression tests cover mixed-report and failed-run export
+boundaries. An offline MemConflict control reproduced a report silently omitting the unapproved
+macro-averaging convention when the Reader supplied no explicit comparison group. The shared
+Chinese publication plan now records that gap separately and does not mark the reading complete.
+No live incident or unsupported number was observed. See the
+[research-judgment acceptance checklist](research-judgment-acceptance.md).
+
+Updated 2026-12-12. Shared source changes are **unreleased**; the published v0.3.0b1
+App/DMG has not been rebuilt with them.
+
+- **Implemented:** complete extracted Reader input and explicit budget declarations; scoped
+  schemas, exact source/table/method bindings, factual review, one bounded source-selected
+  amendment, Chinese composition and final-language review. CLI and App share Python services.
+- **Fresh-paper CLI baseline (`6f23f39`):** the normal single-paper CLI, with an isolated
+  configuration, read arXiv `2610.00366v1` from the original PDF through final review and wrote a
+  partial Chinese report. It took about 17 minutes 12 seconds (four DeepSeek HTTP attempts, four
+  Codex launches). The report retained reviewed prose but omitted three result groups; this is
+  evidence that the path completes, not a full report-quality pass.
+- **Reader-only comparison (`f41b37e`):** DeepSeek `deepseek-flash/high` and Codex
+  `gpt-6.2-sol/high` read the same saved full text of arXiv `2610.00366v1` with the same prompt
+  and parser. Both parsed on the first attempt (one DeepSeek HTTP request in about 4m 10s, one
+  Sol CLI launch in about 4m 46s). Both separated the three recall contrasts and kept recall
+  distinct from answer accuracy. Sol cited the Table 1 setup and the abstract for the explicitly
+  labeled 95% interval, and flagged the Table 2 and answer-failure inconsistencies. DeepSeek
+  alone noted the Table 6 rounding discrepancy. Both applied the 95% label to two other contrasts
+  without explicit support in their selected sources. Sol bound key conditions more completely
+  in this one trial; this is not a general ranking or a full CLI acceptance. No Verifier or Writer
+  ran, and no report was produced.
+- **DocETL final-only acceptance:** DocETL's saved Chinese candidate passed two Codex final-review
+  batches, retaining 17 paragraphs and 39 supporting facts. The report is partial and the
+  original fact receipts are unchanged. This was a final-only continuation, not a fresh
+  end-to-end run. See [DocETL acceptance](chinese-publication.md#docetl-acceptance).
+- **Earlier LOTUS acceptance:** the saved LOTUS Chinese candidate completed final review without
+  rewriting its 56 translations or 15 paragraphs: five Codex `gpt-6-luna/xhigh` launches,
+  about 12 minutes 8 seconds, no Reader/Writer rerun or direct HTTP request. Internal CLI
+  requests, serving weights, usage and cost remain unknown.
+- **Earlier two-paper acceptance:** saved MemConflict and MemGuide materials completed the
+  shared fact/write/final path with the documented local revisions. These were saved-material
+  continuations, not fresh-paper runs.
+- **Research Brief v2:** the [LongMemEval v2 CLI run](chinese-publication.md#research-brief-v2)
+  reached a **partial** Chinese report with Sol reading/writing and Luna reviewing.
+  Follow-up table references and model selection were checked offline. The signed local
+  development App passed offline engine preflight; this was not a live App run or a release.
+- **Acceptance limits:** the specific retrieval-depth/query-count and lost-condition cases
+  in `f9865d7` and `f41b37e` have offline regressions. A different paper does not verify
+  those cases. Operator-declared byte estimates are not measured server context capacity.
+- **Current offline repairs:** plain and schema Verifiers receive the prior assertion/evidence
+  for amended facts. Reader amendment and subsequent Verifier failures retain their actual
+  route in progress, manifest and audit records. These two fixes have no new live acceptance.
+  Quantity/cutoff guards preserve ordered values, qualifiers and source bindings.
+- **Known quality limits:** c35 remains unapproved because the wrapped-label table has no
+  reliable parsed column mapping; the BioDEX row-role diagnostic is misleading, not proof
+  of fabricated values. Broad author comparisons are not per-metric wins. Selected method
+  facts are not exhaustive; original source conflicts and the prior depth/entity exclusions
+  remain documented.
+- **Workspace scope:** paper progress, cross-report ledger, explicit saved-paper organization
+  and typed relationship browsing exist in unreleased source. Automatic/incremental
+  organization and periodic consolidation are not implemented.
+- **Material coverage (unreleased):** current source compares saved public deep reads with the
+  topic snapshot, distinguishes new papers/versions and changed provenance, and exposes an
+  explicit full-scope update through the existing organizer. Source-only reports do not imply
+  pending deep reads; unreadable inputs remain unknown. A separately signed native candidate
+  passed the offline update/failure/stop and original-evidence navigation flow using a saved
+  organizer-response replay; this is not new real-model quality evidence. See the
+  [implementation and offline acceptance](superpowers/plans/2026-11-07-knowledge-material-coverage.md).
+- **Manual App checks deferred:** VoiceOver, multiple displays, accessibility appearance,
+  and help dismissal/focus remain open; offline tests do not replace them.
+- **Earlier App/material-coverage verification:** scoped bridge/native reads have
+  regressions, including invalidation while the ledger read is pending and retention of the
+  existing graph/camera. Full Python: 2,540 passed, two existing opt-in frozen-engine tests
+  skipped; Swift: 414 tests in 76 suites passed. Ruff, privacy, diff, bundle/signature checks and
+  independent read-only review passed. Original reports remain unchanged; no live call was made.
+
+See [current report quality and checks](chinese-publication.md),
+[Reader contract and acceptance](reader-output-reliability.md), and the
+[dated LOTUS checkpoints](acceptance-history.md#lotus-v3-checkpoints-2026-11-06).
+Earlier failures and test totals remain history, not repeated current blockers.
 
 ## Non-Negotiable Quality Rules
 
 - `paper.md` and daily public reports may only use supported claims with complete evidence anchors.
-- Reader explanations may appear publicly only when every supporting claim ID belongs to the same
-  paper and remains publishable after verification. Localization cannot add or replace IDs.
+- Valid support IDs are not paragraph approval. In the final-reviewed Chinese path, only approved
+  paragraphs become prose. Do not fill gaps with raw claims or unreviewed Reader explanations.
+  Localization cannot add or replace support IDs. Never infer missing links in older reports.
 - `review_report.md` may contain weak evidence, warnings, rejected claims, and follow-up actions; it
   is an internal audit artifact, not the reader-facing report.
 - Readability must never weaken evidence requirements.
@@ -118,6 +176,389 @@ drive the research model.
     real source asset or conservative crop; full PDF pages must not be used as figures.
 
 ## Prioritized TODO
+
+### Reading quality: one paper, two reading surfaces (design review, not a release gate)
+
+Use the saved MemGuide v2 reading and its PDF. Can a reader explain why fewer turns need not
+mean more accurate slot predictions, check the four paired comparisons in Table 3 and identify
+where the result may not generalize?
+
+- **macOS model selection (source, offline):** [three independent roles](usage.md#model-routes)
+  in Settings and onboarding, with task-level reasoning effort. Reader follows through to
+  topic setup, summaries, citation repair and knowledge organization; separate custom routes
+  are preserved and identified. Offline checks cover Sol/medium, Astra/high, Luna/xhigh,
+  exact-model budgets, persistence and bilingual layouts. Defaults unchanged. Catalog
+  availability is not live account verification. Inherited and overridden efforts are checked
+  against the selected built-in model. The three-model combination has not been run end to end.
+- **Daily partial reading (open decision):** should verified papers be readable locally when
+  another paper lacks mandatory experimental evidence or conditions? Keep the current daily
+  failure and delivery rules for now. A mixed run may leave a local-only review preview;
+  it is not a registered App report or a delivery candidate. Single-paper partial output
+  does not grant daily publication approval.
+- **Writer follow-up:** the [MemGuide comparison](chinese-publication.md#research-brief-v2)
+  used pre-review drafts. On the next fresh reading, check whether the Reader selects baseline
+  qualifications alongside the result and whether the final prose explains the contrast without
+  repeating the attached columns. A partial report on a different paper does not establish
+  that the original AutoTOD footnote is now selected.
+- **Writing and review:** explain the task with a concrete example, then the mechanism, result
+  and limits. Rewording is a new candidate, not an approved paragraph. Keep source conflicts
+  visible. Do not ask renderers to write interpretations or fill empty sections.
+- **Evidence and composition:** reuse existing paragraph links. Only project a comparison
+  when its methods, metric, conditions and values are explicitly bound. Otherwise keep the
+  approved prose. A same-paper image or word overlap alone does not establish relevance;
+  keep figure identity, caption and reuse status separate from paragraph approval.
+- **Presentation:** compare an App reading with on-demand quotes against a narrow WeChat
+  article with visible page/table references. Check that the same qualifications survive
+  without clicks. Keep editorial mockups and manual PDF crops out of publication; they do
+  not demonstrate automatic extraction, native implementation or WeChat delivery.
+
+### Normal-Configuration Research Acceptance
+
+1. Offline source close-out is complete. Keep source changes separate from installed packages,
+   developer caches and private artifacts.
+2. Use the saved partial report from `6f23f39` as the normal CLI baseline. Do not repeat that run
+   just to update its status. The Reader-only comparison did not exercise final review.
+3. The Reader-only comparison is complete. Do not rerun this paper just to compare models.
+   Sol was an explicit Reader choice on LongMemEval. Keep the default unchanged unless a
+   repeatable advantage emerges.
+4. If release review needs fresh end-to-end evidence on the latest source, choose an unread paper
+   and use the [acceptance checklist](research-judgment-acceptance.md). Topic knowledge changes,
+   automatic organization and packaging remain separate decisions.
+
+**DocETL evidence follow-up:** revisit contract accuracy (Table 2), game reviews (Table 4),
+declassified articles (Table 5), and BioDEX (Table 6) only when the missing comparison matters
+to a research decision. Bind the exact metric, method and value against the original table.
+Do not rerun the paper just to fill these gaps.
+
+The [earlier model-evaluation roadmap](acceptance-history.md#earlier-model-evaluation-roadmap-2026-10-29)
+is retained for background, not as a requirement to repeat completed tests.
+
+### Research Workspace: Earlier Plan and Checkpoints (2026-10-27)
+
+- The native overview, paper previews, reading navigation and source-evidence views are already
+  implemented in PR #3. Do not repeatedly reopen accepted presentation work as a prerequisite for
+  adding features. Deferred manual checks remain explicit, not an automatic block on all development.
+- The user permits continuing related features in the current PR; merge, release or a new branch
+  is not a prerequisite. Keep individual feature changes understandable and separately committed
+  when authorized.
+- **Per-paper research progress: implemented locally; offline tests and review passed.** Reuse
+  existing acquisition/reader events, an additive typed protocol field and an App snapshot scoped
+  to the current request and topic. Only attempted papers appear; reading completion is not verifier
+  acceptance. Stop retains observed results, and a new attempt starts with empty progress. No
+  candidate totals or message parsing are used. See the
+  [implementation contract](superpowers/plans/2026-10-27-native-paper-progress.md).
+- Verification: Python regression **963 passed, 2 opt-in frozen checks skipped**; Swift regression
+  **338 tests in 60 suites passed** in the normal macOS graphical environment; Ruff, privacy and
+  diff checks passed. Eight native rendered-view captures cover both UI languages, appearances
+  and compact/full sizes, using fake queue/engine events. These are not a signed-App popover test.
+- Read-only review identified and fixed URL-in-title leakage and identity collisions after audit
+  URL truncation/redaction. Regression checks first reproduced both failures, then passed. Runtime
+  source IDs are now computed before those transformations. No research, evidence or renderer rule
+  was changed; sample Markdown/WeChat HTML stay byte-identical with/without progress forwarding.
+- Source-closeout review reproduced an additional URL-redaction gap when a title URL contains an
+  apostrophe in its path or query. The complete URL token is now removed before wire output;
+  both new regressions first failed and then passed. Final Python checks: **965 passed, 2 opt-in
+  checks skipped**; Swift: **339 tests in 60 suites passed**. Earlier signed candidates predate
+  this source-only fix and were not rebuilt or replaced by the closeout.
+- The per-topic snapshot is in-memory only. Popover/mode/topic changes retain it, but App restart
+  does not reconstruct historical paper progress. Queue, reports and existing event artifacts keep
+  their current persistence. A fresh separately signed candidate and bounded native offline
+  acceptance were completed on 2026-10-28, without changing the old App or real configuration.
+  The isolated QA popover showed independent paper states, retained them after stop/reopen, and
+  cleared them for a new request; the prior offline report bytes stayed unchanged. It used current
+  production views/workflow with a test-only runner and fake credentials (zero value reads), not
+  real research. AX button presses were unavailable; public AppStore actions drove run/stop, and
+  Escape/controller show drove hide/reopen after local status-item click simulation bounced open.
+  Physical pointer, live-service, VoiceOver and multi-screen acceptance are not inferred from it.
+- **Overview copy reduction (2026-10-28, unreleased):** removed the repeated research-focus label,
+  merged a known running stage into one short headline, and moved the standing paper-progress
+  rule into an information popover. Per-paper states, failure reasons/actions, report provenance
+  and the reading/verification distinction remain; the active phase keeps an accessibility value.
+  No research, protocol, report file or delivery behavior changed. Swift **339 tests in 60 suites**
+  and Python **963 passed, 2 opt-in checks skipped**, Ruff, localization validation, privacy and
+  diff checks passed. Eight bilingual light/dark compact/full rendered captures were inspected.
+  A separate 49.6 MiB candidate has since been built with the existing signing identity; the old
+  development App and real configuration were not replaced. An isolated QA executable using
+  current production views/workflow and offline replacements supplied 16 owned-popover running/
+  failure captures, covering both languages, appearances and sizes. The actual information glyph
+  opened the unchanged rule in both languages and sizes. Help dismissal/focus remains unaccepted:
+  synthesized Escape/repeated-click handling was inconsistent, and no physical-input defect was
+  established. Static text is absent from this environment's AX tree, so visual conclusions come
+  from inspected screenshots, not AX-text assertions. Zero real credential reads, no live services
+  or delivery, and unchanged report bytes. The test App exited. This feature remains unreleased;
+  VoiceOver and other deferred manual checks remain open.
+- **Cross-day paper ledger (2026-10-28, unreleased source):** a shared Python projection
+  reads saved public report metadata on demand. Paper identities exclude version; occurrences
+  retain report, date, version, safe source URL and report-local reading locator. Native Papers
+  adds search, all/with-reading/source-only filters, inclusion history and return navigation to
+  the original report, public reading and evidence. A v1 reading does not mark source-only v2 as
+  read; similar titles do not merge. Missing versions remain unknown and unavailable reports
+  are flagged. An in-memory topic/report-reference cache avoids duplicate reads; there is no
+  database, idle scan, model stage, copied prose or relationship inference. Offline checks use
+  two dated reports, including the production frozen engine and restart loader; report/delivery
+  artifacts are not rewritten. Native snapshots are layout evidence, not physical-input proof.
+  Candidate-App control-path acceptance is recorded below; physical keyboard search entry,
+  help dismissal/focus, VoiceOver and other deferred manual checks remain unaccepted.
+  Normal App/configuration and the published Release are unchanged.
+  Python **985 passed, 2 opt-in checks skipped**; Swift reported **350 tests in 61 suites passed**,
+  with the ledger frozen-engine test enabled and the older frozen-daily/cover opt-ins left off.
+  Ruff, localization syntax, privacy, diff and independent frozen-engine bundle/signature checks
+  passed. Eight rendered list/history layouts were inspected in both languages and appearances.
+  Read-only review findings and its refresh follow-up were reproduced, fixed and rechecked.
+- **Independent ledger candidate acceptance (2026-10-28, unreleased):** rebuilt native code and
+  the production frozen engine into a separate 50.08 MiB App using the existing certificate and
+  unchanged designated signing requirement. Real candidate controls, not a replacement test
+  host, exercised two explicitly synthetic dated reports: merged papers, v1 reading vs v2
+  source-only, unknown versions, both filters, both original reports, full HTML, public reading,
+  evidence quote/location, and return to the selected paper's history. Menu-bar collapse/reopen,
+  compact/full retention and restart reconstruction/evidence lookup passed. Draft/HTML/index and
+  isolated configuration bytes were unchanged; the normal App and both earlier candidate App
+  trees were retained byte-for-byte. Within one session, reopening/navigation reused the ledger
+  request; restart rebuilt it. All requests were offline ledger reads, with no research/delivery
+  job, real service call or credential-value access. The candidate exited without helper residue.
+  Keyboard search remains unaccepted: AX value assignment did not update the binding and
+  synthesized text input was inconclusive. Successful filtering is not a keyboard-search claim.
+  Native AXPress/owned-control mouse events are bounded automation, not physical-user,
+  VoiceOver, multi-display or appearance-accessibility acceptance. No product-code repair,
+  replacement of the normal App, Git staging, commit, push or Release update occurred.
+  An initial post-acceptance ledger check passed seven tests but failed the evidence-entry
+  scroll-offset test; an isolated repeat also observed zero offset. The bounded follow-up below
+  diagnoses and fixes that failure rather than dismissing it based on the native control path.
+- **Evidence-entry positioning follow-up (2026-10-28, unreleased source):** traced a native reader
+  lifecycle race: the one-shot scroll request could run before the scroll layout was ready.
+  Waiting longer in the assertion did not replay the missed request. The App now uses the
+  scroll-content geometry update for initial positioning and consumes that request once; no
+  fixed delay, polling, repeated scroll attempts, protocol or research change was added.
+  Native regression cases cover English/Chinese and fresh/preloaded report contents, reaching
+  the evidence section, retaining manual scrolling across resize, and switching papers at the
+  top. Draft and HTML bytes remain unchanged. Python **985 passed, 2 existing opt-in checks
+  skipped**; Swift **350 tests in 61 suites passed**, with the ledger frozen-engine check enabled.
+  Ruff, privacy, diff, candidate bundle and existing-signature checks passed. A separately signed
+  candidate reused the unchanged frozen engine: actual popover controls reached visible evidence
+  without scroll-wheel input, expanded the quote and returned to the original report/history.
+  Protected fixture files and old Apps were unchanged; only an offline ledger read was created,
+  and the candidate exited without helper residue. This is bounded native automation, not human
+  input or accessibility acceptance. Earlier manual limitations remain open. No live services,
+  credential-value reads, delivery, staging, commit, push or Release update.
+- **Approved source closeout (2026-10-28):** after checks and review, commit the shared ledger
+  and protocol separately from native browsing, evidence positioning and acceptance documents,
+  then push to the existing Draft PR. Exclude Apps and acceptance artifacts. This does not accept
+  the pending manual checks or authorize merging, a Release update, live research or delivery.
+  Review regressions additionally cover raw query identity, encoded/non-ASCII reading links and
+  evidence positioning after local images settle. Eight native positioning cases use real scroll
+  events for user-scroll checks. A fresh isolated native/frozen-engine bundle retains the old
+  Apps; earlier manual acceptance limits are unchanged. See the dated ledger plan for details.
+- **Confirmed scope: cross-day topic research workspace, with a graph as well as a list.**
+  For one topic, accumulate papers across reports, preserve versions and first/latest inclusion,
+  and return from each paper to its report, public reading and evidence. This is requested work,
+  not an optional visual enhancement. The ledger, native graph, and link evidence are implemented
+  in unreleased source; see the dated checkpoints below.
+- **Topic paper map / research-question map:** browse the same accumulated records as a list and
+  an interactive graph. Paper nodes, question/category groupings and explicitly recorded links
+  should support selection, filtering and source/evidence lookup. Incremental updates must retain
+  prior provenance; stopping a new run cannot erase earlier topic knowledge. The graph is not just
+  a network-shaped decoration or a second independent copy of the ledger.
+- **Separate the prerequisites:** first define stable paper-family/version identity and a
+  provenance-preserving cross-report index; then define link/group records and their origin;
+  finally render the native list/graph from those records. Human groupings, explicit citations,
+  model-suggested relations and verified research judgments must remain distinguishable. Graph
+  proximity or an automatic cluster is not proof of support, contradiction or scientific consensus.
+- **Next agreed direction: topic knowledge organization, not a citation-first graph.** AI proposes
+  topic-specific classification facets that the user can adjust. Papers may belong to multiple
+  groups; features, reasoned associations and group/topic summaries should help research judgment.
+  Keep AI synthesis distinct from verified paper claims, with stable paper/version and source
+  provenance. The graph, cards and feature table are views of these records, not separate knowledge.
+- Offer automatic organization off/on plus an explicit reorganize action, using one shared job.
+  Automatic work processes changed inputs and affected summaries; explicit reorganization may
+  reconsider the whole topic without restarting discovery or deep reading. No input changes mean
+  no automatic model call. Failed/cancelled organization retains the last successful snapshot.
+  Start with an explicitly requested organization of existing materials before automatic updates
+  and the native graph. Periodic consolidation may later reuse the same job. This is agreed design,
+  not implemented functionality or approval for live calls. Evaluate Graphify against these needs;
+  no mandatory dependency or additional background service is approved.
+- **Shared knowledge service, offline implementation (2026-10-28):** an explicit Python
+  operation now adapts saved public deep reads, reuses ledger paper identity with separate
+  version keys, and retains exact report/claim provenance. An injected existing provider returns
+  keywords, features, proposed facets, multi-label groups, conservative paper associations,
+  bounded synthesis and open questions. Strict validation rejects unknown/cross-paper references;
+  cancellation, invalid output, changed inputs or failed promotion retain the previous snapshot.
+  This first operation organizes the supplied complete report scope, not an incremental update.
+  That service slice did not wire an App/CLI/bridge entry, automatic trigger, confirmed-facet
+  editing or native graph; the subsequent manual App connection is recorded below.
+  Offline fixtures and a retained two-paper report exercise adaptation/storage only; no real
+  model-quality acceptance, secret access, search, rereading or delivery is implied. See the
+  [service plan](superpowers/plans/2026-10-28-topic-knowledge-service.md).
+- **Manual App organization, offline source candidate (2026-10-28):** the paper ledger now has
+  an explicit organization action/status backed by that same service, the existing serialized
+  engine queue and terminal-artifact recovery. It uses the configured reader route, not the
+  verifier, with a cost confirmation; it does not rediscover/read papers or create delivery jobs.
+  Saved snapshot reads are local and do not construct a secret manager. The App shows typed
+  snapshot metadata/counts while full source-backed records remain in the Python snapshot.
+  Original reports/delivery records stay separate. A separate signed candidate subsequently
+  passed automated native-button acceptance with an offline model boundary: cancel confirmation,
+  success, stop, failure retaining the old snapshot, and quit/reopen. One untranslated cancel
+  label was corrected using the existing translation. Old Apps and saved reports were unchanged;
+  no idle test engine/PDF helper remained. This does not establish live organization quality or
+  a new resource benchmark. The following slice adds native classification; automatic refresh, a separate organizer-model picker,
+  live organization quality and manual keyboard/focus/VoiceOver/multi-display checks remain pending.
+  See the [native manual slice](superpowers/plans/2026-10-28-native-manual-knowledge.md).
+- **Native classification graph, offline candidate (2026-10-28):** the existing saved-snapshot
+  commands now project facets, multi-label group membership, versioned paper cards, features
+  and exact saved claim/quote references. Native node connectors represent stored classification
+  only, not citations, consensus or verified scientific relationships. Users can select a facet,
+  filter by text/multiple keywords, open paper details and their membership/keyword/feature
+  evidence, or return through ledger history. Unclassified and source-only papers remain
+  accessible; source-only records are not given invented features. Topic selection/filter and
+  graph scroll state stay in the existing App presentation model, not a new database.
+  Read-only review identified and corrected long-source-quote rejection and inaccessible keyword
+  citations. Existing reports and snapshots are not rewritten. Real organization quality,
+  automatic/incremental refresh, relation/structure views, facet editing and manual accessibility
+  checks are still separate work. An independently signed candidate passed automated Chinese
+  native graph/detail, keyword/membership evidence, ledger-history return and close/reopen checks
+  using a saved offline snapshot; zero model/research/organization/delivery jobs were created.
+  English/dark graph layout was observed, but English-detail automation was blocked, not passed.
+  Full Python regression and 372 Swift tests passed; larger-topic/long-scroll and remaining manual
+  interaction checks are pending. See the [classification plan](superpowers/plans/2026-10-28-native-classification-graph.md)
+  for the exact offline scope; this is not live model-quality or full Demo-parity acceptance.
+- **Classification workspace layout, offline candidate (2026-10-29):** aligned topic/view controls
+  and node columns, reduced the normal header to two rows, moved snapshot details into on-demand
+  information, and replaced dashed edges with shared-stem connectors for stored membership only.
+  Six synthetic papers cover two facets, overlapping groups, an unclassified paper and long
+  bilingual titles. Eight native hosted layouts cover both languages/appearances at two widths;
+  a separate read-only QA App exercised Chinese/light facet switching, empty-result group clearing,
+  retained search and unclassified-paper evidence/return. Review corrections preserve stop/notices
+  in history and the group clear action when no paper matches. Full Swift regression (377 tests),
+  Python regression (two existing opt-in skips), Ruff, privacy, static bundle/signature and diff
+  checks passed. Existing reports, bottom-layer sources and old Apps were preserved; no research,
+  organization or delivery job ran. Long-list scrolling/restoration, physical keyboard focus/input,
+  information-popover dismissal and accessibility/multi-display checks remain manual pending;
+  do not treat transient/blocked automation as acceptance. No live classification quality or new
+  resource benchmark is claimed. See the [layout plan](superpowers/plans/2026-10-29-classification-workspace-layout.md).
+- **Partitioned classification and empty states, offline candidate (2026-10-29):** supersedes the
+  connector display above with unframed classification sections and individual paper cards.
+  Multi-membership cards retain the same versioned identity and saved evidence; an unclassified
+  section remains available. Composite App-only scroll targets distinguish repeated cards without
+  changing the protocol or stored knowledge. Classification/ledger/report empty states now keep
+  navigation at the top, use a compact message and allow clearing active filters. Regular settings
+  collapse repeated explanations; first-use provider guidance, errors and connection-check cost
+  warnings remain visible. Full Swift regression passed 380 tests, followed by 22 focused final
+  checks; Python regression passed with two existing opt-in skips. Native hosted layouts cover both
+  languages/appearances at 640/720-point widths. The separate read-only candidate exercised native
+  empty-state positioning/clear actions, multi-membership evidence/return, default-collapsed settings
+  and English/dark layout; further scenario details are in the
+  [partition plan](superpowers/plans/2026-10-29-partitioned-classification-workspace.md).
+  Help expansion/closing and keyboard focus remain manually pending after unreliable automation;
+  exact scroll restoration, VoiceOver and multiple displays also remain pending. Fixture labels are
+  synthetic, not accepted AI classification. Real organization quality is the next separate task;
+  no service call, credential-value read, delivery, Release update or new resource benchmark is implied.
+- **Saved semantic relations, local offline slice (2026-10-29):** projects existing undirected
+  relations and exact endpoint references to Swift, rather than deriving edges from classification
+  membership or similarity. The native paper workspace adds a separate Relations view; classification
+  and the ledger remain available. Nodes use actual versioned paper keys, with transient deterministic
+  layout, type filtering, relation details and topic-scoped camera/selection. Existing report evidence
+  navigation pins the saved report fingerprint and uses the ledger's paper index; changed reports
+  cannot silently replace the snapshot source. Python saved-snapshot read and Swift decoding/hosted
+  windows were exercised with isolated offline fixtures, not the independent HTML Demo data.
+  English/Chinese light/dark captures and local AppKit edge clicks are observed; source-button physical
+  input, full popover reopening, accessibility and multiple displays remain manually pending.
+  Full regression and final review results are recorded in the
+  [relation slice plan](superpowers/plans/2026-10-29-native-semantic-relations.md).
+  Final checks passed 1,043 Python tests (two existing opt-in skips), 391 Swift tests, Ruff,
+  privacy and diff checks. Read-only review's reversed-endpoint lane overlap was reproduced,
+  corrected and re-reviewed. This is still uncommitted local source, not an updated installed App.
+  No live model, credential-value read, delivery, shipping App/DMG or Release acceptance is implied.
+  Real organization quality, automatic refresh and larger-graph layout remain separate work.
+- **Saved semantic relations, independent candidate acceptance (2026-10-29):** supersedes the
+  source-only packaging/popover status above. A separate arm64 QA App uses the existing local
+  signing identity and isolated synthetic snapshots, preserving previous Apps and real configuration.
+  Actual native accessibility button actions opened both endpoint reports and explicitly expanded
+  their correct saved quotations. Returning from each paper retained the selected relation, 115%
+  zoom and measured node positions; Escape and status-item reopening retained the same view.
+  Normal exit left no candidate App/helper process. Read-only engine auditing recorded nine ledger/
+  knowledge reads, no forbidden-I/O attempts and no queued/scheduled jobs. Protected report/snapshot
+  and source/previous-App hashes stayed unchanged; signature, symlink, arm64 dependency and native
+  code/resource path checks passed. The candidate intentionally embeds an isolated QA root and is
+  not a shipping package. Only QA setup/timing corrections were needed, not product changes.
+  Physical keyboard/VoiceOver, multiple displays, larger graphs and real organization quality remain
+  pending; this does not claim Quit/relaunch camera persistence or a new full regression/resource
+  benchmark. No real credential, model, search or delivery was accessed; no commit/push or Release
+  update occurred. See the [relation slice plan](superpowers/plans/2026-10-29-native-semantic-relations.md).
+- **First real knowledge-quality check (2026-10-29):** one isolated native organization job used
+  existing MemConflict v1/MemGuide v2 public deep reads and 85 anchored claims. The actual development
+  route was DeepSeek `deepseek-flash`, thinking enabled/high; one model HTTP request succeeded without
+  research or delivery. Native classification, all four relation reasons/both-paper references and
+  both local report/quotation routes were checked against the saved real output. Previous Apps,
+  normal configuration and reports remained unchanged; package checks and clean exit passed.
+  This supersedes the earlier wholly-unverified real-provider status, not the content-quality gate:
+  three of six facets have no groups, two relationship types are overly broad, and some explanation
+  clauses omit their specific supporting references despite those facts existing in the input.
+  The output is useful for assisted reading, not accepted as a reliable autonomous knowledge map.
+  Next: tighten classification/relationship/evidence criteria before a separately approved comparison;
+  do not solve weak interpretation with decorative edges or silently rewrite this snapshot. No prompt
+  or product changes, second organization, commit/push or Release update occurred. Broader-topic,
+  automatic/incremental and manual accessibility gates remain separate. See the
+  [quality checkpoint](superpowers/plans/2026-10-29-native-semantic-relations.md#first-real-organization-quality-check).
+- **Knowledge prompt revision 2, offline regression (2026-10-29):** tightened populated-facet,
+  concrete-relation and clause-to-reference instructions without changing the schema, validator,
+  model routes, evidence gate or App. The first real snapshot and its acceptance files remain
+  unchanged. A public 34-reference excerpt retains the original weak output; a separate hand-edited
+  replay tests the service/storage/projection path, not model quality. Six added cases protect
+  revision provenance, legacy readability, exact evidence, and previous-snapshot retention on bad
+  citations. Focused/full Python passed (64 focused; 1,049 full with two existing opt-in skips),
+  plus Ruff, privacy and whitespace checks. Prompt constraints are not deterministic semantic
+  validation: real classification/relationship improvement still needs a separately approved
+  comparison. No live call, credential read, UI change, App rebuild, delivery or commit/push occurred.
+  See the [prompt revision record](superpowers/plans/2026-10-28-topic-knowledge-service.md#prompt-revision-after-the-first-real-check).
+- **Single real knowledge prompt comparison (2026-10-29):** reused v1; ran only v2 once in a
+  separate signed candidate. Same two public deep reads, 85 references, question/language and
+  input fingerprint; same DeepSeek `deepseek-flash` thinking/high. One organization job/HTTP
+  request succeeded. Empty facets decreased 3→0; the broad shared_evaluation edge disappeared;
+  specific protocol/metric citations improved. This is partial, not uniform semantic acceptance:
+  different_assumption remains weak, an example K=5 became an unqualified setting, and some
+  clause references/interpretation labels are still insufficient. Native classification, three
+  relation reasons/both source sets and correct endpoint report/quote content were observed.
+  Automatic quote positioning is not accepted: final frame review found a target below the visible
+  window despite correct accessibility text; follow-up scroll automation lost the transient popover.
+  Its cause/manual scroll are separate pending checks, not a UI fix in this slice.
+  Protected old results/reports, real configuration, previous Apps and source stayed unchanged;
+  bundle/privacy/diff checks and clean exit passed. No research, second organization, delivery,
+  product change, commit/push or Release update. One pair does not establish stable model-quality
+  improvement or large-topic quality; see the [real comparison record](superpowers/plans/2026-10-28-topic-knowledge-service.md#single-real-v1v2-comparison).
+- **Exact knowledge-reference positioning repair (2026-10-29, offline):** the failed comparison
+  route discarded the claim index and scrolled only to the evidence section header. This was a
+  real App target-selection defect, not resolved by a longer test wait. App navigation now retains
+  and range-checks the exact claim index, using the existing post-image-layout scroll; generic
+  ledger evidence still targets the section. No prompt, protocol, report or research-policy change.
+  Four native reproduction cases first failed and then passed; three new methods cover nine
+  parameter combinations including first/late claims, invalid indices and navigation reset.
+  Full gates: Python 1,049 passed / two existing opt-in skips, Swift 394 passed, Ruff, privacy and
+  whitespace checks. A separately signed read-only candidate opened the saved relation's MemGuide
+  claim 7 and MemConflict claim 36 inside the actual visible viewport without manual scrolling;
+  explicit disclosure showed each original quote, and return preserved the selected relation.
+  New/old organization workspaces, prompt, reports, real configuration and previous Apps retained
+  their hashes. No model, search, credential or delivery access; no commit/push or Release update.
+  This supersedes the specific automatic-positioning pending item above, not content-quality,
+  physical keyboard/VoiceOver or multi-display acceptance. See the
+  [repair checkpoint](superpowers/plans/2026-10-29-native-semantic-relations.md#exact-evidence-navigation-repair).
+- **Cumulative source review (2026-10-29):** the reviewed set contains 91 allowlisted code,
+  test and documentation files, excluding private configuration, certificates, Apps and raw
+  acceptance output. Two independent local reviews found no confirmed actionable defect.
+  CodeRabbit raised one scope/capacity suggestion: add report/date selection and validate
+  multi-week input. The current contract is explicit full-topic organization with a fail-before-call
+  size guard; neither scope selection nor large-topic acceptance is implemented. The suggestion is
+  retained as follow-up, not reported as an implemented fix or as zero review issues. Bilingual
+  guides now make this limitation and the unreleased/partial-quality status explicit. Existing
+  report, prompt, result/configuration and previous-App preservation checks passed. No new research,
+  credentials or delivery were used for closeout; physical input/accessibility gates remain open.
+  Fresh full checks passed: Python 1,049 / two existing skips and Swift 394, plus Ruff, privacy
+  and whitespace checks. The first permission-restricted Swift invocation failed at Trash/AppKit
+  boundaries; a normal-permission rerun passed without product changes. Intermediate model/service
+  source trees also passed their bounded Python checks; optional frozen-workflow gates remain opt-in.
+- The original roadmap-only change was followed by explicit approval for offline implementation,
+  candidate acceptance and then source closeout in the existing Draft PR. Split per-paper progress
+  and copy reduction into signed-off commits; exclude Apps, installers and acceptance artifacts.
+  This approval does not authorize live research, credential-value access, delivery, merging or a
+  Release update. Graph/link records and deferred manual checks remain separate next steps.
 
 ### macOS Local Beta: Current Closeout (2026-10-25)
 
@@ -1250,17 +1691,23 @@ alone is not treated as proof that the frozen research engine can produce a repo
      painful.
    - Preserve `--model-cache` for repeat smoke and debugging runs.
 
-5. Keep weekly deep dive and Codex reader as future work.
+5. Keep weekly deep dive separate; prioritize Codex reader acceptance as described above.
    - There is no current `run weekly` command. A future weekly mode must aggregate multiple daily
      runs rather than relabel one run as a weekly report.
    - Daily research plus WeChat draft is the current main path.
    - Codex reader uses the same deep-reading prompt, schema, and evidence gate as DeepSeek reader.
-   - Future work is about Codex reader reliability: schema stability, timeout behavior, and long-paper
-     output quality.
+   - Codex reader acceptance now precedes additional UI scope work: verify schema stability,
+     timeout behavior and long-paper output quality before recommending it as the reader route.
 
 ## Near-Term Execution Order
 
-1. Use real daily runs across several topics and record repeated quality failures.
-2. Improve figures and tune topic profiles only when those failures repeat.
-3. Decide whether Archive or private email should join scheduled delivery.
-4. Revisit weekly deep dive and Codex reader only when daily usage shows the need.
+1. Review PR #3 against the source and upgrade notes above. Fix only confirmed regressions.
+   Do not require a complete report for every historical sample before merging.
+2. Before a new beta, check the native reading flow with physical input, VoiceOver, display
+   changes, accessibility appearance and focus return. Decide separately whether fresh
+   normal-configuration CLI/App evidence is needed. Agree routes and budget before any live run;
+   byte estimates are not measured token counts. Packaging and publication need separate approval.
+3. Keep the daily partial-report decision, the LOTUS c35 table mapping and the four DocETL
+   comparisons separate from review. Revisit missing evidence when it affects a research decision.
+4. Defer broader topic and provider comparisons, automated model selection, incremental knowledge
+   organization, periodic consolidation and additional scheduled delivery.

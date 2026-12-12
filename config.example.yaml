@@ -33,6 +33,9 @@ discovery:
     search_depth: basic
     timeout_seconds: 30
 
+# For daily deep reads, declare reader_contexts under the selected Reader provider,
+# keyed by its exact model. Verifier and Chinese composition also need declarations
+# when used. See docs/usage.md for the fields; use limits confirmed for your route.
 model_providers:
   deepseek:
     kind: openai_compatible
@@ -70,7 +73,7 @@ models:
       model: deepseek-flash
     verifier:
       provider: codex
-      model: gpt-5.6-luna
+      model: gpt-6-luna
 
 security:
   secret_backend: keychain

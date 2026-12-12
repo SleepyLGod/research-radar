@@ -1,6 +1,17 @@
 from pathlib import Path
 
-from research_radar.analysis.providers import Message, ModelResponse, StaticProvider
+from reader_fixtures import (
+    DEEP_READING_FIXTURE_TEXT,
+    FakeConnector,
+    SequenceProvider,
+    _complete_paper_fixture_text,
+    _deep_reading_claim_units_json,
+    _deep_reading_json,
+    missing_anchor_reading,
+    supporting_verifier,
+)
+from reader_fixtures import OfflineStaticProvider as StaticProvider
+
 from research_radar.config import parse_config
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import IngestionError, ResearchRadarError
@@ -8,75 +19,6 @@ from research_radar.models import Artifact, ClaimStatus, SourceCandidate, Source
 from research_radar.pipeline import daily
 from research_radar.pipeline.daily import run_daily
 from research_radar.storage.files import read_json, read_jsonl
-
-DEEP_READING_FIXTURE_TEXT = """
-Agent memory systems require grounded retrieval.
-Require cited memory evidence before crediting answers.
-The paper studies grounded answerability rather than answer match alone.
-The system only evaluates benchmark-style tasks.
-The useful contribution is the evaluation lens.
-Memory benchmarks reward unsupported answers.
-The evaluation runs on a fixture benchmark.
-Accuracy is the main fixture metric.
-The fixture result shows grounded answers score higher.
-""".strip()
-
-
-def _complete_paper_fixture_text() -> str:
-    return "\n".join(
-        [
-            "[page 1]",
-            "Abstract\nAgent memory systems require grounded retrieval.",
-            "[page 2]",
-            "Introduction\nMemory benchmarks reward unsupported answers.",
-            "[page 3]",
-            "Method\nRequire cited memory evidence before crediting answers.",
-            "The paper studies grounded answerability rather than answer match alone.",
-            "[page 4]",
-            "Evaluation\nThe evaluation runs on a fixture benchmark.",
-            "Accuracy is the main fixture metric.",
-            "The fixture result shows grounded answers score higher.",
-            "[page 5]",
-            "Limitations\nThe system only evaluates benchmark-style tasks.",
-            "[page 6]",
-            "Conclusion\nThe useful contribution is the evaluation lens.",
-            "Additional full paper context.\n" * 500,
-        ]
-    )
-
-
-class FakeConnector:
-    name = "fake"
-
-    def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
-        return [
-            SourceCandidate(
-                title="A careful paper",
-                url="https://example.com/paper",
-                source_type=SourceType.PAPER,
-                source_name=self.name,
-                summary="This paper reports an agent memory benchmark with clear evidence.",
-                score=1.0,
-            )
-        ]
-
-
-class SequenceProvider:
-    """Test provider that returns responses in order."""
-
-    name = "sequence"
-
-    def __init__(self, responses: list[str]) -> None:
-        self.responses = responses
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        """Return the next fixture response."""
-
-        self.messages.append(messages)
-        if not self.responses:
-            raise AssertionError("No more fixture responses")
-        return ModelResponse(content=self.responses.pop(0), model=model)
 
 
 class CapturingPaperConnector:
@@ -480,6 +422,7 @@ def test_daily_repo_precision_gate_keeps_only_serious_repositories(
         "agent-memory",
         [RepoPrecisionConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -536,6 +479,7 @@ def test_daily_precision_gate_keeps_only_required_phrase_papers(
         "agent-memory",
         [PrecisionGateConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -581,6 +525,7 @@ def test_daily_pipeline_writes_deep_reading_outputs(monkeypatch, tmp_path: Path)
         "agent-memory",
         [FakeConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -689,7 +634,7 @@ def test_daily_pipeline_repairs_deep_reading_anchor(
         }
     )
     table_quote = "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"
-    reader = StaticProvider(_missing_anchor_deep_reading_json())
+    reader = StaticProvider(missing_anchor_reading(table_quote))
     repair = StaticProvider(
         f"""
         {{
@@ -716,6 +661,7 @@ def test_daily_pipeline_repairs_deep_reading_anchor(
         "agent-memory",
         [FakeConnector()],
         deep_reader=reader,
+        verifier=supporting_verifier(1),
         deep_model="fake-reader",
         deep_limit=1,
         anchor_repair_provider=repair,
@@ -1625,6 +1571,7 @@ def test_daily_public_sources_are_curated_without_changing_audit(
         "rag-systems",
         [MixedRagPublicSourcesConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -1825,6 +1772,7 @@ def test_daily_pipeline_writes_selected_figure_metadata(
         "agent-memory",
         [FakeConnector()],
         deep_reader=provider,
+        verifier=supporting_verifier(),
         deep_model="fake-analyst",
         deep_limit=1,
     )
@@ -1876,6 +1824,10 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
         return Artifact(source=source, text=DEEP_READING_FIXTURE_TEXT)
 
     monkeypatch.setattr(daily, "ingest_source", fake_ingest_source)
+    caption = "Figure 1: Original experiment."
+    monkeypatch.setattr(daily, "_extract_deep_read_figures", lambda *args, **kwargs: (
+        {args[0][0].source.url: [{"caption": caption, "relative_path": "figures/test.png"}]}, [],
+    ))
 
     run_dir = run_daily(
         tmp_path,
@@ -1905,7 +1857,7 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
     assert manifest["metadata"]["report_language"] == "zh"
     assert manifest["metadata"]["localization"]["status"] == "succeeded"
     assert "Simplified Chinese" not in reader_prompt
-    assert "Translate verified ResearchRadar display text into Simplified Chinese" in (
+    assert "Translate ResearchRadar publication candidates into Simplified Chinese" in (
         localization_prompt
     )
     assert "请先确认答案是否有 cited memory evidence" in daily_text
@@ -1913,6 +1865,8 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
     assert "fixture benchmark" in daily_text
     assert "请先确认答案是否有 cited memory evidence" in html
     assert "没有 long-horizon deployment evaluation" in deep_report
+    assert caption in html
+    assert len(localizer.messages) == 2
     assert claims[0]["text"] == "Problem: Memory benchmarks reward unsupported answers."
     assert attempts[0]["status"] == "succeeded"
     assert [attempt["scope"] for attempt in attempts] == ["reading", "display"]
@@ -2076,58 +2030,6 @@ def test_daily_pipeline_fails_closed_when_zh_display_localization_fails(
     assert not (run_dir / "wechat.html").exists()
 
 
-def _deep_reading_json() -> str:
-    return """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Agent memory systems require grounded retrieval.",
-          "active_questions": ["How should memory evidence be scored?"],
-          "common_baselines": ["Answer-only scoring"],
-          "evidence": [{"quote": "Agent memory systems require grounded retrieval."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmarks reward unsupported answers.",
-          "why_it_matters": "Scores can hide ungrounded guessing.",
-          "hidden_assumptions": ["Retrieved memory evidence exists."],
-          "solution": "Require cited memory evidence before crediting answers.",
-          "mechanism": "The evaluator checks answers against retrieved memory items.",
-          "evidence": [{"quote": "Require cited memory evidence before crediting answers."}]
-        },
-        "related_work": {
-          "prior_work": ["Answer-only memory benchmarks"],
-          "novelty": "It evaluates grounded answerability rather than answer match alone.",
-          "repackaging_risk": "It is an evaluation lens, not a new memory store.",
-          "evidence": [{"quote": "grounded answerability rather than answer match"}]
-        },
-        "experiments": {
-          "setup": "The evaluation runs on a fixture benchmark.",
-          "metrics_benchmarks": ["Accuracy is the main fixture metric."],
-          "main_findings": "The fixture result shows grounded answers score higher.",
-          "cost_robustness_findings": "unknown",
-          "known_caveats": "unknown",
-          "evidence": [{"quote": "The evaluation runs on a fixture benchmark."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["It only evaluates benchmark-style tasks."],
-          "inferred_weaknesses": ["Deployment behavior remains untested."],
-          "evidence": [{"quote": "only evaluates benchmark-style tasks"}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Medium",
-          "weak_evaluations": ["No long-horizon deployment evaluation"],
-          "missing_ablations": ["No retrieval-format ablation"],
-          "bottom_line": "The useful contribution is the evaluation lens.",
-          "evidence": [{"quote": "useful contribution is the evaluation lens"}]
-        },
-        "plain_language_example": "A correct answer without evidence should not get full credit.",
-        "essence": "The source reframes memory quality as grounded recall.",
-        "unsupported_or_rejected_claims": []
-      }
-    }
-    """
-
-
 def _daily_localization_json() -> str:
     return """
     {
@@ -2176,7 +2078,8 @@ def _daily_localization_json() -> str:
         },
         {"index": 3, "text": "Experiment: 实验运行在 fixture benchmark 上。"},
         {"index": 4, "text": "Limitations: 它只评估 benchmark-style tasks。"},
-        {"index": 5, "text": "Critical assessment: 主要贡献是 evaluation lens。"}
+        {"index": 5, "text": "Critical assessment: 主要贡献是 evaluation lens。"},
+        {"index": 6, "text": "Essence: 论文把 memory quality 重新表述为 grounded recall。"}
       ],
       "sources": [
         {
@@ -2185,118 +2088,5 @@ def _daily_localization_json() -> str:
         }
       ],
       "figures": []
-    }
-    """
-
-
-def _deep_reading_claim_units_json() -> str:
-    return """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Agent memory systems require grounded retrieval.",
-          "active_questions": ["How should memory evidence be scored?"],
-          "common_baselines": ["Answer-only scoring"],
-          "evidence": [{"quote": "Agent memory systems require grounded retrieval."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmarks reward unsupported answers.",
-          "why_it_matters": "Scores can hide ungrounded guessing.",
-          "hidden_assumptions": ["Retrieved memory evidence exists."],
-          "solution": "Require cited memory evidence before crediting answers.",
-          "mechanism": "The evaluator checks answers against retrieved memory items.",
-          "evidence": [{"quote": "Require cited memory evidence before crediting answers."}]
-        },
-        "related_work": {
-          "prior_work": ["Answer-only memory benchmarks"],
-          "novelty": "It evaluates grounded answerability rather than answer match alone.",
-          "repackaging_risk": "It is an evaluation lens, not a new memory store.",
-          "evidence": [{"quote": "grounded answerability rather than answer match"}]
-        },
-        "limitations": {
-          "explicit_limitations": ["It only evaluates benchmark-style tasks."],
-          "inferred_weaknesses": ["Deployment behavior remains untested."],
-          "evidence": [{"quote": "only evaluates benchmark-style tasks"}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Medium",
-          "weak_evaluations": ["No long-horizon deployment evaluation"],
-          "missing_ablations": ["No retrieval-format ablation"],
-          "bottom_line": "The useful contribution is the evaluation lens.",
-          "evidence": [{"quote": "useful contribution is the evaluation lens"}]
-        },
-        "plain_language_example": "A correct answer without evidence should not get full credit.",
-        "essence": "The source reframes memory quality as grounded recall.",
-        "claim_units": [
-          {
-            "section": "problem",
-            "claim_kind": "fact",
-            "text": "Memory benchmarks reward unsupported answers.",
-            "evidence": [{"quote": "Memory benchmarks reward unsupported answers."}],
-            "publishable_default": true
-          },
-          {
-            "section": "experiment",
-            "claim_kind": "interpretation",
-            "text": "The paper proves all agent memory evaluations are solved.",
-            "evidence": [
-              {"quote": "The paper studies grounded answerability rather than answer match alone."}
-            ],
-            "publishable_default": true
-          }
-        ],
-        "unsupported_or_rejected_claims": []
-      }
-    }
-    """
-
-
-def _missing_anchor_deep_reading_json() -> str:
-    return """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Agent memory systems require grounded retrieval.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "problem_solution": {
-          "problem": "Agent memory systems require grounded retrieval.",
-          "why_it_matters": "Benchmark tables compare methods.",
-          "hidden_assumptions": [],
-          "solution": "Agent memory systems require grounded retrieval.",
-          "mechanism": "Agent memory systems require grounded retrieval.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "related_work": {
-          "prior_work": ["unknown"],
-          "novelty": "unknown",
-          "repackaging_risk": "unknown",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "limitations": {
-          "explicit_limitations": [],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "The table supports only a narrow numeric claim.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "plain_language_example": "A table row compares methods.",
-        "essence": "The paper compares memory methods.",
-        "claim_units": [
-          {
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "Ours reaches 38.79 overall F1 in Table 7.",
-            "evidence": [],
-            "publishable_default": true
-          }
-        ],
-        "unsupported_or_rejected_claims": []
-      }
     }
     """

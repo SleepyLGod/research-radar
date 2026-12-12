@@ -54,7 +54,7 @@ struct ReportEmailView: View {
                 }.foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: 12)).padding(.horizontal, 16).padding(.vertical, 10)
+        .font(.radar(12)).padding(.horizontal, 16).padding(.vertical, 10)
         .sheet(item: $confirmation) { value in
             EmailSendConfirmationView(confirmation: value, localization: localization,
                 cancel: { confirmation = nil }, send: {
@@ -75,7 +75,7 @@ struct EmailSendConfirmationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(localization.text("email.confirm_title"), systemImage: "envelope")
-                .font(.headline)
+                .font(.radar(13, bold: true))
             Text(confirmation.report.title).fixedSize(horizontal: false, vertical: true)
             LabeledContent(localization.text("label.from")) {
                 Text(confirmation.settings.fromAddress).textSelection(.enabled)
@@ -101,6 +101,6 @@ struct EmailSendConfirmationView: View {
                     .accessibilityIdentifier("email.confirm_send")
             }
         }
-        .font(.system(size: 13)).padding(20).frame(width: 420)
+        .font(.radar(13)).padding(20).frame(width: 420)
     }
 }

@@ -46,7 +46,7 @@ public actor EngineCommandClient {
         let request = try EngineRequestV1(
             requestID: requestID, command: .preflight, createdAt: clock(),
             appSupportRoot: appSupportRoot.path,
-            configPath: appSupportRoot.appending(path: "config/app-config.json").path,
+            configPath: liveProbe ? appSupportRoot.appending(path: "config/app-config.json").path : nil,
             payload: .preflight(PreflightPayloadV1(liveProbe: liveProbe))
         )
         let result = try await execute(request)
@@ -57,6 +57,28 @@ public actor EngineCommandClient {
     }
 
     public func cancel() async { await gate.cancel() }
+
+    public func readTopicKnowledge(topicID: String, reports: [LedgerReportReferenceV1]? = nil) async throws -> TopicKnowledgeV1 {
+        let request = try EngineRequestV1(requestID: UUID(), command: .readTopicKnowledge, createdAt: clock(),
+            appSupportRoot: appSupportRoot.path,
+            configPath: appSupportRoot.appending(path: "config/app-config.json").path,
+            payload: .readTopicKnowledge(.init(topicID: topicID, reports: reports)))
+        guard let knowledge = try await execute(request).knowledge else {
+            throw EngineJobCoordinatorError.invalidTerminalArtifact
+        }
+        return knowledge
+    }
+
+    public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1]) async throws -> TopicPaperLedgerV1 {
+        let request = try EngineRequestV1(requestID: UUID(), command: .readPaperLedger, createdAt: clock(),
+            appSupportRoot: appSupportRoot.path,
+            configPath: appSupportRoot.appending(path: "config/app-config.json").path,
+            payload: .readPaperLedger(.init(topicID: topicID, reports: reports)))
+        guard let ledger = try await execute(request).paperLedger else {
+            throw EngineJobCoordinatorError.invalidTerminalArtifact
+        }
+        return ledger
+    }
 
     public func uploadWeChatCover(data: Data, fileExtension: String, sha256: String) async throws -> WeChatCoverResultV1 {
         let requestID = UUID()

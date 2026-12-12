@@ -1,9 +1,21 @@
+import json
 from http.client import IncompleteRead
 from pathlib import Path
 
+import pytest
+from reader_fixtures import (
+    OFFLINE_READER_CONTEXTS,
+    CapturingProvider,
+    SequenceProvider,
+    _claim_units_fixture,
+    missing_anchor_reading,
+)
+from reader_fixtures import OfflineStaticProvider as StaticProvider
+
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
-from research_radar.analysis.providers import Message, ModelResponse, StaticProvider
+from research_radar.analysis.paper_reading import ReaderContextError
+from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.config import parse_config
 from research_radar.exceptions import AnalysisError, ResearchRadarError
 from research_radar.models import Artifact, ClaimStatus, SourceCandidate, SourceType
@@ -13,42 +25,11 @@ from research_radar.security.secrets import InMemorySecretBackend, SecretManager
 from research_radar.storage.files import read_json, read_jsonl
 
 
-class CapturingProvider:
-    """Test provider that records prompts before returning fixture JSON."""
-
-    name = "capturing"
-
-    def __init__(self, content: str) -> None:
-        self.content = content
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        """Return fixture content and keep the request for assertions."""
-
-        self.messages.append(messages)
-        return ModelResponse(content=self.content, model=model)
-
-
-class SequenceProvider:
-    """Test provider that returns a sequence of responses."""
-
-    name = "sequence"
-
-    def __init__(self, responses: list[str]) -> None:
-        self.responses = responses
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        """Return the next fixture response."""
-
-        if not self.responses:
-            raise AssertionError("No more fixture responses")
-        return ModelResponse(content=self.responses.pop(0), model=model)
-
-
 class FailingProvider:
     """Test provider that raises an analysis error."""
 
     name = "failing-reader"
+    reader_contexts = OFFLINE_READER_CONTEXTS
 
     def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
         """Raise a deterministic analysis failure."""
@@ -56,18 +37,11 @@ class FailingProvider:
         raise AnalysisError("failing-reader request failed: model=fake-reader")
 
 
-class CountingProvider:
-    """Provider that returns fixed content and counts real model calls."""
-
-    name = "counting"
-
-    def __init__(self, content: str) -> None:
-        self.content = content
-        self.call_count = 0
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        self.call_count += 1
-        return ModelResponse(content=self.content, model=model, metadata={"provider": self.name})
+def _supported_verifier(count: int) -> StaticProvider:
+    return StaticProvider(json.dumps({"decisions": [
+        {"claim_index": index, "status": "supported", "reason": "Fixture evidence matches."}
+        for index in range(1, count + 1)
+    ]}))
 
 
 def test_build_direct_paper_source_from_arxiv_pdf_url() -> None:
@@ -153,6 +127,63 @@ def test_single_paper_pipeline_requires_localizer_for_chinese_report(tmp_path: P
     assert not (tmp_path / "runs").exists()
 
 
+@pytest.mark.parametrize("kind,has_evidence", [("interpretation", True), ("fact", False)])
+def test_context_failure_persists_bounded_attempt_and_stops_before_review_or_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, has_evidence: bool,
+) -> None:
+    class SchemaReader(CapturingProvider):
+        supports_response_schema = True
+
+        def complete_with_schema(
+            self, messages: list[Message], *, model: str, response_schema: dict,
+        ) -> ModelResponse:
+            return self.complete(messages, model=model)
+
+    text = "Memory benchmark fixture."
+    payload = json.loads(_claim_unit_reading_json(text))
+    body = payload["deep_readings"]
+    body["claim_units"][0].update(claim_id="c7", claim_kind=kind)
+    if not has_evidence:
+        body["claim_units"][0]["evidence"] = []
+    body["evaluation_context"] = {
+        "data_construction": [], "available_inputs": ["c7"], "outcome_measurement": [],
+    }
+    secret = "sk-fake-secret-value-12345678901234567890"
+    body["area_context"]["background"] = secret
+    body["critical_assessment"]["bottom_line"] = "Unpublished note. " * 100
+    reader = SchemaReader(json.dumps(payload))
+    verifier = CapturingProvider("must not review")
+    writer = CapturingProvider("must not write")
+    config = parse_config({"topics": [{"id": "memory", "queries": ["memory"]}]})
+    monkeypatch.setattr(paper, "ingest_source", lambda source, _dir: (
+        Artifact(source=source, text=text)))
+
+    with pytest.raises(ReaderContextError):
+        run_paper(tmp_path, config, "memory", "https://example.test/paper", reader,
+                  model="fake-reader", verifier=verifier, verifier_model="fake-verifier",
+                  localizer=writer, localization_model="offline-model", language="zh")
+
+    run_dir = next((tmp_path / "runs").iterdir())
+    attempts = read_jsonl(run_dir / "reader_attempts.jsonl")
+    assert len(attempts) == 1
+    assert attempts[0]["status"] == "failed"
+    assert attempts[0]["attempt_index"] == 1
+    assert "evaluation_context.available_inputs[0]" in attempts[0]["error_message"]
+    assert "c7" in attempts[0]["error_message"]
+    assert attempts[0]["input_budget"]
+    assert len(attempts[0]["response_excerpt"]) <= 803
+    assert secret not in json.dumps(attempts)
+    failure = read_json(run_dir / "run_error.json")
+    assert failure["stage"] == "reader"
+    assert failure["error_type"] == "ReaderContextError"
+    assert failure["message"] == attempts[0]["error_message"]
+    assert read_json(run_dir / "manifest.json")["metadata"]["failure"] == failure
+    assert len(reader.messages) == 1
+    assert len(verifier.messages) == len(writer.messages) == 0
+    assert not (run_dir / "paper.md").exists()
+    assert not (run_dir / "claims.jsonl").exists()
+
+
 def test_single_paper_pipeline_uses_model_cache_on_second_run(
     monkeypatch,
     tmp_path: Path,
@@ -164,8 +195,8 @@ def test_single_paper_pipeline_uses_model_cache_on_second_run(
             "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
         }
     )
-    reader = CountingProvider(_claim_unit_reading_json(claim_text))
-    verifier = CountingProvider(
+    reader = CapturingProvider(_claim_unit_reading_json(claim_text))
+    verifier = CapturingProvider(
         """
         {
           "decisions": [
@@ -204,67 +235,56 @@ def test_single_paper_pipeline_uses_model_cache_on_second_run(
 
     runtime = read_json(run_dir / "runtime_summary.json")
     claims = read_jsonl(run_dir / "claims.jsonl")
-    assert reader.call_count == 1
-    assert verifier.call_count == 1
+    assert len(reader.messages) == 1
+    assert len(verifier.messages) == 1
     assert runtime["cache"]["hit_count"] == 2
     assert runtime["cache"]["miss_count"] == 0
     assert claims[0]["status"] == ClaimStatus.SUPPORTED
 
 
-def test_single_paper_pipeline_sends_only_publishable_claims_to_verifier(
-    monkeypatch,
-    tmp_path: Path,
+@pytest.mark.parametrize(("setting", "decision"), [
+    ("K=10", "supported"),
+    ("K = 10", "supported"),
+    ("K=10", "needs_review"),
+    ("K=11", None),  # Not in the source; must not even reach the Verifier.
+])
+def test_experiment_setup_uses_source_and_verifier_not_spacing(
+    monkeypatch, tmp_path: Path, setting: str, decision: str | None,
 ) -> None:
-    broad_claim = (
-        "Default backbone is Qwen2.5-7B and embedding model is all-MiniLM-L6-v2."
-    )
-    supported_claim = "LOCOMO is a benchmark dataset for long-context memory."
-    config = parse_config(
-        {
-            "project": {"name": "ResearchRadar"},
-            "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
-        }
-    )
-    reader = CountingProvider(_two_claim_reading_json(broad_claim, supported_claim))
-    verifier = CapturingProvider(
-        """
-        {
-          "decisions": [
-            {"claim_index": 1, "status": "supported", "risk": "low", "reason": "grounded"}
-          ]
-        }
-        """
-    )
+    source_text = "Default backbone is Qwen2.5-7B; retrieval depth is K=10."
+    setup = source_text.replace("K=10", setting)
+    unrelated = "LOCOMO is a benchmark dataset for long-context memory."
+    config = parse_config({
+        "project": {"name": "ResearchRadar"},
+        "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
+    })
+    payload = json.loads(_claim_unit_reading_json(unrelated))
+    units = payload["deep_readings"]["claim_units"]
+    units.append({**units[0], "text": setup, "evidence": [{"quote": source_text}]})
+    decisions = [{"claim_index": 1, "status": "supported", "reason": "Grounded."}]
+    if decision:
+        decisions.append({"claim_index": 2, "status": decision, "reason": "Offline decision."})
+    verifier = CapturingProvider(json.dumps({"decisions": decisions}))
 
     def fake_ingest_source(source: SourceCandidate, artifact_dir: Path) -> Artifact:
-        return Artifact(source=source, text=f"{broad_claim}\n{supported_claim}")
+        return Artifact(source=source, text=f"{source_text}\n\n{unrelated}")
 
     monkeypatch.setattr(paper, "ingest_source", fake_ingest_source)
-
     run_dir = run_paper(
-        tmp_path,
-        config,
-        "agent-memory",
-        "https://arxiv.org/pdf/2604.01707v1",
-        reader,
-        model="fake-reader",
-        verifier=verifier,
-        verifier_model="fake-verifier",
+        tmp_path, config, "agent-memory", "https://arxiv.org/pdf/2604.01707v1",
+        CapturingProvider(json.dumps(payload)), model="fake-reader",
+        verifier=verifier, verifier_model="fake-verifier",
     )
 
-    runtime = read_json(run_dir / "runtime_summary.json")
+    stage = next(s for s in read_json(run_dir / "runtime_summary.json")["stages"]
+                 if s["stage"] == "verifier")
+    assert stage["verifier_input_count"] == len(decisions)
+    assert stage["verifier_skipped_claim_count"] == 2 - len(decisions)
     claims = read_jsonl(run_dir / "claims.jsonl")
-    verifier_prompt = verifier.messages[0][1].content
-    verifier_stage = next(stage for stage in runtime["stages"] if stage["stage"] == "verifier")
-
-    assert broad_claim not in verifier_prompt
-    assert supported_claim in verifier_prompt
-    assert verifier_stage["verifier_input_count"] == 1
-    assert verifier_stage["verifier_skipped_claim_count"] == 1
-    assert [claim["status"] for claim in claims] == [
-        ClaimStatus.NEEDS_REVIEW,
-        ClaimStatus.SUPPORTED,
-    ]
+    assert claims[1]["metadata"].get("model_review", {}).get("requested_status") == decision
+    brief = (run_dir / "paper.md").read_text()
+    assert unrelated in brief
+    assert (setup in brief) == (decision == "supported")
 
 
 def test_single_paper_pipeline_persists_transport_diagnostics(
@@ -286,6 +306,7 @@ def test_single_paper_pipeline_persists_transport_diagnostics(
         secrets=manager,
         timeout_seconds=17,
     )
+    reader.reader_contexts = OFFLINE_READER_CONTEXTS
     partial = b'{"choices":[{"message":{"content":"partial model answer'
 
     def fake_ingest_source(source: SourceCandidate, artifact_dir: Path) -> Artifact:
@@ -319,7 +340,8 @@ def test_single_paper_pipeline_persists_transport_diagnostics(
     assert transport["partial_byte_count"] == len(partial)
     assert transport["expected_byte_count"] == 100
     assert transport["transport_state"] == "partial_model_response"
-    assert "partial model answer" in transport["response_excerpt"]
+    assert "response_excerpt" not in transport
+    assert "partial model answer" not in json.dumps(run_error)
     assert manifest["metadata"]["failure"]["transport"] == transport
 
 
@@ -356,6 +378,7 @@ def test_single_paper_pipeline_writes_auditable_outputs(monkeypatch, tmp_path: P
         "https://arxiv.org/pdf/2604.01707v1",
         provider,
         model="fake-analyst",
+        verifier=_supported_verifier(6),
     )
 
     manifest = read_json(run_dir / "manifest.json")
@@ -384,8 +407,8 @@ def test_single_paper_pipeline_writes_auditable_outputs(monkeypatch, tmp_path: P
     assert "LOCOMO and LONGMEMEVAL" in brief
     assert "overclaims universal coverage" not in brief
     assert "overclaims universal coverage" not in deep_report
-    assert "evidence_anchor_unmatched" in str(findings)
-    assert "No evidence anchors for this claim were found" in report
+    assert "999" in str(findings)  # Source-backed ranges still do not support invented quantities.
+    assert "999" in report
 
 
 def test_single_paper_pipeline_writes_reader_attempt_audit_after_retry(
@@ -448,7 +471,7 @@ def test_single_paper_pipeline_repairs_missing_table_anchor(
             "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
         }
     )
-    reader = StaticProvider(_missing_anchor_reading_json())
+    reader = StaticProvider(missing_anchor_reading(table_quote))
     repair = CapturingProvider(
         f"""
         {{
@@ -483,6 +506,7 @@ def test_single_paper_pipeline_repairs_missing_table_anchor(
         model="fake-reader",
         anchor_repair_provider=repair,
         anchor_repair_model="fake-repair",
+        verifier=_supported_verifier(1),
     )
 
     claims = read_jsonl(run_dir / "claims.jsonl")
@@ -495,50 +519,6 @@ def test_single_paper_pipeline_repairs_missing_table_anchor(
     assert repairs[0]["status"] == "accepted"
     assert "Ours reaches 38.79 overall F1" in brief
     assert "No evidence anchors for this claim were found" not in report
-
-
-def test_single_paper_pipeline_keeps_broad_setup_claim_out_of_brief(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    wide_claim = (
-        "Default LLM backbone is Qwen2.5-7B-Instruct; embedding model is "
-        "all-MiniLM-L6-v2; top-k retrieval uses k=10; greedy decoding is used."
-    )
-    config = parse_config(
-        {
-            "project": {"name": "ResearchRadar"},
-            "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
-        }
-    )
-    provider = StaticProvider(_claim_unit_reading_json(wide_claim))
-
-    def fake_ingest_source(source: SourceCandidate, artifact_dir: Path) -> Artifact:
-        return Artifact(
-            source=source,
-            text=wide_claim,
-            artifact_path=str(artifact_dir / "paper.pdf"),
-            content_type="application/pdf",
-        )
-
-    monkeypatch.setattr(paper, "ingest_source", fake_ingest_source)
-
-    run_dir = run_paper(
-        tmp_path,
-        config,
-        "agent-memory",
-        "https://arxiv.org/pdf/2604.01707v1",
-        provider,
-        model="fake-reader",
-    )
-
-    claims = read_jsonl(run_dir / "claims.jsonl")
-    brief = (run_dir / "paper.md").read_text(encoding="utf-8")
-    report = (run_dir / "review_report.md").read_text(encoding="utf-8")
-
-    assert claims[0]["status"] == ClaimStatus.NEEDS_REVIEW
-    assert "claim too broad; split setup facets" in report
-    assert wide_claim not in brief
 
 
 def test_single_paper_pipeline_uses_late_full_paper_sections(
@@ -581,6 +561,7 @@ def test_single_paper_pipeline_uses_late_full_paper_sections(
         "https://arxiv.org/pdf/2604.01707v1",
         provider,
         model="fake-analyst",
+        verifier=_supported_verifier(2),
     )
 
     prompt = provider.messages[0][1].content
@@ -619,17 +600,7 @@ def test_single_paper_pipeline_supports_chinese_report_language(
         }
     )
     reader = CapturingProvider(_paper_reading_json())
-    verifier = StaticProvider(
-        """
-        {
-          "decisions": [
-            {"claim_index": 1, "status": "supported", "risk": "low", "reason": "grounded"},
-            {"claim_index": 2, "status": "supported", "risk": "low", "reason": "grounded"},
-            {"claim_index": 3, "status": "supported", "risk": "low", "reason": "grounded"}
-          ]
-        }
-        """
-    )
+    verifier = _supported_verifier(6)
     localizer = CapturingProvider(_paper_localization_json())
 
     def fake_ingest_source(source: SourceCandidate, artifact_dir: Path) -> Artifact:
@@ -674,7 +645,7 @@ def test_single_paper_pipeline_supports_chinese_report_language(
     assert manifest["metadata"]["report_language"] == "zh"
     assert manifest["metadata"]["localization"]["status"] == "succeeded"
     assert "Simplified Chinese" not in reader_prompt
-    assert "Translate verified ResearchRadar display text into Simplified Chinese" in (
+    assert "Translate ResearchRadar publication candidates into Simplified Chinese" in (
         localization_prompt
     )
     assert "Keep technical terms" in localization_prompt
@@ -693,8 +664,41 @@ def test_single_paper_pipeline_supports_chinese_report_language(
     assert "# 深度阅读报告" in deep_report
 
 
+def test_failed_legacy_translation_can_recover_on_explicit_paper_rerun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = parse_config({"project": {"name": "ResearchRadar"},
+                           "topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    text = (
+        "The paper evaluates memory in LLM agents. "
+        "It organizes methods into a unified framework. "
+        "LOCOMO and LONGMEMEVAL are used for evaluation. "
+        "The paper reports no deployment evaluation."
+    )
+    monkeypatch.setattr(paper, "ingest_source", lambda source, artifact_dir: Artifact(
+        source=source, text=text, artifact_path=str(artifact_dir / "paper.pdf"),
+        content_type="application/pdf",
+    ))
+    writer = SequenceProvider(["{}", _paper_localization_json(), _paper_localization_json()])
+    cache = CachedLLMProvider(writer, cache_dir=tmp_path / "cache", task_name="report_localization")
+
+    def run() -> Path:
+        return run_paper(tmp_path, config, "memory", "https://arxiv.org/pdf/2604.01707v1",
+            CapturingProvider(_paper_reading_json()), model="fake-analyst",
+            verifier=_supported_verifier(6), verifier_model="fake-reviewer",
+            localizer=cache, localization_model="fake-localizer", language="zh")
+
+    with pytest.raises(AnalysisError, match="localization"):
+        run()
+    assert not list(cache.cache_dir.glob("*.json"))
+    assert not list((tmp_path / "runs").rglob("paper.md"))
+    result = run()
+    assert "论文评估 LLM agent 中的 memory 方法。" in (result / "paper.md").read_text()
+    assert writer.responses == []
+
+
 def _paper_reading_json() -> str:
-    return """
+    raw = """
     {
       "deep_readings": {
         "area_context": {
@@ -739,6 +743,12 @@ def _paper_reading_json() -> str:
       }
     }
     """
+    body = json.loads(raw)["deep_readings"]
+    body["critical_assessment"]["evidence"] = [{
+        "quote": "The paper reports no deployment evaluation."}]
+    body["critical_assessment"]["bottom_line"] = (
+        "The paper overclaims universal coverage across 999 deployments.")
+    return json.dumps({"deep_readings": body})
 
 
 def _paper_localization_json() -> str:
@@ -785,7 +795,10 @@ def _paper_localization_json() -> str:
       "claims": [
         {"index": 0, "text": "Problem: 论文评估 LLM agent 中的 memory 方法。"},
         {"index": 1, "text": "Solution: 它把方法组织进一个 unified framework。"},
-        {"index": 2, "text": "Experiment: 论文使用 LOCOMO 和 LONGMEMEVAL 进行评估。"}
+        {"index": 2, "text": "Related work: 它把已有方法组织进统一框架。"},
+        {"index": 3, "text": "Experiment: 论文使用 LOCOMO 和 LONGMEMEVAL 进行评估。"},
+        {"index": 4, "text": "Limitations: 论文没有 deployment evaluation。"},
+        {"index": 5, "text": "Essence: 论文把分散的 LLM memory 设计整理成共同比较框架。"}
       ],
       "sources": [
         {
@@ -847,164 +860,8 @@ def _paper_reading_zh_json() -> str:
     """
 
 
-def _missing_anchor_reading_json() -> str:
-    return """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "The paper studies agent memory.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "problem_solution": {
-          "problem": "The paper studies agent memory.",
-          "why_it_matters": "It compares benchmark performance.",
-          "hidden_assumptions": [],
-          "solution": "The paper studies agent memory.",
-          "mechanism": "The paper studies agent memory.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "related_work": {
-          "prior_work": ["unknown"],
-          "novelty": "unknown",
-          "repackaging_risk": "unknown",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "limitations": {
-          "explicit_limitations": [],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "The table supports only a narrow numeric claim.",
-          "evidence": [{"quote": "Table 7 Overall F1 A-MEM 25.53 MemTree 36.92 Ours 38.79"}]
-        },
-        "plain_language_example": "A table row compares methods.",
-        "essence": "The paper compares memory methods.",
-        "claim_units": [
-          {
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "Ours reaches 38.79 overall F1 in Table 7.",
-            "evidence": [],
-            "publishable_default": true
-          }
-        ],
-        "unsupported_or_rejected_claims": []
-      }
-    }
-    """
-
-
 def _claim_unit_reading_json(claim_text: str) -> str:
-    return f"""
-    {{
-      "deep_readings": {{
-        "area_context": {{
-          "background": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{claim_text}"}}]
-        }},
-        "problem_solution": {{
-          "problem": "The paper studies agent memory.",
-          "why_it_matters": "It compares benchmark performance.",
-          "hidden_assumptions": [],
-          "solution": "The paper studies agent memory.",
-          "mechanism": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{claim_text}"}}]
-        }},
-        "related_work": {{
-          "prior_work": ["unknown"],
-          "novelty": "unknown",
-          "repackaging_risk": "unknown",
-          "evidence": [{{"quote": "{claim_text}"}}]
-        }},
-        "limitations": {{
-          "explicit_limitations": [],
-          "inferred_weaknesses": [],
-          "evidence": [{{"quote": "{claim_text}"}}]
-        }},
-        "critical_assessment": {{
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{claim_text}"}}]
-        }},
-        "plain_language_example": "A paper setup can be split into atomic facts.",
-        "essence": "The paper studies agent memory.",
-        "claim_units": [
-          {{
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "{claim_text}",
-            "evidence": [{{"quote": "{claim_text}"}}],
-            "publishable_default": true
-          }}
-        ],
-        "unsupported_or_rejected_claims": []
-      }}
-    }}
-    """
-
-
-def _two_claim_reading_json(broad_claim: str, supported_claim: str) -> str:
-    return f"""
-    {{
-      "deep_readings": {{
-        "area_context": {{
-          "background": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{supported_claim}"}}]
-        }},
-        "problem_solution": {{
-          "problem": "The paper studies agent memory.",
-          "why_it_matters": "It compares benchmark performance.",
-          "hidden_assumptions": [],
-          "solution": "The paper studies agent memory.",
-          "mechanism": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{supported_claim}"}}]
-        }},
-        "related_work": {{
-          "prior_work": ["unknown"],
-          "novelty": "unknown",
-          "repackaging_risk": "unknown",
-          "evidence": [{{"quote": "{supported_claim}"}}]
-        }},
-        "limitations": {{
-          "explicit_limitations": [],
-          "inferred_weaknesses": [],
-          "evidence": [{{"quote": "{supported_claim}"}}]
-        }},
-        "critical_assessment": {{
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "The paper studies agent memory.",
-          "evidence": [{{"quote": "{supported_claim}"}}]
-        }},
-        "plain_language_example": "A paper setup can be split into atomic facts.",
-        "essence": "The paper studies agent memory.",
-        "claim_units": [
-          {{
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "{broad_claim}",
-            "evidence": [{{"quote": "{broad_claim}"}}],
-            "publishable_default": true
-          }},
-          {{
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "{supported_claim}",
-            "evidence": [{{"quote": "{supported_claim}"}}],
-            "publishable_default": true
-          }}
-        ],
-        "unsupported_or_rejected_claims": []
-      }}
-    }}
-    """
+    return _claim_units_fixture([claim_text], text=claim_text)
 
 
 def _late_section_reading_json(late_result: str, late_limitation: str) -> str:

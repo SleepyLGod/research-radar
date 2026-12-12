@@ -6,7 +6,9 @@ import ResearchRadarCore
 enum RedactedDiagnostics {
     static func text(for store: AppStore) throws -> String {
         let defaults = AppConfigurationDefaults.make(workspaceRoot: URL(fileURLWithPath: "/"), codexExecutable: nil)
-        let knownModels = Set(defaults.routes.map(\.model))
+        let options = store.modelOptions ?? []
+        let knownModels = Set(defaults.routes.map(\.model) + options.map(\.model))
+        let knownEfforts = Set(["medium", "high", "xhigh"] + options.flatMap(\.efforts))
         let routes = defaults.routes.map { supported -> [String: String] in
             let route = store.configuration.routes.first { $0.task == supported.task }
             let provider = store.configuration.providers.first { $0.id == route?.providerID }
@@ -14,7 +16,7 @@ enum RedactedDiagnostics {
                 "task": supported.task,
                 "provider": SettingsPresentation.providerName(route?.providerID) ?? "custom_omitted",
                 "model": allowed(route?.model, in: knownModels),
-                "reasoning_effort": allowed(provider?.reasoningEffort, in: ["medium", "high", "xhigh"]),
+                "reasoning_effort": allowed(route?.reasoningEffort ?? provider?.reasoningEffort, in: knownEfforts),
                 "thinking": allowed(provider?.thinking, in: ["enabled", "disabled"]),
             ]
         }

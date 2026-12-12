@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from research_radar.analysis.prompts import triage_prompt
-from research_radar.analysis.providers import LLMProvider, Message
 from research_radar.models import Artifact, Claim, ClaimStatus, EvidenceAnchor, SourceType
 
 
@@ -39,13 +37,3 @@ def heuristic_claims(artifacts: list[Artifact]) -> list[Claim]:
             )
         )
     return claims
-
-
-def model_triage(artifacts: list[Artifact], provider: LLMProvider, *, model: str) -> str:
-    """Run model-based triage and return raw model text."""
-
-    messages = [
-        Message(role="system", content="Be precise. Do not invent unsupported facts."),
-        Message(role="user", content=triage_prompt(artifacts)),
-    ]
-    return provider.complete(messages, model=model).content

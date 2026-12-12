@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+from urllib.parse import quote
+
+from research_radar.compose.archive_figures import is_pdf_page_fallback_figure
 from research_radar.compose.draft import build_daily_draft
+from research_radar.compose.reading import SECTIONS, reading_blocks, unique_figures
 from research_radar.compose.source_display import source_descriptor
 from research_radar.compose.source_groups import group_source_entries, source_group_label
 from research_radar.models import ArticleDraft, Claim, SourceCandidate
@@ -95,14 +100,27 @@ def _deep_read_lines(raw_deep_reads: object, *, language: str) -> list[str]:
         source = entry.get("source") if isinstance(entry.get("source"), dict) else {}
         url = str(source.get("url") or "") if isinstance(source, dict) else ""
         lines.extend([f"### [{title}](<{url}>)" if url else f"### {title}", ""])
-        has_explanation = _append_reader_explanation(
-            lines,
-            entry.get("reader_explanation"),
-            labels,
-        )
+        used: set[str] = set()
+        has_explanation = False
+        for key, label in SECTIONS:
+            blocks = list(reading_blocks(entry, key))
+            if blocks:
+                has_explanation = True
+                lines.extend([f"#### {labels[label]}", ""])
+            for text, tables, figures, sources in blocks:
+                lines.extend([text, ""])
+                for table in tables:
+                    lines.extend(comparison_markdown(table, language))
+                if sources:
+                    lines.extend([f"*{sources}*", ""])
+                _append_figures(lines, "", figures)
+                used.update(f["relative_path"] for f in figures)
         if not has_explanation:
             _append_text(lines, labels["essence"], entry.get("essence"))
-        _append_figures(lines, labels["figures"], entry.get("figures"))
+        _append_figures(lines, labels["figures"], [
+            f for f in unique_figures(entry.get("figures") or [])
+            if f.get("relative_path") not in used
+        ])
         if not has_explanation:
             _append_nested(
                 lines,
@@ -141,32 +159,20 @@ def _deep_read_lines(raw_deep_reads: object, *, language: str) -> list[str]:
     return lines
 
 
-def _append_reader_explanation(
-    lines: list[str],
-    value: object,
-    labels: dict[str, str],
-) -> bool:
-    if not isinstance(value, dict):
-        return False
-    sections = [
-        ("opening_context", labels["opening_context"]),
-        ("core_thesis", labels["core_thesis"]),
-        ("problem_walkthrough", labels["problem"]),
-        ("solution_walkthrough", labels["solution"]),
-        ("experiment_interpretation", labels["experiments"]),
-        ("related_work_context", labels["related_work"]),
-        ("limitations_discussion", labels["limitations"]),
-        ("plain_language_story", labels["plain_example"]),
-        ("reader_takeaway", labels["reader_takeaway"]),
+def comparison_markdown(table: dict, language: str) -> list[str]:
+    """Render original labels and values, without recomputing comparisons."""
+    def row(values: list[str]) -> str:
+        return "| " + " | ".join(
+            _escape_markdown_text(v).replace("|", r"\|").replace("\n", " ") for v in values
+        ) + " |"
+
+    label = "原表摘录" if language == "zh" else "Source excerpt"
+    headers = ["原表行" if language == "zh" else "Source row", *table["columns"]]
+    return [
+        f"**{label} · {table['label']} · p. {table['page']}**", "",
+        row(headers), row(["---"] * len(headers)),
+        *(row([" / ".join(r["headers"]), *r["values"]]) for r in table["rows"]), "",
     ]
-    appended = False
-    for key, label in sections:
-        text = str(value.get(key) or "").strip()
-        if not text:
-            continue
-        _append_text(lines, label, text)
-        appended = True
-    return appended
 
 
 def _seen_source_lines(raw_sources: object) -> list[str]:
@@ -201,7 +207,8 @@ def _seen_source_note(item: dict[str, object]) -> str:
 def _append_figures(lines: list[str], label: str, value: object) -> None:
     if not isinstance(value, list) or not value:
         return
-    lines.extend([f"#### {label}", ""])
+    if label:
+        lines.extend([f"#### {label}", ""])
     for figure in value[:3]:
         if not isinstance(figure, dict):
             continue
@@ -209,9 +216,16 @@ def _append_figures(lines: list[str], label: str, value: object) -> None:
         caption = str(figure.get("caption") or "")
         path = str(figure.get("relative_path") or figure.get("asset_path") or "")
         reuse_status = str(figure.get("reuse_status") or "needs_manual_review")
+        if (figure.get("renderable", True) and path.startswith("figures/")
+                and ".." not in PurePosixPath(path).parts
+                and not is_pdf_page_fallback_figure(figure)):
+            lines.extend([f"![{_escape_markdown_text(title)}](<{quote(path)}>)", ""])
+        elif path:
+            lines.append(f"- image: {path}")
         lines.append(f"- {title}: {caption}")
-        if path:
-            lines.append(f"  - image: {path}")
+        for field in ("attribution", "license"):
+            if figure.get(field):
+                lines.append(f"  - {field}: {figure[field]}")
         lines.append(f"  - reuse_status: {reuse_status}")
     lines.append("")
 

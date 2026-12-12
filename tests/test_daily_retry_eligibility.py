@@ -3,11 +3,12 @@
 import json
 from pathlib import Path
 
-from test_pipeline_fake import (
+from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
     FakeConnector,
     SequenceProvider,
     _deep_reading_json,
+    supporting_verifier,
 )
 
 from research_radar.config import parse_config
@@ -48,22 +49,7 @@ def test_listed_source_can_be_read_then_is_suppressed(monkeypatch, tmp_path: Pat
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     daily.run_daily(tmp_path, config, "memory", [FakeConnector()])
     reader = SequenceProvider([_deep_reading_json()])
-    verifier = SequenceProvider(
-        [
-            json.dumps(
-                {
-                    "decisions": [
-                        {
-                            "index": index,
-                            "status": "supported",
-                            "reason": "Fixture evidence matches.",
-                        }
-                        for index in range(1, 7)
-                    ]
-                }
-            )
-        ]
-    )
+    verifier = supporting_verifier()
     monkeypatch.setattr(
         daily,
         "ingest_source",
@@ -109,7 +95,7 @@ def test_listed_source_can_be_read_then_is_suppressed(monkeypatch, tmp_path: Pat
 def test_full_text_failure_is_retained_and_can_retry(monkeypatch, tmp_path: Path) -> None:
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     reader = SequenceProvider([_deep_reading_json()])
-    verifier = SequenceProvider([])
+    verifier = supporting_verifier()
 
     def fail(source, directory):
         raise IngestionError("Fixture source unavailable")
@@ -137,7 +123,8 @@ def test_full_text_failure_is_retained_and_can_retry(monkeypatch, tmp_path: Path
         ),
     )
     retried = daily.run_daily(
-        tmp_path, config, "memory", [FakeConnector()], deep_reader=reader, deep_limit=1
+        tmp_path, config, "memory", [FakeConnector()], deep_reader=reader, deep_limit=1,
+        verifier=verifier,
     )
     assert read_json(retried / "summary.json")["research_outcome"]["status"] == "ready"
 
@@ -227,7 +214,7 @@ def test_unanchored_evidence_does_not_invoke_or_blame_verifier(monkeypatch, tmp_
     draft = read_json(run / "article_draft.json")
     assert not verifier.messages
     assert draft["metadata"]["research_outcome"] == {
-        "status": "incomplete", "reasons": ["evidence_insufficient"],
+        "status": "incomplete", "reasons": ["reading_failed"],
     }
     assert draft["metadata"]["deep_read_count"] == 0
     assert "verification" not in draft["lede"].lower()
