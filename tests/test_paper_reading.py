@@ -1,7 +1,12 @@
 import json
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS, source_response
+from reader_fixtures import (
+    SequenceProvider,
+    _artifact,
+    _claim_units_fixture,
+    reading_fields,
+)
 
 from research_radar.analysis.paper_reading import (
     AreaContext,
@@ -11,7 +16,6 @@ from research_radar.analysis.paper_reading import (
     ProblemSolution,
     ReaderExplanation,
     RelatedWorkAssessment,
-    heuristic_paper_reading,
     model_paper_reading_with_attempts,
     paper_reading_prompt,
     parse_paper_reading,
@@ -19,13 +23,7 @@ from research_radar.analysis.paper_reading import (
     render_deep_reading_report,
     validate_paper_reading,
 )
-from research_radar.analysis.prompts import (
-    research_planner_prompt,
-    synthesis_outline_prompt,
-    triage_prompt,
-    verifier_prompt,
-)
-from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.prompts import verifier_prompt
 from research_radar.exceptions import AnalysisError
 from research_radar.models import (
     Artifact,
@@ -35,70 +33,6 @@ from research_radar.models import (
     SourceCandidate,
     SourceType,
 )
-
-
-class SequenceProvider:
-    """Test provider that returns a sequence of model responses."""
-
-    name = "sequence"
-    reader_contexts = OFFLINE_READER_CONTEXTS
-
-    def __init__(self, responses: list[str]) -> None:
-        self.responses = responses
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        """Return the next response and record the prompt."""
-
-        self.messages.append(messages)
-        if not self.responses:
-            raise AssertionError("No more fixture responses")
-        return ModelResponse(content=source_response(self.responses.pop(0), messages), model=model)
-
-
-def test_heuristic_paper_reading_extracts_researcher_rubric() -> None:
-    artifact = Artifact(
-        source=SourceCandidate(
-            title="Memory Systems Paper",
-            url="https://example.com/paper",
-            source_type=SourceType.PAPER,
-            source_name="fixture",
-        ),
-        text="""Background: Agent memory systems combine retrieval, storage, and reflection.
-Question: How should memory systems prove retrieved evidence supports answers?
-Baseline: Answer-only benchmark scoring.
-Problem: Existing systems report success without checking retrieved evidence support.
-Motivation: This matters because benchmark scores can hide ungrounded guessing.
-Solution: The paper adds grounded evidence checks before scoring answers.
-Mechanism: It requires each answer to cite retrieved memory items.
-Related Work: Prior memory benchmarks mostly measure answer match.
-Novelty: The paper shifts evaluation from answer-only scoring to evidence-grounded scoring.
-Limitation: It does not test long-horizon deployment.
-Weakness: The setup may still depend on benchmark-specific retrieval formats.
-Future Work: Future work should test deployed multi-session agents.
-Critical Bottom Line: The useful contribution is the evaluation lens, not a new memory architecture.
-Essence: It reframes memory quality as grounded answerability.
-Example: A correct answer without retrieved evidence should not receive full credit.
-Unsupported Claim: The paper proves all memory agents are unreliable.""",
-    )
-
-    reading = heuristic_paper_reading(artifact)
-    claims, findings = validate_paper_reading(reading)
-
-    assert reading.problem_solution.problem.startswith("Existing systems")
-    assert reading.area_context.active_questions == [
-        "How should memory systems prove retrieved evidence supports answers?"
-    ]
-    assert reading.area_context.common_baselines == ["Answer-only benchmark scoring."]
-    assert reading.problem_solution.solution.startswith("The paper adds")
-    assert "evidence-grounded" in reading.related_work.novelty
-    assert reading.limitations.explicit_limitations == ["It does not test long-horizon deployment."]
-    assert reading.limitations.future_work == [
-        "Future work should test deployed multi-session agents."
-    ]
-    assert "evaluation lens" in reading.critical_assessment.bottom_line
-    assert any(claim.status == ClaimStatus.UNSUPPORTED for claim in claims)
-    assert any("proves all memory agents" in (finding.claim_text or "") for finding in findings)
 
 
 def test_model_paper_reading_retries_invalid_json_once() -> None:
@@ -209,82 +143,24 @@ def test_unsupported_critical_claim_without_anchor_is_rejected() -> None:
     assert any("Critical assessment" in (finding.claim_text or "") for finding in findings)
 
 
-def test_research_workflow_prompts_cover_planner_wide_deep_and_outline() -> None:
-    source = SourceCandidate(
-        title="Evidence-Checked Memory Agents",
-        url="https://example.com/evidence-memory",
-        source_type=SourceType.PAPER,
-        source_name="fixture",
-        summary="A paper about evidence checks for memory agents.",
-    )
-    artifact = Artifact(
-        source=source,
-        text="Problem: Memory benchmarks can reward unsupported answers.",
-    )
+def test_verifier_receives_topic_claim_and_source_anchor() -> None:
+    artifact = _artifact()
     claim = Claim(
         text="The paper reframes memory evaluation around grounded answerability.",
         status=ClaimStatus.SUPPORTED,
-        evidence=[
-            EvidenceAnchor(
-                source_url=source.url,
-                source_title=source.title,
-                quote="It requires answers to cite retrieved memory items.",
-                location="Method",
-            )
-        ],
+        evidence=[EvidenceAnchor(source_url=artifact.source.url, quote=artifact.text)],
+        metadata={"paper_reading": {"claim_id": "c9"}},
     )
 
-    planner = research_planner_prompt("agent-memory", ["agent memory benchmark"])
-    wide = triage_prompt([artifact])
-    deep = paper_reading_prompt(artifact)
-    outline = synthesis_outline_prompt("agent-memory", [claim])
+    prompt = verifier_prompt([claim], topic_id="agent-memory", queries=["agent memory benchmark"])
 
-    assert "research_plan" in planner
-    assert "neutral research scope" in planner
-    assert "source_priorities" in planner
-    assert "overclaiming risks" in planner
-    assert "wide-scan stage" in wide
-    assert "ranked_sources" in wide
-    assert "deep_reading_candidates" in wide
-    assert "deep-reading stage" in deep
-    assert "perspective_questions" not in deep
-    assert "- evidence_index:" not in deep
-    assert "2-4 concrete sentences per field" not in deep
-    assert "concise research notes" in deep
-    assert "an empty list" in deep
-    assert "program copies the exact substring" in deep
-    assert "ResearchRadar research contract" in deep
-    assert "claim_units" in deep
-    assert "required list of atomic claims" in deep
-    assert "representative methods, baselines, datasets, or" in deep
-    assert "related_work.prior_work" in deep
-    assert "Experiments must separate setup" in deep
-    assert "Author-reported superlatives" in deep
-    assert "Broad essence statements must not bundle" in deep
-    assert "reader_explanation" in deep
-    assert "reader-facing explanation layer" in deep
-    assert "must not introduce any new facts" in deep
-    assert "Public writing style for reader_explanation" in deep
-    assert "template summary or marketing copy" in deep
-    assert "Preserve numbers, percentages, formulas" in deep
-    assert "Accuracy is more important than fluency" in deep
-    assert "broader area problem" in deep
-    assert "data flow" in deep
-    assert "how components interact" in deep
-    assert "reported experiments" in deep
-    assert "Do not draft the final article here" in deep
-    assert "synthesis_outline" in outline
-    assert "researcher, builder, evaluator, and skeptic" in outline
-    assert "Outline first; do not write the finished article" in outline
-    assert "unsupported_or_rejected_claims" in outline
+    assert "MONITORED TOPIC: agent-memory" in prompt
+    assert "agent memory benchmark" in prompt
+    assert claim.text in prompt
+    assert artifact.text in prompt
+    assert artifact.source.url in prompt
+    assert '"claim_id": "c9"' in prompt
 
-    verifier = verifier_prompt([claim], topic_id="agent-memory", queries=["agent memory benchmark"])
-
-    assert "MONITORED TOPIC: agent-memory" in verifier
-    assert "- agent memory benchmark" in verifier
-    assert "not supported by evidence" in verifier
-    assert "follow_up_actions" in verifier
-    assert "do not create new publishable claims" in verifier
 
 
 def test_paper_reading_prompt_can_request_chinese_without_translating_quotes() -> None:
@@ -351,46 +227,8 @@ def test_parse_model_json_into_paper_reading() -> None:
 
 def test_parse_model_json_allows_prose_around_json_object() -> None:
     artifact = _artifact()
-    raw = """
-    Here is the structured reading:
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      }
-    }
-    End.
-    """
+    payload = json.dumps({"deep_readings": reading_fields()})
+    raw = f"Here is the structured reading:\n{payload}\nEnd."
 
     reading = parse_paper_reading(raw, artifact)
 
@@ -399,44 +237,12 @@ def test_parse_model_json_allows_prose_around_json_object() -> None:
 
 def test_area_context_background_can_fall_back_without_publishable_claims() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "active_questions": ["How should retrieval evidence be evaluated?"],
-          "common_baselines": ["Answer-only scoring"]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      }
+    body = reading_fields()
+    body["area_context"] = {
+        "active_questions": ["How should retrieval evidence be evaluated?"],
+        "common_baselines": ["Answer-only scoring"],
     }
-    """
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
 
@@ -445,43 +251,9 @@ def test_area_context_background_can_fall_back_without_publishable_claims() -> N
 
 def test_missing_essence_can_fall_back_without_publishable_claims() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "plain_language_example": "Memory benchmark fixture."
-      }
-    }
-    """
+    body = reading_fields()
+    del body["essence"]
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
     claims, _ = validate_paper_reading(reading)
@@ -492,83 +264,26 @@ def test_missing_essence_can_fall_back_without_publishable_claims() -> None:
 
 def test_parse_reader_explanation_without_creating_claims() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture.",
-        "reader_explanation": {
-          "opening_context": [{
-            "text": "This paragraph explains the benchmark setting.",
-            "supporting_claim_ids": ["c1"]
-          }],
-          "core_thesis": [{
-            "text": "This paragraph explains the paper's core thesis.",
-            "supporting_claim_ids": ["c1"]
-          }],
-          "problem_walkthrough": [{
-            "text": "This paragraph walks through the problem.",
-            "supporting_claim_ids": ["c1"]
-          }],
-          "solution_walkthrough": [{
-            "text": "This paragraph walks through the mechanism.",
-            "supporting_claim_ids": ["c1"]
-          }],
-          "experiment_interpretation": [],
-          "related_work_context": [],
-          "limitations_discussion": [],
-          "plain_language_story": [{
-            "text": "This paragraph gives a simple grounded story.",
-            "supporting_claim_ids": ["c1"]
-          }],
-          "reader_takeaway": [{
-            "text": "This paragraph states the reader takeaway.",
-            "supporting_claim_ids": ["c1"]
-          }]
-        },
-        "claim_units": [
-          {
-            "claim_id": "c1",
-            "section": "problem",
-            "claim_kind": "fact",
-            "text": "Memory benchmark fixture.",
-            "evidence": [{"quote": "Memory benchmark fixture."}],
-            "publishable_default": true
-          }
-        ]
-      }
+    body = reading_fields()
+    body["claim_units"] = [{
+        "claim_id": "c1", "section": "problem", "claim_kind": "fact",
+        "text": artifact.text, "evidence": [{"quote": artifact.text}], "publishable_default": True,
+    }]
+    body["reader_explanation"] = {
+        section: [{"text": text, "supporting_claim_ids": ["c1"]}] if text else []
+        for section, text in {
+            "opening_context": "This paragraph explains the benchmark setting.",
+            "core_thesis": "This paragraph explains the paper's core thesis.",
+            "problem_walkthrough": "This paragraph walks through the problem.",
+            "solution_walkthrough": "This paragraph walks through the mechanism.",
+            "experiment_interpretation": "",
+            "related_work_context": "",
+            "limitations_discussion": "",
+            "plain_language_story": "This paragraph gives a simple grounded story.",
+            "reader_takeaway": "This paragraph states the reader takeaway.",
+        }.items()
     }
-    """
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
     claims = reading_to_claims(reading)
@@ -614,67 +329,18 @@ def test_reader_explanation_rejects_non_list_supporting_claim_ids() -> None:
 
 def test_claim_units_convert_to_atomic_evidence_backed_claims() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture.",
-        "claim_units": [
-          {
-            "section": "problem",
-            "claim_kind": "fact",
-            "text": "Memory benchmark fixture.",
-            "evidence": [{"quote": "Memory benchmark fixture."}],
-            "publishable_default": true
-          },
-          {
-            "section": "critical_assessment",
-            "claim_kind": "critique",
-            "text": "This unmatched critique should not publish.",
-            "evidence": [{"quote": "absent quote"}],
-            "publishable_default": true
-          },
-          {
-            "section": "related_work",
-            "claim_kind": "novelty",
-            "text": "This needs reviewer confirmation.",
-            "evidence": [{"quote": "Memory benchmark fixture."}],
-            "publishable_default": false
-          }
-        ]
-      }
-    }
-    """
+    body = reading_fields()
+    body["claim_units"] = [
+        {"section": "problem", "claim_kind": "fact", "text": artifact.text,
+         "evidence": [{"quote": artifact.text}], "publishable_default": True},
+        {"section": "critical_assessment", "claim_kind": "critique",
+         "text": "This unmatched critique should not publish.",
+         "evidence": [{"quote": "absent quote"}], "publishable_default": True},
+        {"section": "related_work", "claim_kind": "novelty",
+         "text": "This needs reviewer confirmation.",
+         "evidence": [{"quote": artifact.text}], "publishable_default": False},
+    ]
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
     claims, findings = validate_paper_reading(reading, artifact)
@@ -692,53 +358,10 @@ def test_claim_units_convert_to_atomic_evidence_backed_claims() -> None:
 
 def test_top_level_claim_units_are_preserved_for_model_compatibility() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      },
-      "claim_units": [
-        {
-          "section": "essence",
-          "claim_kind": "essence",
-          "text": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}],
-          "publishable_default": true
-        }
-      ]
-    }
-    """
+    raw = json.dumps({"deep_readings": reading_fields(), "claim_units": [{
+        "section": "essence", "claim_kind": "essence", "text": artifact.text,
+        "evidence": [{"quote": artifact.text}], "publishable_default": True,
+    }]})
 
     reading = parse_paper_reading(raw, artifact)
     claims, _ = validate_paper_reading(reading)
@@ -749,52 +372,14 @@ def test_top_level_claim_units_are_preserved_for_model_compatibility() -> None:
 
 def test_experiment_detail_fields_are_preserved_in_summary() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": ["Memory benchmark fixture."],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "experiments": {
-          "setup": "Memory benchmark fixture.",
-          "metrics_benchmarks": ["Memory benchmark fixture."],
-          "main_findings": "Memory benchmark fixture.",
-          "cost_robustness_findings": "Memory benchmark fixture.",
-          "known_caveats": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      }
+    body = reading_fields()
+    body["related_work"]["prior_work"] = [artifact.text]
+    body["experiments"] = {
+        "setup": artifact.text, "metrics_benchmarks": [artifact.text],
+        "main_findings": artifact.text, "cost_robustness_findings": artifact.text,
+        "known_caveats": artifact.text, "evidence": [{"quote": artifact.text}],
     }
-    """
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
 
@@ -805,52 +390,14 @@ def test_experiment_detail_fields_are_preserved_in_summary() -> None:
 
 def test_experiment_summary_object_is_preserved_in_summary() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": ["Memory benchmark fixture."],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "experiments": {
-          "summary": {
-            "setup": "Memory benchmark fixture.",
-            "metrics_or_benchmarks": "Memory benchmark fixture.",
-            "cost_or_robustness_findings": "Memory benchmark fixture."
-          },
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      }
+    body = reading_fields()
+    body["related_work"]["prior_work"] = [artifact.text]
+    body["experiments"] = {
+        "summary": {"setup": artifact.text, "metrics_or_benchmarks": artifact.text,
+                    "cost_or_robustness_findings": artifact.text},
+        "evidence": [{"quote": artifact.text}],
     }
-    """
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
 
@@ -861,52 +408,14 @@ def test_experiment_summary_object_is_preserved_in_summary() -> None:
 
 def test_model_dict_fields_are_normalized_for_rendering() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "related_work": {
-          "prior_work": [
-            {
-              "name": "MemGPT",
-              "reported_profile": "hierarchical vector storage"
-            }
-          ],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": {
-          "text": "A grounded memory example.",
-          "evidence": [{"quote": "Memory benchmark fixture."}]
-        }
-      }
+    body = reading_fields()
+    body["related_work"]["prior_work"] = [
+        {"name": "MemGPT", "reported_profile": "hierarchical vector storage"}
+    ]
+    body["plain_language_example"] = {
+        "text": "A grounded memory example.", "evidence": [{"quote": artifact.text}],
     }
-    """
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
 
@@ -977,26 +486,6 @@ def test_trial_selection_does_not_excuse_other_unattributed_superlatives(asserti
     assert claims[0].status == ClaimStatus.NEEDS_REVIEW
 
 
-def test_setup_facet_bundle_claim_needs_review() -> None:
-    artifact = _artifact()
-    raw = _claim_unit_fixture(
-        section="experiment",
-        claim_kind="fact",
-        text=(
-            "Default LLM backbone is Qwen2.5-7B-Instruct; embedding model is "
-            "all-MiniLM-L6-v2; top-k retrieval uses k=10; greedy decoding is used."
-        ),
-    )
-
-    reading = parse_paper_reading(raw, artifact)
-    claims, _ = validate_paper_reading(reading)
-
-    assert claims[0].status == ClaimStatus.NEEDS_REVIEW
-    assert claims[0].metadata["paper_reading"]["status_reason"] == (
-        "claim too broad; split setup facets"
-    )
-
-
 def test_split_setup_facets_can_remain_publishable() -> None:
     artifact = _artifact()
     raw = _claim_units_fixture(
@@ -1014,24 +503,23 @@ def test_split_setup_facets_can_remain_publishable() -> None:
     assert [claim.status for claim in claims] == [ClaimStatus.SUPPORTED] * 4
 
 
-def test_result_and_cost_bundle_claim_needs_review() -> None:
-    artifact = _artifact()
-    raw = _claim_unit_fixture(
-        section="experiment",
-        claim_kind="fact",
-        text=(
-            "The method achieves the best overall F1 score while consuming fewer "
-            "than 450 tokens per dialogue."
-        ),
-    )
+@pytest.mark.parametrize("value", ["38%", "39%"])
+def test_lotus_latency_is_a_comparison_condition_not_a_second_outcome(value: str) -> None:
+    from research_radar.analysis.anchor_repair import apply_anchor_resolution
+    from research_radar.analysis.review import fact_is_reviewed
 
-    reading = parse_paper_reading(raw, artifact)
+    # LOTUS v3, p. 9. Leave the percent vs percentage-point ambiguity unresolved.
+    quote = ("We also observe that the LOTUS program outperforms the\n"
+             "UQE program by 38% accuracy at an equivalent latency budget.")
+    text = (f"At an equivalent latency budget, the authors report that LOTUS outperforms "
+            f"the UQE program by {value} in accuracy.")
+    artifact = Artifact(SourceCandidate("LOTUS v3", "https://arxiv.org/pdf/2407.11418v3",
+                                       SourceType.PAPER, "fixture"), quote)
+    reading = parse_paper_reading(_claim_units_fixture([text], text=quote), artifact)
     claims, _ = validate_paper_reading(reading, artifact)
-
-    assert claims[0].status == ClaimStatus.NEEDS_REVIEW
-    assert claims[0].metadata["paper_reading"]["status_reason"] == (
-        "claim too broad; split result and cost"
-    )
+    (claim,), _, _ = apply_anchor_resolution(claims, artifact)
+    assert claim.is_publishable() == (value == "38%")
+    assert not fact_is_reviewed(claim)
 
 
 def test_method_with_unattributed_superlative_still_needs_review() -> None:
@@ -1362,61 +850,16 @@ def test_empty_limitation_claim_is_not_publishable() -> None:
 
 def test_parse_paper_reading_ignores_model_supplied_source_urls() -> None:
     artifact = _artifact()
-    raw = """
-    {
-      "deep_readings": {
-        "area_context": {
-          "background": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture.", "source_url": "https://evil.example"}]
-        },
-        "problem_solution": {
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture.", "source_url": "https://evil.example"}]
-        },
-        "related_work": {
-          "prior_work": [],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture.", "source_url": "https://evil.example"}]
-        },
-        "limitations": {
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{"quote": "Memory benchmark fixture.", "source_url": "https://evil.example"}]
-        },
-        "critical_assessment": {
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{"quote": "Memory benchmark fixture.", "source_url": "https://evil.example"}]
-        },
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture."
-      }
-    }
-    """
+    body = reading_fields()
+    for section in body.values():
+        if isinstance(section, dict):
+            section["evidence"][0]["source_url"] = "https://evil.example"
+    raw = json.dumps({"deep_readings": body})
 
     reading = parse_paper_reading(raw, artifact)
 
     assert reading.problem_solution.evidence[0].source_url == artifact.source.url
     assert reading.problem_solution.evidence[0].source_title == artifact.source.title
-
-
-def _artifact() -> Artifact:
-    return Artifact(
-        source=SourceCandidate(
-            title="Evidence-Checked Memory Agents",
-            url="https://example.com/evidence-memory",
-            source_type=SourceType.PAPER,
-            source_name="fixture",
-        ),
-        text="Memory benchmark fixture.",
-    )
 
 
 @pytest.mark.parametrize(
@@ -1535,105 +978,4 @@ def test_scalar_note_fields_are_preserved_without_splitting_or_promoting() -> No
 
 
 def _claim_unit_fixture(*, section: str, claim_kind: str, text: str) -> str:
-    return f"""
-    {{
-      "deep_readings": {{
-        "area_context": {{
-          "background": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "problem_solution": {{
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "related_work": {{
-          "prior_work": ["Memory benchmark fixture."],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "limitations": {{
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "critical_assessment": {{
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture.",
-        "claim_units": [
-          {{
-            "section": "{section}",
-            "claim_kind": "{claim_kind}",
-            "text": "{text}",
-            "evidence": [{{"quote": "Memory benchmark fixture."}}],
-            "publishable_default": true
-          }}
-        ]
-      }}
-    }}
-    """
-
-
-def _claim_units_fixture(texts: list[str]) -> str:
-    units = ",\n".join(
-        f"""
-          {{
-            "section": "experiment",
-            "claim_kind": "fact",
-            "text": "{text}",
-            "evidence": [{{"quote": "Memory benchmark fixture."}}],
-            "publishable_default": true
-          }}"""
-        for text in texts
-    )
-    return f"""
-    {{
-      "deep_readings": {{
-        "area_context": {{
-          "background": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "problem_solution": {{
-          "problem": "Memory benchmark fixture.",
-          "why_it_matters": "Memory benchmark fixture.",
-          "hidden_assumptions": [],
-          "solution": "Memory benchmark fixture.",
-          "mechanism": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "related_work": {{
-          "prior_work": ["Memory benchmark fixture."],
-          "novelty": "Memory benchmark fixture.",
-          "repackaging_risk": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "limitations": {{
-          "explicit_limitations": ["Memory benchmark fixture."],
-          "inferred_weaknesses": [],
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "critical_assessment": {{
-          "overclaiming_risk": "Low",
-          "weak_evaluations": [],
-          "missing_ablations": [],
-          "bottom_line": "Memory benchmark fixture.",
-          "evidence": [{{"quote": "Memory benchmark fixture."}}]
-        }},
-        "essence": "Memory benchmark fixture.",
-        "plain_language_example": "Memory benchmark fixture.",
-        "claim_units": [
-{units}
-        ]
-      }}
-    }}
-    """
+    return _claim_units_fixture([text], section=section, claim_kind=claim_kind)

@@ -5,14 +5,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from reader_fixtures import OFFLINE_READER_CONTEXTS, source_response
-from test_explanation_support_contract import _reading
+from publication_fixtures import approved_fact, candidates
+from reader_fixtures import (
+    OFFLINE_READER_CONTEXTS,
+    _artifact,
+    _claim_units_fixture,
+    _reading,
+    source_response,
+)
 from test_localization import _claim
-from test_paper_reading import _artifact, _claim_units_fixture
-from test_publication_composition import candidates
 
 from research_radar.analysis.localization import (
-    _compose_reading,
+    compose_reading,
     localization_failed,
     localize_report_content,
 )
@@ -141,24 +145,24 @@ def test_reader_rejects_invalid_content_before_caching(tmp_path: Path, schema: b
 
 
 def test_writer_rejects_invalid_content_before_caching(tmp_path: Path) -> None:
-    reading, claim = candidates()
+    reading, claim = approved_fact()
     valid = {"reader_explanation": {"experiment_interpretation": [{
         "text": "作者评估了 12 个模拟用户。", "supporting_claim_ids": ["c1"],
     }]}}
     underlying = TaskReplies([{}, valid, valid])
     cache = CachedLLMProvider(underlying, cache_dir=tmp_path, task_name="report_localization")
     with pytest.raises(AnalysisError):
-        _compose_reading(reading, [claim], cache, model="offline")
+        compose_reading(reading, [claim], cache, model="offline")
     assert not list(cache.cache_dir.glob("*.json"))
     for _ in range(2):
-        prose = _compose_reading(reading, [claim], cache, model="offline")
+        prose = compose_reading(reading, [claim], cache, model="offline")
         assert prose.experiment_interpretation
     assert underlying.calls == 2 and cache.hit_count == 1
     saved = next(cache.cache_dir.glob("*.json"))
     record = json.loads(saved.read_text())
     record["content"] = "{}"
     saved.write_text(json.dumps(record))
-    prose = _compose_reading(reading, [claim], cache, model="offline")
+    prose = compose_reading(reading, [claim], cache, model="offline")
     assert prose.experiment_interpretation and underlying.calls == 3
 
 

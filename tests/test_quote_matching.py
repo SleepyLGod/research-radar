@@ -1,15 +1,10 @@
 """Quote matching must tolerate extraction noise without changing numeric evidence."""
 
-from dataclasses import replace
-
 import pytest
+from reader_fixtures import _claim_units_fixture
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution, resolve_quote
-from research_radar.analysis.paper_reading import (
-    ClaimUnit,
-    heuristic_paper_reading,
-    validate_paper_reading,
-)
+from research_radar.analysis.paper_reading import parse_paper_reading, validate_paper_reading
 from research_radar.compose.draft import build_daily_draft
 from research_radar.compose.wechat import render_wechat_html
 from research_radar.models import (
@@ -52,18 +47,7 @@ def test_reader_and_anchor_resolution_reject_altered_numeric_quotes(
     anchor = EvidenceAnchor(source_url=artifact.source.url, quote=quote)
     text = "The authors report improved accuracy."
     claim = Claim(text=text, status=ClaimStatus.SUPPORTED, evidence=[anchor])
-    reading = replace(
-        heuristic_paper_reading(artifact),
-        claim_units=[
-            ClaimUnit(
-                section="experiment",
-                claim_kind="fact",
-                text=text,
-                evidence=[anchor],
-                claim_id="c1",
-            )
-        ],
-    )
+    reading = parse_paper_reading(_claim_units_fixture([text], text=quote), artifact)
 
     checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
     reader_claims, _ = validate_paper_reading(reading, artifact)

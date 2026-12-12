@@ -8,9 +8,14 @@ import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 
+from research_radar.analysis.paper_reading import ATTRIBUTION_REVIEW
 from research_radar.analysis.providers import LLMProvider, Message
-from research_radar.analysis.source_references import SourceReferenceError, selected_source_unit
-from research_radar.evidence.pdf_tables import quoted_table_context
+from research_radar.analysis.source_references import (
+    SourceIndex,
+    SourceReferenceError,
+    build_source_index,
+)
+from research_radar.evidence.pdf_tables import table_context_for_match
 from research_radar.evidence.quotes import QuoteMatch, find_quote
 from research_radar.evidence.tables import numeric_row, table_source_context
 from research_radar.models import (
@@ -101,9 +106,15 @@ def resolve_quote(
 ) -> AnchorResolution:
     """Resolve a quote against an artifact without semantic fuzzy matching."""
 
+    return _resolve_quote(quote, artifact, location, build_source_index(artifact))
+
+
+def _resolve_quote(
+    quote: str, artifact: Artifact, location: str | None, source: SourceIndex,
+) -> AnchorResolution:
     quote = quote.strip()
     try:
-        unit = selected_source_unit(artifact, quote, location)
+        unit = source.selected_unit(quote, location)
     except SourceReferenceError as exc:
         return AnchorResolution(0, "", "failed", f"invalid source selection: {exc}", quote=quote)
     if not quote:
@@ -118,12 +129,12 @@ def resolve_quote(
         result = _quote_resolution(quote, artifact, (match.start, match.end), match.kind)
         if unit is not None:
             result = replace(result, location=f"page {unit.page}", page=unit.page)
+            # PDF row offsets include the original block's surrounding whitespace.
+            match = QuoteMatch(unit.start, unit.end, "source_block")
         context = "\n".join([result.resolved_quote or quote,
                              *(s["text"] for s in result.table["segments"])]) \
             if result.table else result.resolved_quote or quote
-        positioned = quoted_table_context(
-            artifact, quote, context, result.page, location=location,
-        )
+        positioned = table_context_for_match(artifact, match, context, result.page)
         if positioned:
             table = result.table or {"segments": [], "headers": [], "quoted_rows": [],
                                      "columns": []}
@@ -137,109 +148,31 @@ def resolve_quote(
     return AnchorResolution(0, "", "failed", "quote not found", quote=quote)
 
 
-def resolve_claim_anchors(
-    claims: list[Claim],
-    artifact: Artifact,
-) -> list[AnchorResolution]:
-    """Resolve all claim anchors and enforce numeric-anchor checks."""
+def _claim_resolution(
+    index: int, claim: Claim, artifact: Artifact, anchors: list[AnchorResolution],
+) -> AnchorResolution:
+    if not anchors:
+        return AnchorResolution(index, claim.text, "failed", "missing evidence")
+    for anchor in anchors:
+        if anchor.status == "failed" and anchor.reason.startswith("invalid source selection:"):
+            return replace(anchor, claim_index=index, claim_text=claim.text)
+    if any(e.source_url != artifact.source.url for e in claim.evidence):
+        return AnchorResolution(index, claim.text, "failed", "anchor source identity mismatch")
+    matched = [anchor for anchor in anchors if anchor.status != "failed"]
+    if not matched:
+        return AnchorResolution(index, claim.text, "failed", "all anchors unmatched",
+                                quote=claim.evidence[0].quote)
 
-    resolutions: list[AnchorResolution] = []
-    for index, claim in enumerate(claims, start=1):
-        if not claim.evidence:
-            resolutions.append(
-                AnchorResolution(
-                    index,
-                    claim.text,
-                    "failed",
-                    "missing evidence",
-                )
-            )
-            continue
-        anchor_resolutions = [resolve_quote(anchor.quote, artifact, location=anchor.location)
-                              for anchor in claim.evidence]
-        failed = [resolution for resolution in anchor_resolutions if resolution.status == "failed"]
-        matched = [resolution for resolution in anchor_resolutions if resolution.status != "failed"]
-        invalid_selection = next((r for r in failed
-                                  if r.reason.startswith("invalid source selection:")), None)
-        if invalid_selection is not None:
-            resolutions.append(replace(invalid_selection, claim_index=index, claim_text=claim.text))
-            continue
-        if any(e.source_url != artifact.source.url for e in claim.evidence):
-            resolutions.append(AnchorResolution(index, claim.text, "failed",
-                                                "anchor source identity mismatch"))
-            continue
-        if failed and not matched:
-            resolutions.append(
-                AnchorResolution(
-                    index,
-                    claim.text,
-                    "failed",
-                    "all anchors unmatched",
-                    quote=claim.evidence[0].quote,
-                )
-            )
-            continue
-        if failed:
-            first = matched[0]
-            resolutions.append(
-                AnchorResolution(
-                    index,
-                    claim.text,
-                    "partial",
-                    "some anchors unmatched",
-                    quote=first.quote,
-                    resolved_quote=first.resolved_quote,
-                    location=first.location,
-                    page=first.page,
-                )
-            )
-            continue
-        numeric_failure = _numeric_anchor_failure(claim, matched)
-        if numeric_failure is not None:
-            first = matched[0]
-            resolutions.append(
-                AnchorResolution(
-                    index,
-                    claim.text,
-                    "failed",
-                    numeric_failure,
-                    quote=first.quote,
-                    resolved_quote=first.resolved_quote,
-                    location=first.location,
-                    page=first.page,
-                )
-            )
-            continue
-        entity_failure = _key_entity_anchor_failure(claim, matched)
-        if entity_failure is not None:
-            first = matched[0]
-            resolutions.append(
-                AnchorResolution(
-                    index,
-                    claim.text,
-                    "needs_review" if entity_failure.reviewable else "failed",
-                    entity_failure.reason,
-                    quote=first.quote,
-                    resolved_quote=first.resolved_quote,
-                    location=first.location,
-                    page=first.page,
-                )
-            )
-            continue
-        first = matched[0]
-        resolutions.append(
-            AnchorResolution(
-                index,
-                claim.text,
-                "matched",
-                first.reason,
-                quote=first.quote,
-                resolved_quote=first.resolved_quote,
-                location=first.location,
-                page=first.page,
-            )
-        )
-    return resolutions
+    # Tables belong to the individual anchors, not the claim-level summary.
+    first = replace(matched[0], claim_index=index, claim_text=claim.text, table=None)
+    if len(matched) != len(anchors):
+        return replace(first, status="partial", reason="some anchors unmatched")
+    if failure := _numeric_anchor_failure(claim, matched):
+        return replace(first, status="failed", reason=failure)
+    if issue := _key_entity_anchor_failure(claim, matched):
+        return replace(first, status="needs_review" if issue.reviewable else "failed",
+                       reason=issue.reason)
+    return first
 
 
 def apply_anchor_resolution(
@@ -248,14 +181,17 @@ def apply_anchor_resolution(
 ) -> tuple[list[Claim], list[AnchorResolution], list[ReviewFinding]]:
     """Downgrade claims whose anchors cannot be resolved in the artifact."""
 
-    resolutions = resolve_claim_anchors(claims, artifact)
+    resolutions: list[AnchorResolution] = []
     checked: list[Claim] = []
     findings: list[ReviewFinding] = []
-    for claim, resolution in zip(claims, resolutions, strict=True):
+    source = build_source_index(artifact)
+    for index, claim in enumerate(claims, start=1):
+        anchors = [_resolve_quote(a.quote, artifact, a.location, source) for a in claim.evidence]
+        resolution = _claim_resolution(index, claim, artifact, anchors)
+        resolutions.append(resolution)
         if resolution.status in {"matched", "needs_review"}:
             contexts = []
-            for anchor in claim.evidence:
-                resolved = resolve_quote(anchor.quote, artifact, location=anchor.location)
+            for anchor, resolved in zip(claim.evidence, anchors, strict=True):
                 if (
                     resolved.resolved_quote
                     and (resolved.resolved_quote != anchor.quote or resolved.table)
@@ -287,12 +223,13 @@ def apply_anchor_resolution(
                     },
                 },
             )
+            # Wording can require a decision, but cannot establish a ranking or refute one.
+            reading = claim.metadata.get("paper_reading", {})
             proposal = (resolution.status == "matched" and claim.status == ClaimStatus.NEEDS_REVIEW
-                        and claim.metadata.get("paper_reading", {}).get("publishable_default")
-                        is False)
+                        and (reading.get("publishable_default") is False
+                             or reading.get("status_reason") == ATTRIBUTION_REVIEW))
             ambiguous = resolution.status == "needs_review" and claim.is_publishable()
-            if ((ambiguous or proposal)
-                    and claim.metadata.get("paper_reading", {}).get("claim_id")
+            if ((ambiguous or proposal) and reading.get("claim_id")
                     and not any(key in claim.metadata for key in ("model_review", "fact_review"))):
                 candidate = replace(candidate, metadata={**candidate.metadata,
                     "evidence_review_candidate": {
@@ -303,26 +240,6 @@ def apply_anchor_resolution(
             checked.append(candidate)
             if resolution.status == "needs_review":
                 findings.append(_resolution_finding(resolution, "warning"))
-            continue
-        if resolution.status == "partial" and claim.is_publishable():
-            checked.append(
-                replace(
-                    claim,
-                    status=ClaimStatus.UNSUPPORTED,
-                    metadata={
-                        **claim.metadata,
-                        "anchor_resolution": {
-                            "status": resolution.status,
-                            "reason": resolution.reason,
-                        },
-                    },
-                )
-            )
-            findings.append(_resolution_finding(resolution, "error"))
-            continue
-        if resolution.status == "partial":
-            checked.append(claim)
-            findings.append(_resolution_finding(resolution, "warning"))
             continue
         if claim.is_publishable():
             checked.append(
@@ -339,7 +256,7 @@ def apply_anchor_resolution(
                 )
             )
             findings.append(_resolution_finding(resolution, "error"))
-        elif claim.status == ClaimStatus.NEEDS_REVIEW:
+        elif resolution.status == "partial" or claim.status == ClaimStatus.NEEDS_REVIEW:
             checked.append(claim)
             findings.append(_resolution_finding(resolution, "warning"))
         else:
@@ -388,6 +305,7 @@ def apply_anchor_repair(
     repairs = _parse_repairs(payload)
     repaired = list(resolved_claims)
     seen_attempt_indexes: set[int] = set()
+    source = build_source_index(artifact)
     for repair in repairs:
         index = _repair_index(repair)
         if index not in target_indexes:
@@ -401,7 +319,7 @@ def apply_anchor_repair(
             attempts.append(attempt)
             findings.append(_repair_finding(attempt, "warning"))
             continue
-        quote_resolution = resolve_quote(quote, artifact, location=location)
+        quote_resolution = _resolve_quote(quote, artifact, location, source)
         if quote_resolution.status == "failed":
             attempt = AnchorRepairAttempt(
                 index,
@@ -417,13 +335,13 @@ def apply_anchor_repair(
         anchor = EvidenceAnchor(
             source_url=artifact.source.url,
             source_title=artifact.source.title,
-            quote=(quote if selected_source_unit(artifact, quote, location) is not None
+            quote=(quote if source.selected_unit(quote, location) is not None
                    else quote_resolution.resolved_quote or quote),
             location=location or quote_resolution.location,
         )
         candidate = replace(
             claim,
-            status=_repair_status(claim),
+            status=ClaimStatus.SUPPORTED,
             evidence=[anchor],
             metadata={
                 **claim.metadata,
@@ -559,7 +477,7 @@ def _skip_repair_reason(claim: Claim) -> str | None:
         return reason
     if reason in {
         "not publishable by default",
-        "author-reported superlative needs attribution",
+        ATTRIBUTION_REVIEW,
         "essence bundles multiple claims",
         "claim requires external verification",
     }:
@@ -571,13 +489,6 @@ def _skip_repair_reason(claim: Claim) -> str | None:
     if claim.status == ClaimStatus.UNSUPPORTED and not claim.evidence:
         return "unsupported claim lacks repairable reader metadata"
     return None
-
-
-def _repair_status(claim: Claim) -> ClaimStatus:
-    reason = str(claim.metadata.get("paper_reading", {}).get("status_reason") or "")
-    if reason.startswith("claim too broad"):
-        return ClaimStatus.NEEDS_REVIEW
-    return ClaimStatus.SUPPORTED
 
 
 def _resolution_finding(resolution: AnchorResolution, severity: str) -> ReviewFinding:
@@ -615,6 +526,7 @@ def _quote_resolution(
     resolved, table_context = _evidence_window(artifact.text, span[0], span[1])
     table = table_source_context(artifact.text, span[0], span[1], limit=_CONTEXT_LIMIT)
     resolution_reason = f"table {reason}" if table_context else reason
+    page = _page_number(artifact.text, span[0])
     return AnchorResolution(
         0,
         "",
@@ -622,8 +534,8 @@ def _quote_resolution(
         resolution_reason,
         quote=quote,
         resolved_quote=resolved,
-        location=_page_location(artifact.text, span[0]),
-        page=_page_number(artifact.text, span[0]),
+        location=f"page {page}" if page is not None else None,
+        page=page,
         table=table,
     )
 
@@ -780,11 +692,6 @@ def _page_number(text: str, position: int) -> int | None:
     if not markers:
         return None
     return int(markers[-1].group("page"))
-
-
-def _page_location(text: str, position: int) -> str | None:
-    page = _page_number(text, position)
-    return f"page {page}" if page is not None else None
 
 
 def _numeric_anchor_failure(

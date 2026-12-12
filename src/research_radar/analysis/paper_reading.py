@@ -52,6 +52,8 @@ from research_radar.models import (
 )
 from research_radar.security.redaction import redact_text
 
+ATTRIBUTION_REVIEW = "author-reported superlative needs attribution"
+
 
 @dataclass(frozen=True)
 class AreaContext:
@@ -531,27 +533,6 @@ Rules:
 Complete JSON response example (replace all placeholders):
 {_reading_response_example(facts_only=facts_only, source_id=source_index.source_ids[0])}
 """
-
-
-def model_paper_reading(
-    artifact: Artifact,
-    provider: LLMProvider,
-    *,
-    model: str,
-    area_context: str | None = None,
-    language: str = "en",
-    packet: PaperReadingPacket | None = None,
-) -> PaperReading:
-    """Run model-based deep reading and parse the structured result."""
-
-    return model_paper_reading_with_attempts(
-        artifact,
-        provider,
-        model=model,
-        area_context=area_context,
-        language=language,
-        packet=packet,
-    ).reading
 
 
 def model_paper_reading_with_attempts(
@@ -1365,42 +1346,17 @@ def _claim_unit_initial_status(unit: ClaimUnit) -> tuple[ClaimStatus, str]:
     lint_reason = _claim_lint_reason(unit)
     if lint_reason is not None:
         return ClaimStatus.NEEDS_REVIEW, lint_reason
-    if _requires_author_report_attribution(unit.text):
-        return ClaimStatus.NEEDS_REVIEW, "author-reported superlative needs attribution"
     if _bundles_multiple_essence_claims(unit):
         return ClaimStatus.NEEDS_REVIEW, "essence bundles multiple claims"
     if _requires_external_verification(unit):
         return ClaimStatus.NEEDS_REVIEW, "claim requires external verification"
+    if _requires_author_report_attribution(unit.text):
+        return ClaimStatus.NEEDS_REVIEW, ATTRIBUTION_REVIEW
     return ClaimStatus.SUPPORTED, "supported by supplied evidence"
 
 
 def _claim_lint_reason(unit: ClaimUnit) -> str | None:
     text = _strip_claim_prefix(unit.text).casefold()
-    setup_facets = [
-        _has_any(text, ("backbone", "llm backbone")),
-        _has_any(text, ("embedding model", "sentence-transformer", "all-minilm")),
-        _has_any(text, ("top-k", "top k", "k=10", "retrieval uses k")),
-        _has_any(text, ("greedy decoding", "decoding")),
-        _has_any(text, ("context length", "context window")),
-        _has_any(text, ("gpu", "a100", "two days", "time limit")),
-    ]
-    if sum(1 for matched in setup_facets if matched) > 1:
-        return "claim too broad; split setup facets"
-    # Method verbs and scoring vocabulary alone do not establish an empirical result.
-    has_result = _has_result_marker(text)
-    has_cost = _has_any(
-        text,
-        (
-            "token cost",
-            "tokens per",
-            "cost",
-            "overhead",
-            "latency",
-            "computational overhead",
-        ),
-    )
-    if has_result and has_cost:
-        return "claim too broad; split result and cost"
     has_ranking = _has_any(text, ("top-performing", "competitive", "outperform", "best"))
     has_causal = _has_any(text, ("due to", "attributed", "may explain", "because", "likely"))
     if has_ranking and has_causal:
@@ -1418,23 +1374,6 @@ def _strip_claim_prefix(text: str) -> str:
 
 def _has_any(text: str, markers: tuple[str, ...]) -> bool:
     return any(marker in text for marker in markers)
-
-
-def _has_result_marker(text: str) -> bool:
-    return _has_any(
-        text,
-        (
-            "performance",
-            "result",
-            "outperform",
-            "outperforms",
-            "best",
-            "improvement",
-            "achieves",
-            "f1",
-            "bleu",
-        ),
-    )
 
 
 def _requires_author_report_attribution(text: str) -> bool:
@@ -1627,75 +1566,6 @@ def _claim_lint_findings(claims: list[Claim]) -> list[ReviewFinding]:
     return findings
 
 
-def heuristic_paper_reading(artifact: Artifact) -> PaperReading:
-    """Build a conservative reading from labeled fixture-like text."""
-
-    text = artifact.text
-    anchor = EvidenceAnchor(
-        source_url=artifact.source.url,
-        source_title=artifact.source.title,
-        quote=text[:500],
-        location="extracted text",
-        confidence=0.8,
-    )
-    return PaperReading(
-        title=artifact.source.title,
-        area_context=AreaContext(
-            background=_section(text, "Background") or "Area background is not established.",
-            active_questions=[_section(text, "Question")] if _section(text, "Question") else [],
-            common_baselines=[_section(text, "Baseline")] if _section(text, "Baseline") else [],
-            evidence=[anchor],
-        ),
-        problem_solution=ProblemSolution(
-            problem=_section(text, "Problem") or "Problem is not clearly stated.",
-            why_it_matters=_section(text, "Motivation") or "Motivation is not clearly stated.",
-            hidden_assumptions=[_section(text, "Assumption")]
-            if _section(text, "Assumption")
-            else [],
-            solution=_section(text, "Solution") or "Solution is not clearly stated.",
-            mechanism=_section(text, "Mechanism") or "Mechanism is not clearly stated.",
-            evidence=[anchor],
-        ),
-        related_work=RelatedWorkAssessment(
-            prior_work=[_section(text, "Related Work")] if _section(text, "Related Work") else [],
-            novelty=_section(text, "Novelty") or "Novelty is not established.",
-            repackaging_risk=_section(text, "Repackaging Risk") or "Repackaging risk is unknown.",
-            evidence=[anchor],
-        ),
-        limitations=LimitationAssessment(
-            explicit_limitations=[_section(text, "Limitation")]
-            if _section(text, "Limitation")
-            else [],
-            inferred_weaknesses=[_section(text, "Weakness")] if _section(text, "Weakness") else [],
-            evidence=[anchor],
-            future_work=[_section(text, "Future Work")] if _section(text, "Future Work") else [],
-        ),
-        critical_assessment=CriticalAssessment(
-            overclaiming_risk=_section(text, "Overclaiming") or "Overclaiming risk is unknown.",
-            weak_evaluations=[_section(text, "Weak Evaluation")]
-            if _section(text, "Weak Evaluation")
-            else [],
-            missing_ablations=[_section(text, "Missing Ablation")]
-            if _section(text, "Missing Ablation")
-            else [],
-            bottom_line=(
-                _section(text, "Critical Bottom Line")
-                or "Critical bottom line is unknown."
-            ),
-            evidence=[anchor],
-        ),
-        experiment_summary=_section(text, "Experiment"),
-        experiment_evidence=[anchor] if _section(text, "Experiment") else [],
-        essence=_section(text, "Essence") or "The paper's essence is not established.",
-        plain_language_example=_section(text, "Example") or "No grounded example is available.",
-        unsupported_or_rejected_claims=[
-            _section(text, "Unsupported Claim")
-        ]
-        if _section(text, "Unsupported Claim")
-        else [],
-    )
-
-
 def _claim(text: str, evidence: list[EvidenceAnchor], rationale: str) -> Claim:
     status = ClaimStatus.SUPPORTED if evidence else ClaimStatus.UNSUPPORTED
     return Claim(text=text, status=status, evidence=evidence, rationale=rationale)
@@ -1710,23 +1580,21 @@ def _combined_evidence(reading: PaperReading) -> list[EvidenceAnchor]:
     ]
 
 
-def _section(text: str, label: str) -> str:
-    prefix = f"{label}:"
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.lower().startswith(prefix.lower()):
-            return stripped[len(prefix) :].strip()
-    return ""
-
-
 def _load_json_object(raw_json: str) -> dict[str, object]:
     text = raw_json.strip()
     if text.startswith("```"):
         lines = text.splitlines()
         text = "\n".join(line for line in lines if not line.strip().startswith("```")).strip()
-    text = _extract_json_object_text(text)
+    # Legacy prose may wrap an object, but an array must never yield its first paper.
+    start = text.find("{")
+    array_start = text.find("[")
     try:
-        payload = json.loads(text)
+        if 0 <= array_start and (start < 0 or array_start < start):
+            payload = json.loads(text[array_start:])
+        elif start > 0:
+            payload, _ = json.JSONDecoder().raw_decode(text, start)
+        else:
+            payload = json.loads(text)
     except json.JSONDecodeError as exc:
         raise AnalysisError(
             f"Paper reading response was not valid JSON (line {exc.lineno}, column {exc.colno})."
@@ -1734,40 +1602,6 @@ def _load_json_object(raw_json: str) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise AnalysisError("Paper reading JSON must be an object.")
     return payload
-
-
-def _extract_json_object_text(text: str) -> str:
-    if text.startswith(("{", "[")):
-        return text
-    start = text.find("{")
-    array_start = text.find("[")
-    if array_start >= 0 and (start < 0 or array_start < start):
-        return text[array_start:]
-    if start < 0:
-        return text
-    depth = 0
-    in_string = False
-    escaped = False
-    for index in range(start, len(text)):
-        char = text[index]
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and in_string:
-            escaped = True
-            continue
-        if char == '"':
-            in_string = not in_string
-            continue
-        if in_string:
-            continue
-        if char == "{":
-            depth += 1
-        elif char == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start : index + 1]
-    return text
 
 
 def _parse_area_context(value: object, artifact: Artifact) -> AreaContext:

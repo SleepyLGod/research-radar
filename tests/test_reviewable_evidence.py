@@ -7,13 +7,20 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from publication_fixtures import Composer
+from reader_fixtures import _artifact, _claim_units_fixture
+from review_fixtures import SchemaReviewer
 from test_experimental_cell_bindings import saved_result
 from test_experimental_results_contract import fixture
 from test_method_review_catalog import BoundaryReviewer
-from test_review_targets import SchemaReviewer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
-from research_radar.analysis.paper_reading import EvaluationContext, parse_paper_reading
+from research_radar.analysis.fact_revision import revise_publication_facts
+from research_radar.analysis.paper_reading import (
+    EvaluationContext,
+    parse_paper_reading,
+    validate_paper_reading,
+)
 from research_radar.analysis.reading_review import (
     build_reading_review_context,
     context_coverage_requirements,
@@ -121,6 +128,48 @@ def test_invalid_evidence_does_not_gain_a_candidate_marker(tmp_path: Path, bad: 
     checked, _, _ = apply_anchor_resolution([original], artifact)
     assert not checked[0].is_publishable()
     assert "evidence_review_candidate" not in checked[0].metadata
+
+
+@pytest.mark.parametrize("reject", [True, False])
+def test_memconflict_novelty_hedge_needs_a_decision_not_a_keyword(reject: bool) -> None:
+    quote = "To the best of our knowledge, MemConflict is among the first"
+    text = ("The firstness claim is hedged with to the best of our knowledge rather than "
+            "supported by an exhaustive comparison.")
+    artifact = replace(_artifact(), text=quote)
+    payload = json.loads(_claim_units_fixture(
+        [text], section="critical_assessment", claim_kind="critique", text=quote))
+    payload["deep_readings"]["claim_units"][0]["claim_id"] = "c78"
+    reading = parse_paper_reading(json.dumps(payload), artifact)
+    claims, _ = validate_paper_reading(reading, artifact)
+    pending, _, _ = apply_anchor_resolution(claims, artifact)
+    assert not pending[0].is_publishable()
+
+    reviewer = BoundaryReviewer(reject_id="c78" if reject else None)
+    result = review_publication_facts(pending, reviewer, model="offline",
+                                      readings=[reading], artifacts=[artifact])
+    assert result.reviewed_count == 1
+    assert fact_is_reviewed(result.claims[0]) is not reject
+    assert result.claims[0].is_publishable() is not reject
+
+
+def test_unchanged_pending_fact_does_not_repeat_plain_review() -> None:
+    artifact = _artifact()
+    payload = json.loads(_claim_units_fixture(["An unverified proposal.", artifact.text]))
+    proposal, fact = payload["deep_readings"]["claim_units"]
+    proposal.update(claim_id="a", publishable_default=False)
+    fact["claim_id"] = "b"
+    reading = parse_paper_reading(json.dumps(payload), artifact)
+    claims, _ = validate_paper_reading(reading, artifact)
+    checked, _, _ = apply_anchor_resolution(claims, artifact)
+    reviewer = Composer({"decisions": [
+        {"claim_index": 1, "status": "supported", "reason": "Offline decision."}]})
+    initial = review_publication_facts(checked, reviewer, model="offline",
+                                       readings=[reading], artifacts=[artifact])
+    result = revise_publication_facts(initial, Composer([]), model="offline",
+        verifier=reviewer, verifier_model="offline", artifacts=[artifact])
+    assert len(reviewer.requests) == 1
+    assert result.revision_audit is None
+    assert [fact_is_reviewed(c) for c in result.claims] == [False, True]
 
 
 def test_reader_nonpublic_proposal_needs_a_real_explicit_fact_decision(tmp_path: Path):

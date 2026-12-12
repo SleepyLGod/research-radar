@@ -2,9 +2,9 @@ import json
 from dataclasses import replace
 
 import pytest
+from reader_fixtures import CapturingProvider, SequenceProvider
 
 from research_radar.analysis.localization import (
-    localization_body_failed,
     localization_failed,
     localize_report_content,
     report_localization_prompt,
@@ -19,40 +19,9 @@ from research_radar.analysis.paper_reading import (
     ReaderExplanationParagraph,
     RelatedWorkAssessment,
 )
-from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.compose.draft import build_daily_draft
 from research_radar.compose.wechat import render_wechat_html
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor, SourceCandidate, SourceType
-
-
-class CapturingProvider:
-    """Provider fixture that records localization messages."""
-
-    name = "capturing-localizer"
-
-    def __init__(self, content: str) -> None:
-        self.content = content
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        self.messages.append(messages)
-        return ModelResponse(content=self.content, model=model)
-
-
-class SequenceProvider:
-    """Provider fixture that returns localization responses in order."""
-
-    name = "sequence-localizer"
-
-    def __init__(self, responses: list[str]) -> None:
-        self.responses = responses
-        self.messages: list[list[Message]] = []
-
-    def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-        self.messages.append(messages)
-        if not self.responses:
-            raise AssertionError("No more localization responses")
-        return ModelResponse(content=self.responses.pop(0), model=model)
 
 
 @pytest.mark.parametrize(
@@ -330,7 +299,6 @@ def test_localization_failed_reading_chunk_is_marked_not_silent_fallback() -> No
     )
 
     assert result.status == "failed"
-    assert localization_body_failed(result) is True
     assert localization_failed(result) is True
     assert result.readings[0].problem_solution.problem == ("The paper evaluates LLM agent memory.")
     assert result.attempts[0].scope == "reading"
@@ -389,7 +357,6 @@ def test_localization_failed_display_chunk_is_marked_failed() -> None:
     )
 
     assert result.status == "partial_failed"
-    assert localization_body_failed(result) is False
     assert localization_failed(result) is True
     assert result.readings[0].problem_solution.problem == "论文评估 LLM agent memory。"
     assert [attempt.scope for attempt in result.attempts] == ["reading", "display"]
@@ -615,7 +582,6 @@ def test_invalid_translation_indices_fail_chunk_without_replacing_reading(entrie
     )
 
     assert result.status == "failed"
-    assert localization_body_failed(result)
     assert result.readings == [original]
     assert len(result.attempts) == 1
     assert result.findings[0].metadata["kind"] == "report_localization_failed"

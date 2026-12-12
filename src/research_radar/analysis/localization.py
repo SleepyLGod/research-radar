@@ -152,15 +152,6 @@ class ReportLocalizationResult:
     status: str = "succeeded"
 
 
-def localization_body_failed(result: ReportLocalizationResult) -> bool:
-    """Return whether a deep-read body localization chunk failed."""
-
-    return any(
-        attempt.scope == "reading" and attempt.status == "failed"
-        for attempt in result.attempts
-    )
-
-
 def localization_failed(result: ReportLocalizationResult) -> bool:
     """Return whether any localization chunk failed."""
 
@@ -220,7 +211,9 @@ def localize_report_content(
     findings: list[ReviewFinding] = []
 
     for index, reading in enumerate(readings):
-        if verified_facts:
+        if verified_facts or (reading.claim_units and not any(
+            getattr(reading.reader_explanation, item.name) for item in fields(ReaderExplanation)
+        )):
             for gap in _unavailable_method_context(reading, claims):
                 findings.append(ReviewFinding(severity="warning",
                     message="Publication context lacks approved support; "
@@ -228,8 +221,8 @@ def localize_report_content(
                     metadata={"kind": "publication_method_context_unavailable",
                               "source_url": reading.source_url, **gap}))
             try:
-                explanation = _compose_reading(
-                    reading, claims, provider, model=model, verified_facts=True,
+                explanation = compose_reading(
+                    reading, claims, provider, model=model,
                     required_coverage=(required_coverage[reading.source_url]
                                        if required_coverage is not None else None),
                 )
@@ -240,23 +233,6 @@ def localize_report_content(
                 attempts.append(LocalizationAttempt(provider=provider.name, model=model,
                     language=language, status="failed", scope="reading", index=index,
                     error_message=str(exc)))
-                findings.append(_localization_failure_finding(attempts[-1]))
-                break
-            continue
-        if reading.claim_units and not any(getattr(reading.reader_explanation, item.name)
-                                          for item in fields(ReaderExplanation)):
-            try:
-                explanation = compose_reading(reading, claims, provider, model=model)
-                localized_readings[index] = replace(reading, reader_explanation=explanation)
-                attempts.append(LocalizationAttempt(
-                    provider=provider.name, model=model, language=language,
-                    status="succeeded", scope="reading", index=index,
-                ))
-            except AnalysisError as exc:
-                attempts.append(LocalizationAttempt(
-                    provider=provider.name, model=model, language=language,
-                    status="failed", scope="reading", index=index, error_message=str(exc),
-                ))
                 findings.append(_localization_failure_finding(attempts[-1]))
                 break
             continue
@@ -344,28 +320,20 @@ def localize_report_content(
 
 def compose_reading(
     reading: PaperReading, claims: list[Claim], provider: LLMProvider, *, model: str,
-) -> ReaderExplanation:
-    """Compose unapproved Chinese prose from same-source, anchor-eligible candidates."""
-    return _compose_reading(reading, claims, provider, model=model)
-
-
-def _compose_reading(
-    reading: PaperReading, claims: list[Claim], provider: LLMProvider, *, model: str,
-    verified_facts: bool = False,
     required_coverage: dict[str, list[str]] | None = None,
 ) -> ReaderExplanation:
     """Compose Chinese paragraphs without rewriting the underlying facts."""
     candidates = [claim for claim in claims if claim.is_publishable()
                   and {anchor.source_url for anchor in claim.evidence} == {reading.source_url}]
     if not candidates:
-        if verified_facts and required_coverage is None:
+        if required_coverage is None:
             context_coverage_requirements([], source_url=reading.source_url,
                                           evaluation_context=reading.evaluation_context,
                                           source_claims=claims)
-        if verified_facts and method_claim_ids(reading.method_flow):
+        if method_claim_ids(reading.method_flow):
             raise AnalysisError("Method flow has no available reviewed facts.")
         return ReaderExplanation()
-    if verified_facts and not all(fact_is_reviewed(c) for c in candidates):
+    if not all(fact_is_reviewed(c) for c in candidates):
         raise AnalysisError("Chinese composition requires exact reviewed facts, not local matches.")
     ids = [claim.metadata.get("paper_reading", {}).get("claim_id") for claim in candidates]
     if (any(not isinstance(item, str) or not item.strip() for item in ids)
@@ -373,17 +341,15 @@ def _compose_reading(
         raise AnalysisError("Composition requires unique, explicit same-paper claim ids.")
     required = required_coverage
     if required is None:
-        required = (publication_coverage_requirements(candidates, reading, source_claims=claims)
-                    if verified_facts else {})
-    method = (reviewed_method_flow(reading.method_flow, candidates, source_url=reading.source_url)
-              if verified_facts else {})
-    method_ids = method_claim_ids(reading.method_flow) if verified_facts else []
+        required = publication_coverage_requirements(candidates, reading, source_claims=claims)
+    method = reviewed_method_flow(reading.method_flow, candidates, source_url=reading.source_url)
+    method_ids = method_claim_ids(reading.method_flow)
     # Index roles guide writing; a shared evaluation procedure may span both sets.
     measurement_references = (reading.evaluation_context.claim_references or {}).get(
-        "outcome_measurement", []) if verified_facts else []
+        "outcome_measurement", [])
     method_scope_ids = [identity for identity in method_ids
                         if identity not in measurement_references]
-    if verified_facts and not method_ids:
+    if not method_ids:
         # Retain writing hints for independent facts, never infer a missing flow.
         method_scope_ids = [identity for identity, c in zip(ids, candidates, strict=True)
                             if identity not in measurement_references
@@ -393,7 +359,7 @@ def _compose_reading(
         if identity not in method_ids))
     paragraph_scopes = {
         "method_claim_ids": method_scope_ids, "measurement_claim_ids": measurement_ids}
-    reviewed = dict(zip(ids, candidates, strict=True)) if verified_facts else {}
+    reviewed = dict(zip(ids, candidates, strict=True))
     proposals = []
     for result in reading.experimental_results:
         proposal = dataclass_to_dict(result)
@@ -422,7 +388,7 @@ def _compose_reading(
                "evaluation_context_proposals": evaluation_context_payload(
                    reading.evaluation_context),
                "experimental_result_proposals": proposals}
-    status = "FACT-REVIEWED CANDIDATES" if verified_facts else "UNVERIFIED CANDIDATES"
+    status = "FACT-REVIEWED CANDIDATES"
     prompt = f"""Compose a coherent Simplified Chinese research reading, not a second list of notes.
 Input status: {status}. Local quote presence is not entailment. New evaluation_context_proposals
 index existing fact IDs by role; explain only the supplied candidate facts, not a second summary.
@@ -471,8 +437,7 @@ Complete JSON shape (replace placeholder prose, retain nesting):
     def parse(content: str) -> ReaderExplanation:
         result = _load_json_object(content)
         raw = result.get("reader_explanation")
-        if ((not verified_facts and set(result) != {"reader_explanation"})
-                or not isinstance(raw, dict) or set(raw) - sections):
+        if not isinstance(raw, dict) or set(raw) - sections:
             raise AnalysisError("Composition returned an invalid explanation structure.")
         parsed = {}
         for section, paragraphs in raw.items():
@@ -502,6 +467,7 @@ Complete JSON shape (replace placeholder prose, retain nesting):
     validation = {"validate_response": parse} if isinstance(provider, CachedLLMProvider) else {}
     response = provider.complete(messages, model=model, **validation)
     return parse(response.content)
+
 
 def _unavailable_method_context(reading: PaperReading, claims: list[Claim]) -> list[dict]:
     """Expose a source-support gap without promoting or splitting a rejected mechanism."""
@@ -810,16 +776,6 @@ def _source_payload(source: SourceCandidate) -> dict[str, object]:
         "title": source.title,
         "gist": str(gist.get("text") or ""),
     }
-
-
-def _localized_readings(
-    readings: list[PaperReading], raw: object, *, findings: list[ReviewFinding],
-) -> list[PaperReading]:
-    entries = _entries_by_index(raw)
-    return [
-        _localized_reading(reading, entries.get(index, {}), findings=findings)[0]
-        for index, reading in enumerate(readings)
-    ]
 
 
 def _localized_reading(
@@ -1266,45 +1222,17 @@ def _load_json_object(raw_json: str) -> dict[str, object]:
     if text.startswith("```"):
         lines = text.splitlines()
         text = "\n".join(line for line in lines if not line.strip().startswith("```")).strip()
-    text = _extract_json_object_text(text)
+    start = text.find("{")
     try:
-        payload = json.loads(text)
+        if start > 0:
+            payload, _ = json.JSONDecoder().raw_decode(text, start)
+        else:
+            payload = json.loads(text)
     except json.JSONDecodeError as exc:
         raise AnalysisError("Report localization response was not valid JSON.") from exc
     if not isinstance(payload, dict):
         raise AnalysisError("Report localization JSON must be an object.")
     return payload
-
-
-def _extract_json_object_text(text: str) -> str:
-    if text.startswith("{"):
-        return text
-    start = text.find("{")
-    if start < 0:
-        return text
-    depth = 0
-    in_string = False
-    escaped = False
-    for index in range(start, len(text)):
-        char = text[index]
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and in_string:
-            escaped = True
-            continue
-        if char == '"':
-            in_string = not in_string
-            continue
-        if in_string:
-            continue
-        if char == "{":
-            depth += 1
-        elif char == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start : index + 1]
-    return text
 
 
 def _response_excerpt(value: str, *, limit: int = 800) -> str:

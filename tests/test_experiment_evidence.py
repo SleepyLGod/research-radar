@@ -2,7 +2,7 @@
 
 import pytest
 
-from research_radar.analysis.anchor_repair import apply_anchor_resolution, resolve_claim_anchors
+from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.prompts import verifier_prompt
 from research_radar.models import (
     Artifact,
@@ -47,7 +47,7 @@ def claim(text: str, quote: str) -> Claim:
     ],
 )
 def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, quote: str) -> None:
-    result = resolve_claim_anchors([claim(text, quote)], artifact(f"[page 1]\n{quote}"))
+    _, result, _ = apply_anchor_resolution([claim(text, quote)], artifact(f"[page 1]\n{quote}"))
 
     assert result[0].status == "matched"
 
@@ -64,7 +64,7 @@ def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, 
 def test_numeric_anchor_still_rejects_changed_values_and_percent_scale(
     text: str, quote: str,
 ) -> None:
-    result = resolve_claim_anchors([claim(text, quote)], artifact(f"[page 1]\n{quote}"))
+    _, result, _ = apply_anchor_resolution([claim(text, quote)], artifact(f"[page 1]\n{quote}"))
 
     assert result[0].status == "failed"
     assert result[0].reason == "numeric anchor missing claim values"

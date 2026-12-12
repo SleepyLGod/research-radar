@@ -11,8 +11,7 @@ from pathlib import Path
 from statistics import median
 
 from research_radar.analysis.figures import PdfPageBbox, PdfPageBboxReader, PdfTextWord
-from research_radar.analysis.source_references import SourceReferenceError, selected_source_unit
-from research_radar.evidence.quotes import QuoteMatch, find_quote
+from research_radar.evidence.quotes import QuoteMatch
 from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
@@ -344,28 +343,15 @@ def _original_grid_rows(table: dict, text: str) -> list[dict] | None:
     return result
 
 
-def quoted_table_context(
-    artifact: Artifact, quote: str, context: str, page: int | None,
-    *, location: str | None = None,
+def table_context_for_match(
+    artifact: Artifact, match: QuoteMatch, context: str, page: int | None,
 ) -> dict | None:
-    """Select geometric rows only when their unchanged glyph sequence occurs in this quote."""
-    try:
-        unit = selected_source_unit(artifact, quote, location)
-    except SourceReferenceError:
-        return None
-    if unit is not None:
-        if page is not None and page != unit.page:
-            return None
-        page = unit.page
+    """Read cells inside an already located source span, on the same page and table."""
     labels = {f"Table {m[1]}" for m in re.finditer(r"\bTable\s+(\d+)[.:]", context)}
     candidates = [t for t in artifact.metadata.get("table_evidence", [])
                   if t["binding"] == "positioned" and t["physical_page"] == page
                   and t["label"] in labels and t["source_url"] == artifact.source.url
                   and t["source_text_sha256"] == hashlib.sha256(artifact.text.encode()).hexdigest()]
-    match = (find_quote(quote, artifact.text) if unit is None
-             else QuoteMatch(unit.start, unit.end, "source_block"))
-    if match is None:
-        return None
     matches = []
     for table in candidates:
         selected = [cell_id for row in table["source_rows"]

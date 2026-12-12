@@ -23,7 +23,6 @@ from research_radar.analysis.source_references import build_source_index
 from research_radar.evidence.pdf_tables import (
     _original_grid_rows,
     positioned_tables,
-    quoted_table_context,
 )
 from research_radar.exceptions import AnalysisError
 from research_radar.models import (
@@ -290,19 +289,15 @@ def test_direct_experimental_parser_preserves_strict_evidence_contract(defect: s
         parse_experimental_results(payload, artifact, claim_ids={"c2"})
 
 
-def test_positioned_table_selection_requires_matching_page_and_source_location() -> None:
+@pytest.mark.parametrize(("label", "page"), [("Table 2", 1), ("Table 1", 2)])
+def test_positioned_table_selection_requires_matching_page_and_label(label: str, page: int) -> None:
     artifact = _tables(positioned=True)
-    anchor = _anchor(artifact, ROWS)
-    selected = quoted_table_context(artifact, anchor.quote, "Table 2:", 2,
-                                    location=anchor.location)
-    assert selected["table"]["table_id"] == "table-2"
-    assert selected["selected_cell_ids"] == ["c1", "c2", "c3", "c4"]
-    assert quoted_table_context(artifact, anchor.quote, "Table 2:", 1,
-                                location=anchor.location) is None
-    assert quoted_table_context(artifact, anchor.quote, "Table 1:", 2,
-                                location=anchor.location) is None
-    assert quoted_table_context(artifact, "Method Accuracy Latency", "Table 2:", 2,
-                                location=anchor.location) is None
+    result = _experiment(artifact, _anchor(artifact, ROWS))
+    wrong = replace(result, physical_page=page, source_label=label)
+    record, = bind_experimental_results([wrong], artifact, [])
+    assert record["source_evidence"]["status"] == "text"
+    assert record["source_evidence"]["cells"] == []
+
 
 
 @pytest.mark.parametrize("location", [None, "page 2"])

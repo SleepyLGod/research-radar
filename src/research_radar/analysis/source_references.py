@@ -68,6 +68,23 @@ class SourceIndex:
             raise SourceReferenceError("Evidence range contains no source text.")
         return {"quote": quote, "location": f"page {unit.page}; source block {unit.identity}"}
 
+    def selected_unit(
+        self, quote: str, location: str | None,
+    ) -> SourceUnit | None:
+        """Recover an exact selection; only anchors without a block marker may use quote search."""
+        if location is None or not re.search(r"\bsource\s+block\b", location, re.IGNORECASE):
+            return None
+        match = _SOURCE_LOCATION.fullmatch(location)
+        if match is None:
+            raise SourceReferenceError("Malformed selected source block location.")
+        unit = next((u for u in self.units if u.identity == match[2]), None)
+        if unit is None or unit.page != int(match[1]):
+            raise SourceReferenceError("Unknown, foreign or wrong-page source block.")
+        # Reader parsing strips anchor edges, but may not rewrite the selected block's contents.
+        if not quote.strip() or self.text[unit.start : unit.end].strip() != quote.strip():
+            raise SourceReferenceError("Quote does not match the selected source block.")
+        return unit
+
     def reference_for_span(self, start: int, end: int) -> dict[str, str]:
         """Address a known span contained in one block, without evidence discovery."""
         references = self.references_for_span(start, end)
@@ -125,24 +142,6 @@ def build_source_index(artifact: Artifact) -> SourceIndex:
         previous_numeric = is_numeric
     emit(offset)
     return SourceIndex(artifact.text, tuple(units))
-
-
-def selected_source_unit(
-    artifact: Artifact, quote: str, location: str | None,
-) -> SourceUnit | None:
-    """Recover an exact selection; only anchors without a block marker may use quote search."""
-    if location is None or not re.search(r"\bsource\s+block\b", location, re.IGNORECASE):
-        return None
-    match = _SOURCE_LOCATION.fullmatch(location)
-    if match is None:
-        raise SourceReferenceError("Malformed selected source block location.")
-    unit = next((u for u in build_source_index(artifact).units if u.identity == match[2]), None)
-    if unit is None or unit.page != int(match[1]):
-        raise SourceReferenceError("Unknown, foreign or wrong-page source block.")
-    # Reader parsing strips anchor edges, but may not rewrite the selected block's contents.
-    if not quote.strip() or artifact.text[unit.start : unit.end].strip() != quote.strip():
-        raise SourceReferenceError("Quote does not match the selected source block.")
-    return unit
 
 
 def resolve_reader_evidence(

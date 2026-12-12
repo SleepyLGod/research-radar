@@ -200,7 +200,7 @@ def revise_publication_facts(
         readings.append(reading)
         if targets:
             pending.append((len(readings) - 1, targets))
-    if not pending and all(updated.get(_key(c), c) is c for c in initial.claims):
+    if not pending and updated == catalog:
         return initial
     audit = {"status": "started", "source_hashes": hashes,
         "initial_claims": [dataclass_to_dict(c) for c in initial.claims],
@@ -238,7 +238,7 @@ def revise_publication_facts(
                                                               for u in reading.claim_units])
             attempt["accepted_candidate_ids"] = list(accepted)
         claims = [updated.get(_key(c), c) for c in initial.claims]
-        if all(before is after for before, after in zip(initial.claims, claims, strict=True)):
+        if claims == initial.claims:
             audit["status"] = "unresolved"
             return replace(initial, revision_audit=audit)
         # Plain review replies are never reused as exact target-bound receipts.

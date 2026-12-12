@@ -7,8 +7,12 @@ import json
 import re
 from dataclasses import dataclass, fields
 
-from research_radar.analysis.source_references import SourceReferenceError, selected_source_unit
-from research_radar.evidence.pdf_tables import quoted_table_context
+from research_radar.analysis.source_references import (
+    SourceIndex,
+    SourceReferenceError,
+    build_source_index,
+)
+from research_radar.evidence.pdf_tables import table_context_for_match
 from research_radar.evidence.quotes import QuoteMatch, find_quote
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Artifact, Claim, EvidenceAnchor, dataclass_to_dict
@@ -50,10 +54,11 @@ def parse_experimental_results(
     value: object, artifact: Artifact, *, claim_ids: set[str],
 ) -> list[ExperimentalResult]:
     """Validate the new optional contract; never reconstruct a missing table/figure cell."""
-    if value is None:
+    if value is None or value == []:
         return []
     if not isinstance(value, list):
         raise AnalysisError("experimental_results must be a list.")
+    source = build_source_index(artifact)
     result = []
     known: set[str] = set()
     for item in value:
@@ -94,7 +99,7 @@ def parse_experimental_results(
                            for k in ("quote", "location"))
                     or find_quote(anchor["quote"], artifact.text) is None):
                 raise AnalysisError("Experimental source quotation is missing or unmatched.")
-            selected_source_unit(artifact, anchor["quote"], anchor["location"])
+            source.selected_unit(anchor["quote"], anchor["location"])
             evidence.append(EvidenceAnchor(source_url=artifact.source.url,
                 source_title=artifact.source.title, quote=anchor["quote"],
                 location=anchor["location"]))
@@ -127,46 +132,47 @@ def _contains_label(subject: str, label: str) -> bool:
                      _label(subject)) is not None
 
 
-def _source_evidence(result: ExperimentalResult, artifact: Artifact) -> dict:
+def _source_evidence(
+    result: ExperimentalResult, artifact: Artifact, index: SourceIndex,
+) -> dict:
     """Expose unchanged spans and cells; anchor indexes address result.evidence, not row order."""
     spans = []
     selections: dict[tuple[str, str], dict] = {}
-    for anchor in result.evidence:
+    labels = re.findall(r"\bTable \d+\b", result.source_label)
+    context = " ".join(f"{label}:" for label in labels)
+    for anchor_index, anchor in enumerate(result.evidence):
         if anchor.source_url != artifact.source.url:
             continue
         try:
-            unit = selected_source_unit(artifact, anchor.quote, anchor.location)
+            unit = index.selected_unit(anchor.quote, anchor.location)
         except SourceReferenceError:
             continue
         match = (find_quote(anchor.quote, artifact.text) if unit is None
                  else QuoteMatch(unit.start, unit.end, "source_block"))
-        if match:
-            spans.append({**dataclass_to_dict(anchor), "start": match.start, "end": match.end,
-                          "source_text_sha256": hashlib.sha256(artifact.text.encode()).hexdigest()})
-    labels = re.findall(r"\bTable \d+\b", result.source_label)
-    if labels:
-        for anchor_index, anchor in enumerate(result.evidence):
-            if anchor.source_url != artifact.source.url:
+        if not match:
+            continue
+        spans.append({**dataclass_to_dict(anchor), "start": match.start, "end": match.end,
+                      "source_text_sha256": hashlib.sha256(artifact.text.encode()).hexdigest()})
+        page = result.physical_page
+        if not labels or (unit and page is not None and page != unit.page):
+            continue
+        positioned = table_context_for_match(artifact, match, context, unit.page if unit else page)
+        if not positioned or not positioned["table"].get("complete_grid"):
+            continue
+        table = positioned["table"]
+        for cell in table["cells"]:
+            if cell["cell_id"] not in positioned["selected_cell_ids"]:
                 continue
-            positioned = quoted_table_context(artifact, anchor.quote,
-                " ".join(f"{label}:" for label in labels), result.physical_page,
-                location=anchor.location)
-            if not positioned or not positioned["table"].get("complete_grid"):
-                continue
-            table = positioned["table"]
-            for cell in table["cells"]:
-                if cell["cell_id"] not in positioned["selected_cell_ids"]:
-                    continue
-                key = (table["table_id"], cell["cell_id"])
-                record = selections.setdefault(key, {"source_url": artifact.source.url,
-                    "source_text_sha256": table["source_text_sha256"],
-                    "document_sha256": table["document_sha256"],
-                    "table_id": table["table_id"], "physical_page": table["physical_page"],
-                    "cell_id": cell["cell_id"], "row_headers": cell["row_headers"],
-                    "column_headers": cell["column_headers"], "value": cell["value"],
-                    "anchor_indexes": []})
-                if anchor_index not in record["anchor_indexes"]:
-                    record["anchor_indexes"].append(anchor_index)
+            key = (table["table_id"], cell["cell_id"])
+            record = selections.setdefault(key, {"source_url": artifact.source.url,
+                "source_text_sha256": table["source_text_sha256"],
+                "document_sha256": table["document_sha256"],
+                "table_id": table["table_id"], "physical_page": table["physical_page"],
+                "cell_id": cell["cell_id"], "row_headers": cell["row_headers"],
+                "column_headers": cell["column_headers"], "value": cell["value"],
+                "anchor_indexes": []})
+            if anchor_index not in record["anchor_indexes"]:
+                record["anchor_indexes"].append(anchor_index)
     return {"status": "positioned" if selections else "text" if spans else "unavailable",
             "spans": spans, "cells": list(selections.values())}
 
@@ -209,9 +215,12 @@ def bind_experimental_results(
     Row labels are literal identity candidates, not semantic entailment. Compound values,
     inferred metric aliases, rankings and source conflicts remain for explicit review.
     """
+    if not results:
+        return []
+    index = build_source_index(artifact)
     records = []
     for result in results:
-        source = _source_evidence(result, artifact)
+        source = _source_evidence(result, artifact, index)
         observations = _observation_cells(result, source)
         assertions = []
         for identity in result.supporting_claim_ids:

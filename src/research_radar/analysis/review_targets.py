@@ -473,9 +473,14 @@ class ReviewTargets:
 
     def normalize(self, raw: str) -> str:
         """Adapt explicit targets to existing review consumers, preserving exact raw output."""
-        result = self._normalized_payload(self.validate(raw))
+        receipt, _ = self._validated_receipt(raw)
+        return json.dumps(receipt, ensure_ascii=False)
+
+    def _validated_receipt(self, raw: str) -> tuple[dict, dict]:
+        payload = self.validate(raw)
+        result = self._normalized_payload(payload)
         result["structured_review"]["raw_response"] = raw
-        return json.dumps(result, ensure_ascii=False)
+        return result, payload["decisions"]
 
     def select(self, identities: set[str]) -> ReviewTargets:
         """Select explicit targets without renumbering their evidence references."""
@@ -592,10 +597,10 @@ class ReviewTargets:
                     if rebuilt == receipt:
                         return prior, answers
                 raise ReviewContractError("review_receipt_changed")
-            raw = saved["raw_response"]
-            if json.loads(prior.normalize(raw)) != receipt:
+            rebuilt, decisions = prior._validated_receipt(saved["raw_response"])
+            if rebuilt != receipt:
                 raise ReviewContractError("review_receipt_changed")
-            return prior, validate_review_response(raw, prior.schema)["decisions"]
+            return prior, decisions
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise ReviewContractError("review_invalid_receipt") from exc
 
@@ -690,11 +695,12 @@ class ReviewTargets:
                         **decision,
                     }
                 )
+        schema = self.schema
         result["structured_review"] = {
-            "schema_id": self.schema["$id"],
+            "schema_id": schema["$id"],
             "targets": self.targets,
             "schema_sha256": hashlib.sha256(
-                json.dumps(self.schema, sort_keys=True).encode()
+                json.dumps(schema, sort_keys=True).encode()
             ).hexdigest(),
         }
         if self.evidence_bindings:

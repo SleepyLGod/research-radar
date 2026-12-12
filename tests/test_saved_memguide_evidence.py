@@ -13,7 +13,8 @@ from reader_fixtures import current_source_anchors, legacy_saved_anchors
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution, resolve_quote
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
-from research_radar.evidence.pdf_tables import attach_table_evidence, quoted_table_context
+from research_radar.evidence.pdf_tables import attach_table_evidence, table_context_for_match
+from research_radar.evidence.quotes import find_quote
 from research_radar.models import (
     Artifact,
     Claim,
@@ -159,15 +160,19 @@ def test_a_quote_spanning_two_real_tables_does_not_choose_either(tmp_path: Path)
     artifact = saved_pdf(tmp_path)
     first, second = resolved_table(artifact, "Table 11"), resolved_table(artifact, "Table 12")
     quote = artifact.text[first["source_rows"][0]["start"]:second["source_rows"][-1]["end"]]
-    assert quoted_table_context(
-        artifact, quote, "Table 11: retrieval. Table 12: quality.", 12,
+    match = find_quote(quote, artifact.text)
+    assert match is not None
+    assert table_context_for_match(
+        artifact, match, "Table 11: retrieval. Table 12: quality.", 12,
     ) is None
 
 
 def test_nearby_caption_cannot_override_the_quoted_rows(tmp_path: Path) -> None:
     artifact = saved_pdf(tmp_path)
     quote = next(c for c in DATA["claims"] if c["claim_id"] == "c49")["evidence"][0]["quote"]
-    assert quoted_table_context(artifact, quote, "Table 11: retrieval.", 12) is None
+    match = find_quote(quote, artifact.text)
+    assert match is not None
+    assert table_context_for_match(artifact, match, "Table 11: retrieval.", 12) is None
 
 
 @pytest.mark.parametrize("identity", ["c2", "c4", "c33", "c35", "c49", "c51"])

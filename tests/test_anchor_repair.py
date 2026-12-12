@@ -5,7 +5,6 @@ import pytest
 from research_radar.analysis.anchor_repair import (
     apply_anchor_repair,
     apply_anchor_resolution,
-    resolve_claim_anchors,
     resolve_quote,
 )
 from research_radar.analysis.providers import Message, ModelResponse
@@ -285,7 +284,7 @@ def test_numeric_claim_requires_numeric_anchor() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "failed"
     assert resolutions[0].reason == "numeric anchor missing claim values"
@@ -311,7 +310,8 @@ def test_memory_evaluation_keeps_top_k_separate_from_query_count(
     artifact = _artifact(f"[page 3]\n{quote}")
     claim = Claim(text=text, evidence=[EvidenceAnchor(artifact.source.url, quote)])
 
-    assert resolve_claim_anchors([claim], artifact)[0].status == expected
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
+    assert resolutions[0].status == expected
 
 
 def test_metric_and_model_names_are_not_treated_as_numeric_values() -> None:
@@ -361,7 +361,7 @@ def test_metric_and_model_names_are_not_treated_as_numeric_values() -> None:
         ),
     ]
 
-    resolutions = resolve_claim_anchors(claims, artifact)
+    _, resolutions, _ = apply_anchor_resolution(claims, artifact)
 
     assert [resolution.status for resolution in resolutions] == ["matched", "matched"]
 
@@ -387,7 +387,7 @@ def test_model_version_and_prose_average_are_not_table_scores(
     evidence = [EvidenceAnchor(artifact.source.url, **index.resolve({"source_id": key}))
                 for key in index.source_ids]
     claim = Claim(f"Experiment: {statement}", ClaimStatus.SUPPORTED, evidence)
-    decisions = resolve_claim_anchors([claim], artifact)
+    _, decisions, _ = apply_anchor_resolution([claim], artifact)
     assert {d.status for d in decisions} == {expected}
 
 
@@ -413,7 +413,7 @@ def test_unmatched_key_entities_require_semantic_review() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "needs_review"
     assert resolutions[0].reason == "anchor missing key entities: all-MiniLM-L6-v2"
@@ -442,7 +442,7 @@ def test_anchor_completeness_ignores_lowercase_hyphen_descriptions() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "matched"
 
@@ -463,7 +463,7 @@ def test_anchor_completeness_normalizes_math_italic_letters() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "matched"
 
@@ -491,7 +491,7 @@ def test_table_window_can_complete_late_numeric_experiment_anchor() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "needs_review"
     assert "Table 7: LOCOMO results with Qwen2.5-7B-Instruct." in (
@@ -521,7 +521,7 @@ def test_table_window_does_not_complete_wrong_benchmark_claim() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "needs_review"
     assert resolutions[0].reason == "anchor missing key entities: LONGMEMEVAL"
@@ -549,7 +549,7 @@ def test_table_window_does_not_publish_method_misread() -> None:
         ],
     )
 
-    resolutions = resolve_claim_anchors([claim], artifact)
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
 
     assert resolutions[0].status == "failed"
     assert resolutions[0].reason == "table anchor row missing method entity: MemTree"

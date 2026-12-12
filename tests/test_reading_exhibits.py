@@ -4,10 +4,10 @@ import json
 from dataclasses import replace
 
 import pytest
-from test_publication_composition import URL, Composer, candidates
+from publication_fixtures import URL, Composer, candidates
 
 from research_radar.analysis.experimental_results import ExperimentalResult
-from research_radar.analysis.localization import _compose_reading
+from research_radar.analysis.localization import compose_reading
 from research_radar.analysis.paper_reading import (
     ParagraphReview,
     ReaderExplanation,
@@ -70,7 +70,7 @@ def test_writer_sees_only_columns_that_can_accompany_its_paragraph(partial: bool
         {"text": "轮次更少，但准确率也下降了。", "supporting_claim_ids": ["c1"]},
     ]}}
     provider = Composer(answer)
-    candidate = _compose_reading(reading, [claim], provider, model="offline", verified_facts=True)
+    candidate = compose_reading(reading, [claim], provider, model="offline")
     payload = json.loads(provider.requests[0][-1].content.split(
         "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
     offered = [r["metric"] for r in payload["experimental_result_proposals"]

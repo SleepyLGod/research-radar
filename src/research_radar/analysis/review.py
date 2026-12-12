@@ -317,11 +317,13 @@ def model_review(
             else:
                 response = provider.complete_with_schema(
                     batch.messages, model=model, response_schema=batch.schema)
-            receipts.append(json.loads(batch.targets.normalize(response.content)))
-        raw_feedback = (json.dumps(receipts[0], ensure_ascii=False)
-                        if previous_review is None and len(receipts) == 1 else
-                        json.dumps(contract.assemble_batches(receipts, previous=previous_review),
-                                   ensure_ascii=False))
+            receipts.append(batch.targets.normalize(response.content))
+        if previous_review is None and len(receipts) == 1:
+            raw_feedback = receipts[0]
+        else:
+            assembled = contract.assemble_batches(
+                [json.loads(receipt) for receipt in receipts], previous=previous_review)
+            raw_feedback = json.dumps(assembled, ensure_ascii=False)
     else:
         amendments = [{"claim_index": index, "claim_id":
             claim.metadata.get("paper_reading", {}).get("claim_id"),
