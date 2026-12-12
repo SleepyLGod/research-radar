@@ -53,30 +53,34 @@ def public_explanation(
     *,
     source_url: str = "",
     include_fallbacks: bool = True,
+    citations: dict[str, list[list[int]]] | None = None,
 ) -> tuple[dict[str, str], ExplanationAudit]:
     """Publish explicitly reviewed prose, otherwise retain verified-claim fallbacks."""
 
-    if source_url:
-        claims = [c for c in claims if {a.source_url for a in c.evidence} == {source_url}]
+    # Index the exact public array before narrowing support to this paper.
+    scoped = [(i, c) for i, c in enumerate(claims)
+              if not source_url or {a.source_url for a in c.evidence} == {source_url}]
+    claims = [c for _, c in scoped]
+    indices = {c.metadata.get("paper_reading", {}).get("claim_id"): i for i, c in scoped}
     counts = Counter(c.metadata.get("paper_reading", {}).get("claim_id") for c in claims)
     # Approved IDs establish reference eligibility, not that the paragraph follows from them.
     fallbacks = explanation_fallbacks(claims) if include_fallbacks else {}
     public = {}
     kept_count = 0
     fallback_count = 0
-    covered = {claim_id for key in EXPLANATION_SECTION_KEYS
-               for p in getattr(explanation, key)
-               if paragraph_is_public(p, claims, source_url=source_url)
-               for claim_id in p.supporting_claim_ids}
-    for key in EXPLANATION_SECTION_KEYS:
-        kept = [p.text for p in getattr(explanation, key)
-                if paragraph_is_public(p, claims, source_url=source_url)]
-        public[key] = "\n\n".join(kept) or fallbacks.get(key, "")
+    approved = {
+        key: [p for p in getattr(explanation, key)
+              if paragraph_is_public(p, claims, source_url=source_url)]
+        for key in EXPLANATION_SECTION_KEYS
+    }
+    covered = {cid for group in approved.values() for p in group for cid in p.supporting_claim_ids}
+    for key, kept in approved.items():
+        public[key] = "\n\n".join(p.text for p in kept) or fallbacks.get(key, "")
         # Preserve independently reviewed facts lost with rejected prose, once only.
         # Never salvage a sentence from that prose or inherit its approval.
         if kept and include_fallbacks:
             lost_ids = {claim_id for p in getattr(explanation, key)
-                        if not paragraph_is_public(p, claims, source_url=source_url)
+                        if p not in kept
                         for claim_id in p.supporting_claim_ids} - covered
             retained = [c for c in claims
                         if c.metadata.get("paper_reading", {}).get("claim_id") in lost_ids
@@ -92,6 +96,13 @@ def public_explanation(
                 if section and (supplement := claim_section_text(retained, section)):
                     public[key] += "\n\n" + supplement
                     covered.update(c.metadata["paper_reading"]["claim_id"] for c in retained)
+        if citations is not None and kept:
+            # Never infer a link from fallback text or ambiguous paragraph breaks.
+            blocks = public[key].split("\n\n")
+            if blocks[:len(kept)] == [p.text for p in kept]:
+                citations[key] = [
+                    [indices[cid] for cid in p.supporting_claim_ids] for p in kept
+                ] + [[] for _ in blocks[len(kept):]]
         kept_count += len(kept)
         fallback_count += bool(not kept and public[key])
     paragraph_count = sum(len(getattr(explanation, key)) for key in EXPLANATION_SECTION_KEYS)

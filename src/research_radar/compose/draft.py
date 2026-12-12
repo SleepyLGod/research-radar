@@ -371,12 +371,14 @@ def _deep_read_entries(
     for index, reading in enumerate(readings):
         source = deep_read_sources[index] if index < len(deep_read_sources) else None
         reading_claims = _claims_for_reading(reading, source, verified)
+        citations: dict[str, list[list[int]]] = {}
         reader_explanation, explanation_audit = public_explanation(
             _reading_explanation(reading),
             reading_claims,
             source_url=(source.url if source
                         and getattr(reading, "source_url", "") == source.url else ""),
             include_fallbacks=not reviewed_prose_only,
+            citations=citations,
         )
         source_entry = _source_entry(source, language=language, deep_read=True) if source else None
         if reviewed_prose_only and source_entry:
@@ -389,6 +391,8 @@ def _deep_read_entries(
             "claims": [_claim_entry(claim, language=language) for claim in reading_claims],
             "explanation_audit": explanation_audit,
         }
+        if citations:
+            entry["reader_citations"] = citations
         if not reviewed_prose_only:
             entry.update({
                 "essence": reader_explanation.get("core_thesis", ""),

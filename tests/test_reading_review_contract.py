@@ -15,6 +15,7 @@ from research_radar.analysis.paper_reading import parse_paper_reading
 from research_radar.analysis.providers import ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget, ReaderInputError
 from research_radar.analysis.review import model_review_publishable_claims
+from research_radar.compose.draft import _deep_read_entries
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor
 
 
@@ -70,6 +71,39 @@ def test_one_call_reviews_claim_and_exact_paragraph_with_complete_source() -> No
     )
     assert public["opening_context"] == FACT
     assert audit["kept_count"] == 1
+
+
+def test_citation_indices_follow_published_claims_not_ids_or_filtered_positions() -> None:
+    from research_radar.analysis.reading_review import paragraph_binding
+
+    result = review(ReviewingProvider())
+    first = result.claims[0]
+    last = replace(first, text="Second fact", metadata={
+        **first.metadata, "paper_reading": {"claim_id": "c3", "section": "experiment"},
+    })
+    mixed = replace(first, evidence=[*first.evidence, EvidenceAnchor("https://other.org", "Other")])
+    claims = [mixed, first, last]
+    reading = result.readings[0]
+    original = reading.reader_explanation.opening_context[0]
+    second = replace(original, text="Reviewed comparison", supporting_claim_ids=["c3", "c20"])
+    digest = paragraph_binding(second, claims, reading.source_url)
+    assert digest and original.review
+    second = replace(second, review=replace(original.review, binding_sha256=digest))
+    changed = replace(original, text="Unreviewed change")
+    explanation = replace(reading.reader_explanation, opening_context=[original, changed, second])
+
+    def entry_for(items: list[Claim]) -> dict:
+        return _deep_read_entries(
+            [replace(reading, reader_explanation=explanation)], [_artifact().source], items,
+            language="zh", figures_by_source_url={}, reviewed_prose_only=True,
+        )[0]
+
+    entry = entry_for(claims)
+    assert entry["reader_explanation"]["opening_context"] == f"{FACT}\n\nReviewed comparison"
+    assert entry["reader_citations"] == {"opening_context": [[1], [2, 1]]}
+    assert entry_for([last, first])["reader_citations"] == {"opening_context": [[1], [0, 1]]}
+    assert entry_for([first])["reader_citations"] == {"opening_context": [[0]]}
+    assert "reader_citations" not in entry_for([first, first])
 
 
 @pytest.mark.parametrize("decisions", [[], [{"paragraph_id": "unknown", "status": "supported"}],
