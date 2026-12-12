@@ -4,15 +4,16 @@ import ResearchRadarCore
 
 @MainActor @Observable final class ReportBrowserModel {
     enum Page: Hashable { case overview, paper(Int), fullReport }
+    struct EvidencePresentation: Identifiable {
+        let paper: ReportContents.Paper
+        let claimIndex: Int?
+        var id: Int { paper.id }
+    }
+
     var page: Page = .overview
     private(set) var contents: ReportContents?
     private(set) var loadFailed = false
-    var evidenceExpanded = false
-    private(set) var initialEvidenceTarget: Int?
-    private(set) var initialEvidenceClaimIndex: Int?
-    var initialEvidenceAnchor: PaperReadingSection.ID {
-        initialEvidenceClaimIndex.map { .claim($0) } ?? .evidence
-    }
+    var evidence: EvidencePresentation?
     var showsDelivery: Bool { page == .overview }
 
     var selectedPaper: ReportContents.Paper? {
@@ -39,8 +40,7 @@ import ResearchRadarCore
     func openPaper(_ id: Int) {
         guard contents?.papers.contains(where: { $0.id == id }) == true else { return }
         page = .paper(id)
-        evidenceExpanded = false
-        finishInitialEvidenceNavigation()
+        evidence = nil
     }
 
     func openLedgerEntry(_ entry: PaperLedgerEntry) {
@@ -58,25 +58,8 @@ import ResearchRadarCore
     func revealEvidence(claimIndex: Int? = nil) {
         guard let paper = selectedPaper, !paper.claims.isEmpty else { return }
         if let claimIndex, !paper.claims.indices.contains(claimIndex) { return }
-        evidenceExpanded = true
-        initialEvidenceTarget = paper.id
-        initialEvidenceClaimIndex = claimIndex
+        evidence = .init(paper: paper, claimIndex: claimIndex)
     }
 
-    /// Return nil when expansion must settle before scrolling.
-    func prepareSectionJump(to section: PaperReadingSection.ID) -> PaperReadingSection.ID? {
-        if section == .evidence && !evidenceExpanded {
-            revealEvidence()
-            return nil
-        }
-        finishInitialEvidenceNavigation()
-        return section
-    }
-
-    func finishInitialEvidenceNavigation() {
-        initialEvidenceTarget = nil
-        initialEvidenceClaimIndex = nil
-    }
-
-    func back() { page = .overview; finishInitialEvidenceNavigation() }
+    func back() { page = .overview; evidence = nil }
 }

@@ -13,6 +13,7 @@ struct ReportBrowserView: View {
     @State var browser = ReportBrowserModel()
     @State private var figures = PaperFiguresModel()
     @State private var deliveryDisclosure: ReportDeliveryDisclosureState
+    @FocusState private var evidenceButtonFocused: Bool
 
     private var workspace: URL { URL(fileURLWithPath: store.configuration.workspaceRoot) }
     private var visible: Bool {
@@ -41,21 +42,11 @@ struct ReportBrowserView: View {
     var body: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                navigationHeader
+                navigationHeader { proxy.scrollTo($0, anchor: .top) }
                 Divider()
                 if browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
                         configure: configure, disclosure: $deliveryDisclosure)
-                    Divider()
-                }
-                if let paper = browser.selectedPaper, let contents = browser.contents {
-                    PaperReadingControls(papers: contents.papers, selected: paper,
-                        sections: paper.readingSections(hasAvailableFigures: !selectedFigures.isEmpty), localization: localization,
-                        select: browser.openPaper, jump: { section in
-                            if let target = browser.prepareSectionJump(to: section) {
-                                proxy.scrollTo(target, anchor: .top)
-                            }
-                        })
                     Divider()
                 }
                 if browser.page == .fullReport {
@@ -66,8 +57,7 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             if let paper = browser.selectedPaper {
-                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
-                                    evidenceExpanded: $browser.evidenceExpanded)
+                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization)
                             } else {
                                 overview
                             }
@@ -76,22 +66,16 @@ struct ReportBrowserView: View {
                         .padding(.horizontal, 20).padding(.vertical, 24)
                         .frame(maxWidth: .infinity, alignment: .top)
                     }
-                    // Local figures must settle before the evidence's final layout is usable.
-                    .onScrollGeometryChange(for: Bool.self) { geometry in
-                        guard let paper = browser.selectedPaper else { return false }
-                        return geometry.contentSize.height > 0 && figures.settledPaperID == paper.id
-                            && browser.initialEvidenceTarget == paper.id
-                    } action: { _, ready in
-                        guard ready, let paper = browser.selectedPaper,
-                              browser.initialEvidenceTarget == paper.id else { return }
-                        proxy.scrollTo(browser.initialEvidenceAnchor, anchor: .top)
-                        browser.finishInitialEvidenceNavigation()
-                    }
                     .id(browser.page)
                 }
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .sheet(item: $browser.evidence, onDismiss: {
+            evidenceButtonFocused = visible && browser.selectedPaper?.claims.isEmpty == false
+        }) { evidence in
+            PaperEvidenceSheet(evidence: evidence, localization: localization)
+        }
         .task(id: report.id) {
             await browser.load(report: report, workspaceRoot: workspace, expectedSHA256: ledgerEntry?.reportSHA256)
             if let ledgerEntry, ledgerEntry.reportID == report.id { browser.openLedgerEntry(ledgerEntry) }
@@ -102,22 +86,45 @@ struct ReportBrowserView: View {
         .onChange(of: deliverySnapshot, initial: true) { _, snapshot in deliveryDisclosure.update(snapshot) }
     }
 
-    private var navigationHeader: some View {
-        HStack {
+    private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
+        let isPaper = browser.selectedPaper != nil
+        let backTitle = localization.text(browser.page == .overview
+            ? (ledgerEntry == nil ? "action.back_reports" : "ledger.back") : "paper.back")
+        let fullReportTitle = localization.text("paper.full_report")
+        return HStack(spacing: 10) {
             Button {
                 if browser.page == .overview { back() } else { browser.back() }
             } label: {
-                Label(localization.text(browser.page == .overview
-                    ? (ledgerEntry == nil ? "action.back_reports" : "ledger.back") : "paper.back"), systemImage: "chevron.left")
+                if isPaper { Image(systemName: "chevron.left") }
+                else { Label(backTitle, systemImage: "chevron.left") }
             }
-            Spacer(minLength: 8)
-            Text(report.reportDate).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+            .help(backTitle).accessibilityLabel(backTitle)
+            if let paper = browser.selectedPaper, let contents = browser.contents {
+                PaperReadingControls(papers: contents.papers, selected: paper,
+                    sections: paper.readingSections(hasAvailableFigures: !selectedFigures.isEmpty),
+                    localization: localization, select: browser.openPaper, jump: jump)
+                if !paper.claims.isEmpty {
+                    Button { browser.revealEvidence() } label: {
+                        Label(localization.text("paper.evidence"), systemImage: "text.quote")
+                    }
+                    .help(localization.text("paper.claims_evidence"))
+                    .accessibilityIdentifier("paper.claims_evidence")
+                    .focused($evidenceButtonFocused)
+                }
+            } else {
+                Spacer(minLength: 8)
+                Text(report.reportDate).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            }
             if browser.page != .fullReport {
                 Button { browser.page = .fullReport } label: {
-                    Label(localization.text("paper.full_report"), systemImage: "doc.text")
+                    if isPaper { Image(systemName: "doc.text") }
+                    else { Label(fullReportTitle, systemImage: "doc.text") }
                 }
+                .help(fullReportTitle).accessibilityLabel(fullReportTitle)
             }
-        }.padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 20).padding(.vertical, 10)
     }
 
     @ViewBuilder private var overview: some View {

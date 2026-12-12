@@ -38,37 +38,18 @@ struct ReportReadingPresentationTests {
 
     @Test func chapterMenuContainsOnlyTheExistingPublicSections() throws {
         let contents = try ReportContents.decode(paperDraft(), topicID: "reader")
-        #expect(contents.papers[0].readingSections().map(\.id) == [.paragraph("thesis"), .paragraph("method"), .evidence])
-        #expect(contents.papers[1].readingSections().map(\.id) == [.paragraph("method"), .evidence])
+        #expect(contents.papers[0].readingSections().map(\.id) == [.paragraph("thesis"), .paragraph("method")])
+        #expect(contents.papers[1].readingSections().map(\.id) == [.paragraph("method")])
         let withFigure = try ReportContents.decode(paperDraft(overrides: ["figures": [[
             "relative_path": "figures/pixel.png", "caption": "Safe figure", "renderable": true
         ]]]), topicID: "reader").papers[0]
-        #expect(withFigure.readingSections(hasAvailableFigures: true).map(\.id) == [.paragraph("thesis"), .paragraph("method"), .figures, .evidence])
+        #expect(withFigure.readingSections(hasAvailableFigures: true).map(\.id) == [.paragraph("thesis"), .paragraph("method"), .figures])
         #expect(Set(withFigure.readingSections().map(\.id)).count == withFigure.readingSections().count)
     }
 }
 
 @MainActor struct ReportReadingNavigationTests {
-    @Test func newChapterSelectionReplacesPendingEvidenceJump() async throws {
-        let fixture = try ReaderFixture()
-        defer { task3Trash(fixture.workspaceRoot) }
-        try paperDraft().write(to: URL(fileURLWithPath: fixture.report.articleDraftPath))
-        let browser = ReportBrowserModel()
-        await browser.load(report: fixture.report, workspaceRoot: fixture.workspaceRoot)
-        browser.openPaper(0)
-        #expect(browser.prepareSectionJump(to: .evidence) == nil)
-        #expect(browser.evidenceExpanded && browser.initialEvidenceTarget == 0)
-        // A newer chapter choice wins even while the first jump awaits image layout.
-        let chapter = PaperReadingSection.ID.paragraph("problem_walkthrough")
-        #expect(browser.prepareSectionJump(to: chapter) == chapter)
-        #expect(browser.initialEvidenceTarget == nil && browser.initialEvidenceClaimIndex == nil)
-        #expect(browser.evidenceExpanded)
-        #expect(browser.prepareSectionJump(to: .evidence) == .evidence)
-        #expect(browser.prepareSectionJump(to: .evidence) == .evidence)
-        #expect(browser.initialEvidenceTarget == nil)
-    }
-
-    @Test func ordinaryReadingStartsFoldedAndEvidenceNavigationRevealsIt() async throws {
+    @Test func evidenceIsOptInAndEachOpeningUsesItsOwnTarget() async throws {
         let fixture = try ReaderFixture()
         defer { task3Trash(fixture.workspaceRoot) }
         let data = paperDraft()
@@ -76,24 +57,20 @@ struct ReportReadingPresentationTests {
         let browser = ReportBrowserModel()
         await browser.load(report: fixture.report, workspaceRoot: fixture.workspaceRoot)
         browser.openPaper(0)
-        #expect(!browser.evidenceExpanded)
+        #expect(browser.evidence == nil)
         browser.revealEvidence()
-        #expect(browser.evidenceExpanded && browser.initialEvidenceAnchor == .evidence)
-        #expect(browser.initialEvidenceTarget == 0)
-        browser.finishInitialEvidenceNavigation()
-        #expect(browser.evidenceExpanded)
-        browser.evidenceExpanded = false
-        browser.revealEvidence()
-        #expect(browser.evidenceExpanded && browser.initialEvidenceTarget == 0)
-        browser.finishInitialEvidenceNavigation()
+        #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == nil)
         browser.openPaper(1)
-        #expect(!browser.evidenceExpanded && browser.initialEvidenceTarget == nil)
+        #expect(browser.evidence == nil)
         browser.openPaper(0)
         browser.revealEvidence(claimIndex: 1)
-        #expect(!browser.evidenceExpanded && browser.initialEvidenceTarget == nil)
+        #expect(browser.evidence == nil)
         browser.openLedgerEntry(.init(reportID: fixture.report.id, paperIndex: 0,
             sourceURL: "https://example.org/paper", evidence: true, evidenceClaimIndex: 0))
-        #expect(browser.evidenceExpanded && browser.initialEvidenceAnchor == .claim(0))
+        #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == 0)
+        browser.evidence = nil
+        browser.revealEvidence()
+        #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == nil)
         #expect(try Data(contentsOf: URL(fileURLWithPath: fixture.report.articleDraftPath)) == data)
     }
 

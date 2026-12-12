@@ -93,7 +93,7 @@ struct TodayContentView: View {
                     }
                     if let focus = today.topic?.researchFocus, !focus.isEmpty {
                         Text(focus)
-                            .font(.system(size: compact ? 18 : 22, weight: .medium))
+                            .font(.subheadline).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -154,7 +154,6 @@ struct TodayContentView: View {
                     }
                 }
             }
-            ResearchProgressView(progress: today.researchProgress, compact: compact, localization: localization)
             actions
             PaperProgressView(rows: store.selectedTopicPaperProgress, compact: compact, localization: localization)
         }
@@ -217,10 +216,14 @@ struct TodayContentView: View {
     }
 
     private var statusLine: some View {
-        Label(localization.text(statusKey), systemImage: isResearchActive ? "waveform.path" : attentionCode != nil ? "exclamationmark.circle" : report != nil ? "doc.text" : "sparkle.magnifyingglass")
-            .font(.system(size: 15, weight: .medium)).foregroundStyle(isResearchActive ? .teal : .primary)
-            .accessibilityAddTraits(.updatesFrequently)
-            .help(today.status == .cancelling ? localization.text("progress.stopping") : "")
+        HStack(spacing: 8) {
+            Label(localization.text(statusKey), systemImage: isResearchActive ? "waveform.path" : attentionCode != nil ? "exclamationmark.circle" : report != nil ? "doc.text" : "sparkle.magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+            ResearchProgressView(progress: today.researchProgress, localization: localization)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+        .help(today.status == .cancelling ? localization.text("progress.stopping") : "")
     }
 
     private var actions: some View {
@@ -267,22 +270,20 @@ struct TodayContentView: View {
 
     private func reportSummary(_ report: ReportRecordV1) -> some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
-            HStack {
-                Text(localization.text(today.reportSectionKey))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Text(report.reportDate).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-            }
-            Text(ReportHeading.title(report: report, topic: today.topic)).font(.system(size: compact ? 13 : 14, weight: .medium))
-                .lineLimit(2).help(report.title)
+            Text(localization.text(today.reportSectionKey))
+                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(report.title)
+                .font((compact ? Font.title3 : .title2).weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            let sources = "\(localization.text("label.sources")) \(report.sourceCount.formatted())"
+            let deepReads = "\(localization.text("label.deep_reads")) \(report.deepReadCount.formatted())"
+            Text([report.reportDate, sources, deepReads].joined(separator: " · "))
+                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if !report.summary.isEmpty {
                 Text(report.summary).font(.system(size: compact ? 13 : 14)).foregroundStyle(.secondary)
                     .lineLimit(compact ? 2 : 3)
-            }
-            HStack(spacing: compact ? 20 : 32) {
-                statistic(report.sourceCount, "label.sources")
-                statistic(report.deepReadCount, "label.deep_reads")
-                statistic(report.publishableClaimCount, "label.publishable_claims")
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
@@ -308,15 +309,8 @@ struct TodayContentView: View {
         Button { openReport(report) } label: {
             Label(localization.text("action.open_report"), systemImage: "book")
         }
-        .buttonStyle(.glassProminent).controlSize(.large)
+        .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("today.read_report")
-    }
-
-    private func statistic(_ count: Int, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(count, format: .number).font(.system(size: compact ? 18 : 20, weight: .medium, design: .monospaced))
-            Text(localization.text(label)).font(.system(size: 12)).foregroundStyle(.secondary)
-        }.accessibilityElement(children: .combine)
     }
 
     private func runNow() {

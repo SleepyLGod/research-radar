@@ -93,7 +93,7 @@ public final class LocalizationStore {
     }
 
     private static func bundle(for language: ResolvedAppLanguage) -> Bundle {
-        let resources = localizationResources
+        let resources = AppFeatureResources.bundle
         guard let resourceURL = resources.resourceURL else { return resources }
         let languageURL = resourceURL.appending(
             path: "\(language.rawValue).lproj",
@@ -104,18 +104,5 @@ public final class LocalizationStore {
             return resources
         }
         return bundle
-    }
-
-    private static var localizationResources: Bundle {
-        #if RESEARCH_RADAR_APP_BUNDLE
-        guard let resourceURL = Bundle.main.resourceURL else { return Bundle.main }
-        let bundleURL = resourceURL.appending(
-            path: "ResearchRadar_ResearchRadarAppFeature.bundle",
-            directoryHint: .isDirectory
-        )
-        return Bundle(url: bundleURL) ?? Bundle.main
-        #else
-        return Bundle.module
-        #endif
     }
 }

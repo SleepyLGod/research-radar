@@ -9,8 +9,7 @@ struct PaperReadingControls: View {
     let jump: (PaperReadingSection.ID) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(localization.text("paper.switch")).foregroundStyle(.secondary)
+        HStack(spacing: 10) {
             Picker(localization.text("paper.switch"), selection: Binding(
                 get: { selected.id }, set: { select($0) }
             )) {
@@ -18,20 +17,23 @@ struct PaperReadingControls: View {
             }
             .labelsHidden().pickerStyle(.menu)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .help(selected.title)
+            .help(localization.text("paper.switch") + ": " + selected.title)
+            .accessibilityLabel(localization.text("paper.switch"))
             .accessibilityIdentifier("paper.switch")
-            Menu {
-                ForEach(sections) { section in
-                    Button(localization.text(section.titleKey)) { jump(section.id) }
+            if !sections.isEmpty {
+                Menu {
+                    ForEach(sections) { section in
+                        Button(localization.text(section.titleKey)) { jump(section.id) }
+                    }
+                } label: {
+                    Label(localization.text("paper.jump"), systemImage: "list.bullet")
+                        .labelStyle(.iconOnly)
                 }
-            } label: {
-                Label(localization.text("paper.jump"), systemImage: "list.bullet")
+                .fixedSize()
+                .help(localization.text("paper.jump"))
+                .accessibilityIdentifier("paper.jump")
             }
-            .fixedSize()
-            .accessibilityIdentifier("paper.jump")
         }
-        .font(.system(size: 13)).controlSize(.small)
-        .frame(minWidth: 320)
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .font(.system(size: 13))
     }
 }

@@ -50,7 +50,8 @@ private struct ReaderReturnProbe: NSViewRepresentable {
         let document = try #require(scroll.documentView)
         let frame = scroll.convert(scroll.bounds, to: host)
         #expect(frame.minY >= -1 && frame.maxY <= host.bounds.maxY + 1)
-        #expect(scroll.bounds.height < host.bounds.height - 70)
+        // Reserve a single toolbar row, not the former stacked report and paper controls.
+        #expect((24...60).contains(host.bounds.height - scroll.bounds.height))
         #expect(document.bounds.width <= scroll.contentView.bounds.width + 1)
         #expect(document.bounds.height > scroll.contentView.bounds.height)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 400))

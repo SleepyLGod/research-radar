@@ -390,7 +390,7 @@
 "paper.open" = "Read paper";
 "paper.claims" = "Verified claims";
 "paper.claims_evidence" = "Verified claims & evidence";
-"paper.evidence" = "Original evidence";
+"paper.evidence" = "Evidence";
 "paper.original" = "View source";
 "paper.sources" = "Additional sources";
 "paper.sources_note" = "Discovered sources, not verified deep reads.";

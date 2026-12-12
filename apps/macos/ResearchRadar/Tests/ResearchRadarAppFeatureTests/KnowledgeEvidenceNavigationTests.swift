@@ -27,17 +27,14 @@ import Testing
         var navigation = WorkspaceNavigation()
         navigation.openKnowledgeEvidence(.init(occurrence: occurrence, reference: reference))
         browser.openLedgerEntry(try #require(navigation.ledgerEntry))
-        #expect(browser.initialEvidenceAnchor == .claim(claim))
-        browser.finishInitialEvidenceNavigation()
-        #expect(browser.initialEvidenceTarget == nil && browser.initialEvidenceClaimIndex == nil)
-        browser.openLedgerEntry(try #require(navigation.ledgerEntry))
+        #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == claim)
         browser.openPaper(1)
-        #expect(browser.initialEvidenceTarget == nil && browser.initialEvidenceClaimIndex == nil)
+        #expect(browser.evidence == nil)
         browser.back()
         #expect(browser.page == .overview)
         browser.openLedgerEntry(.init(reportID: report.id, paperIndex: 0,
             sourceURL: occurrence.sourceURL, evidence: true))
-        #expect(browser.initialEvidenceAnchor == .evidence)
+        #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == nil)
     }
 
     @Test(arguments: [-1, 1, Int.max])
@@ -50,7 +47,7 @@ import Testing
         await browser.load(report: report, workspaceRoot: fixture.workspaceRoot)
         browser.openLedgerEntry(.init(reportID: report.id, paperIndex: 0,
             sourceURL: "https://example.org/paper", evidence: true, evidenceClaimIndex: index))
-        #expect(browser.page == .overview && browser.initialEvidenceTarget == nil)
+        #expect(browser.page == .overview && browser.evidence == nil)
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -79,18 +76,29 @@ import Testing
             appSupportRoot: root, secretStore: AdmissionSecrets())
         let browser = ReportBrowserModel()
         if preloaded { await browser.load(report: report, workspaceRoot: fixture.workspaceRoot) }
-        let host = NSHostingView(rootView: ReportBrowserView(store: store, report: report,
-            localization: LocalizationStore(preference: .simplifiedChinese), presentation: WindowPresentationState(),
-            back: {}, configure: {}, browser: browser, ledgerEntry: entry))
-        host.sizingOptions = []
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 620, height: 520),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = host; window.orderBack(nil)
-        defer { window.orderOut(nil); window.close() }
+        let screen = try #require(NSScreen.main)
+        let anchorWindow = NSWindow(contentRect: .init(x: screen.frame.midX, y: screen.frame.maxY - 30, width: 22, height: 30),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        anchorWindow.isReleasedWhenClosed = false
+        let anchor = NSView(frame: .init(x: 0, y: 0, width: 22, height: 30))
+        anchorWindow.contentView = anchor
+        anchorWindow.orderFront(nil)
+        let coordinator = WindowCoordinator {
+            AnyView(ReportBrowserView(store: store, report: report,
+                localization: LocalizationStore(preference: .simplifiedChinese), presentation: WindowPresentationState(),
+                back: {}, configure: {}, browser: browser, ledgerEntry: entry))
+        }
+        coordinator.attach(to: anchor)
+        coordinator.present(mode: .full, animated: false)
+        coordinator.show()
+        defer { coordinator.close(); anchorWindow.close() }
+        let window = try #require(coordinator.window)
+        let host = coordinator.contentView
         var reachedTarget = false
         for _ in 0..<100 {
             await Task.yield(); host.layoutSubtreeIfNeeded()
-            if let scroll = reportViewDescendants(host).compactMap({ $0 as? NSScrollView }).first,
+            if let sheet = window.attachedSheet?.contentView,
+               let scroll = reportViewDescendants(sheet).compactMap({ $0 as? NSScrollView }).first,
                let document = scroll.documentView {
                 let visibleBottom = scroll.contentView.bounds.maxY
                 reachedTarget = document.bounds.height > 1000 && abs(visibleBottom - document.bounds.height) <= 1
@@ -100,8 +108,22 @@ import Testing
         }
         // The last claim is several viewports below the section header: moving is not enough.
         #expect(browser.selectedPaper?.id == 0)
-        #expect(reachedTarget)
-        #expect(browser.initialEvidenceTarget == nil)
+        #expect(reachedTarget, "The sheet must scroll to the last claim, not just enter the evidence list.")
+        #expect(browser.evidence?.claimIndex == 35)
+        let reader = try #require(reportViewDescendants(host).compactMap { $0 as? NSScrollView }.first)
+        #expect(abs(reader.contentView.bounds.minY) < 1)
+        if !preloaded && !withFigure {
+            try sendEvidenceEscape(to: try #require(window.attachedSheet))
+        } else {
+            browser.evidence = nil
+        }
+        for _ in 0..<50 {
+            if window.attachedSheet == nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(window.attachedSheet == nil)
+        #expect(browser.evidence == nil)
+        #expect(coordinator.popover.isShown)
         #expect(try Data(contentsOf: URL(fileURLWithPath: report.articleDraftPath)) == data)
     }
 }

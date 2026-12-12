@@ -8,7 +8,7 @@ import Testing
 @MainActor @Suite struct PaperLedgerTests {
     @Test(arguments: [(false, false), (false, true), (true, false), (true, true)],
         [AppLanguagePreference.english, .simplifiedChinese])
-    func evidenceEntryScrollsToTheExistingEvidenceSection(
+    func ledgerEvidenceOpensTheSheetWithoutScrollingThePaper(
         setup: (Bool, Bool), language: AppLanguagePreference
     ) async throws {
         let (preloaded, withFigure) = setup
@@ -36,33 +36,24 @@ import Testing
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host; window.orderBack(nil)
         defer { window.orderOut(nil); window.close() }
-        var offset: CGFloat = 0
         for _ in 0..<100 {
             await Task.yield(); host.layoutSubtreeIfNeeded()
-            offset = reportViewDescendants(host).compactMap { $0 as? NSScrollView }
-                .map { $0.contentView.bounds.origin.y }.max() ?? 0
-            if offset > 0 && (!withFigure || ledgerAccessibilityContains(host, text: caption)) { break }
+            if window.attachedSheet != nil && (!withFigure || ledgerAccessibilityContains(host, text: caption)) { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(browser.contents != nil)
         #expect(browser.selectedPaper?.id == 0)
-        #expect(offset > 0)
+        let sheet = try #require(window.attachedSheet?.contentView)
+        #expect(ledgerAccessibilityContains(sheet, text: "Original evidence 42%"))
         if withFigure { #expect(ledgerAccessibilityContains(host, text: caption)) }
         let scroll = try #require(reportViewDescendants(host).compactMap { $0 as? NSScrollView }.first)
-        let document = try #require(scroll.documentView)
-        // This fixture ends in a short evidence section; the viewport must reach it, not just move.
-        #expect(abs(offset + scroll.contentView.bounds.height - document.bounds.height) <= 1)
-        #expect(browser.initialEvidenceTarget == nil)
-
-        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-            wheelCount: 1, wheel1: 10000, wheel2: 0, wheel3: 0))
-        scroll.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        #expect(scroll.contentView.bounds.origin.y == 0)
+        browser.evidence = nil
         for _ in 0..<50 {
-            await Task.yield(); host.layoutSubtreeIfNeeded()
-            if scroll.contentView.bounds.origin.y == 0 { break }
+            if window.attachedSheet == nil { break }
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(scroll.contentView.bounds.origin.y == 0)
+        #expect(window.attachedSheet == nil)
         window.setContentSize(NSSize(width: 540, height: 520))
         for _ in 0..<20 {
             await Task.yield(); host.layoutSubtreeIfNeeded()
@@ -248,11 +239,11 @@ import Testing
             sourceURL: sourceURL, evidence: true)
         browser.openLedgerEntry(entry)
         #expect(browser.selectedPaper?.id == paper.id)
-        #expect(browser.initialEvidenceTarget == paper.id)
+        #expect(browser.evidence?.paper.id == paper.id)
         browser.back()
         browser.openLedgerEntry(.init(reportID: fixture.report.id, paperIndex: paper.id,
             sourceURL: "https://example.org/different-paper", evidence: true))
-        #expect(browser.page == .overview && browser.initialEvidenceTarget == nil)
+        #expect(browser.page == .overview && browser.evidence == nil)
     }
 }
 

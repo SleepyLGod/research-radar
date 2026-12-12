@@ -6,6 +6,74 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct NativeViewTests {
+    @Test func captureReadingLayoutsWhenRequested() async throws {
+        guard let path = ProcessInfo.processInfo.environment["RESEARCH_RADAR_READING_UI_ROOT"],
+              path.hasPrefix("/") else { return }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = try task3Root(), fixture = try ReaderFixture()
+        defer { task3Trash(root); task3Trash(fixture.workspaceRoot) }
+        let saved = fixture.report
+        let title = "MemGuide: Intent-Driven Memory Selection for Goal-Oriented Multi-Session LLM Agents"
+        let report = ReportRecordV1(id: saved.id, topicID: saved.topicID, reportDate: saved.reportDate,
+            runDirectory: saved.runDirectory, articleDraftPath: saved.articleDraftPath,
+            reportHTMLPath: saved.reportHTMLPath, title: title,
+            summary: "检索候选之后，按用户意图筛选记忆。The experiments distinguish retrieval from answer generation.",
+            sourceCount: 12, deepReadCount: 2, publishableClaimCount: 6, deliveries: [], createdAt: saved.createdAt)
+        let claims: [[String: Any]] = (1...36).map { index in
+            ["text": "实验条件 \(index)：分别检查 retrieval recall 和回答表现。", "evidence": [
+                ["source_url": "https://example.org/paper",
+                 "quote": "For each query, the system retrieves a fixed number of candidates before applying an intent filter.",
+                 "location": "Page \(index)"]]]
+        }
+        try paperDraft(overrides: ["title": title, "claims": claims, "reader_explanation": [
+            "core_thesis": "记忆检索不是终点：取回的记录还要经过意图筛选，才能交给生成模型。",
+            "problem_walkthrough": "多轮会话中，检索到的历史记录不一定适用于当前请求。Retrieval recall and answer accuracy measure different things.",
+            "solution_walkthrough": "先从历史中检索 10 条候选，再按当前任务意图过滤。The generator sees only the retained memories.",
+            "experiment_interpretation": "阅读表格时需要区分 top-k、宏平均（macro average）和检索召回。数字示例：42.5%（k = 3）。"
+        ]]).write(to: URL(fileURLWithPath: report.articleDraftPath))
+        for language in [AppLanguagePreference.english, .simplifiedChinese] {
+            let localization = LocalizationStore(preference: language)
+            var config = AppConfigurationDefaults.make(workspaceRoot: fixture.workspaceRoot, codexExecutable: nil)
+            config.topics = [.init(id: saved.topicID, displayName: language == .english ? "Agent memory" : "智能体记忆",
+                researchFocus: "Retrieval, memory selection and evaluation", queries: ["memory"], paperQueries: ["memory"],
+                reportLanguage: .chinese)]
+            let browser = ReportBrowserModel()
+            await browser.load(report: report, workspaceRoot: fixture.workspaceRoot)
+            browser.openPaper(0)
+            for dark in [false, true] {
+                let suffix = "\(language.rawValue)-\(dark ? "dark" : "light").png"
+                let presentation = WindowPresentationState()
+                let store = AppStore(configuration: config, reportSnapshot: .init(reports: [report]),
+                    runtime: .init(onboardingStep: .complete, windowMode: .full,
+                        selectedTopicID: saved.topicID, updatedAt: Date()),
+                    appSupportRoot: root, secretStore: ViewTestSecrets())
+                try await capture(
+                    CompactTodayView(store: store, localization: localization, presentation: presentation)
+                        .background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: 400, height: 480), to: output.appending(path: "compact-" + suffix), dark: dark)
+                try await capture(
+                    FullWorkspaceView(store: store, localization: localization, presentation: presentation)
+                        .background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: 900, height: 660), to: output.appending(path: "overview-" + suffix), dark: dark)
+                try await capture(
+                    ReportBrowserView(store: store, report: report, localization: localization,
+                        presentation: presentation, back: {}, configure: {}, browser: browser),
+                    size: NSSize(width: 540, height: 520), to: output.appending(path: "reader-" + suffix), dark: dark)
+                let paper = try #require(browser.selectedPaper)
+                try await capture(PaperEvidenceSheet(evidence: .init(paper: paper, claimIndex: nil),
+                    localization: localization).background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: 500, height: 440),
+                    to: output.appending(path: "evidence-" + suffix), dark: dark)
+                try await capture(PaperEvidenceSheet(evidence: .init(paper: paper, claimIndex: paper.claims.count - 1),
+                    localization: localization).background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: 500, height: 440),
+                    to: output.appending(path: "evidence-target-" + suffix), dark: dark)
+                #expect(store.jobs.isEmpty)
+            }
+        }
+    }
+
     @Test func capturePaperLedgerWhenRequested() async throws {
         guard let path = ProcessInfo.processInfo.environment["RESEARCH_RADAR_LEDGER_EVIDENCE_ROOT"],
               path.hasPrefix("/") else { return }

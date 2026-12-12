@@ -6,21 +6,26 @@ struct PaperDetailView: View {
     let paper: ReportContents.Paper
     let figures: [PaperFiguresModel.Figure]
     let localization: LocalizationStore
-    @Binding var evidenceExpanded: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(paper.title).font(.system(size: 22, weight: .semibold)).lineSpacing(3)
+            ReadingTypography.text(paper.title, size: 22, title: true).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-            if let url = paper.sourceURL {
-                Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
-                    .font(.system(size: 13))
+            HStack(spacing: 12) {
+                if let version = paper.version {
+                    Text(version).monospacedDigit().foregroundStyle(.secondary)
+                }
+                if let url = paper.sourceURL {
+                    Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
+                }
             }
-        }.padding(.bottom, 4)
+            .font(.system(size: 13))
+        }.padding(.bottom, 8)
         ForEach(paper.paragraphs, id: \.key) { paragraph in
             VStack(alignment: .leading, spacing: 10) {
                 Text(localization.text("paper.\(paragraph.key)")).font(.system(size: 16, weight: .semibold))
-                Text(paragraph.text).font(.system(size: 15)).lineSpacing(6).textSelection(.enabled)
+                    .accessibilityAddTraits(.isHeader)
+                ReadingTypography.text(paragraph.text, size: 15).lineSpacing(6).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }.id(PaperReadingSection.ID.paragraph(paragraph.key))
         }
@@ -30,21 +35,6 @@ struct PaperDetailView: View {
             ForEach(figures) { figure in
                 PaperFigureView(figure: figure, localization: localization)
             }
-        }
-        if !paper.claims.isEmpty {
-            Divider()
-            DisclosureGroup(localization.text("paper.claims_evidence"), isExpanded: $evidenceExpanded) {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(paper.claims.indices, id: \.self) { index in
-                        PaperEvidenceView(claim: paper.claims[index], localization: localization)
-                            .id(PaperReadingSection.ID.claim(index))
-                    }
-                }.padding(.top, 12)
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("paper.claims_evidence")
-            .id(PaperReadingSection.ID.evidence)
         }
     }
 }

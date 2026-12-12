@@ -11,14 +11,13 @@ enum ReportHeading {
 }
 
 struct PaperReadingSection: Identifiable {
-    enum ID: Hashable { case paragraph(String), figures, evidence, claim(Int) }
+    enum ID: Hashable { case paragraph(String), figures }
     let id: ID
 
     var titleKey: String {
         switch id {
         case .paragraph(let key): "paper.\(key)"
         case .figures: "paper.figures"
-        case .evidence, .claim: "paper.claims_evidence"
         }
     }
 }
@@ -41,7 +40,6 @@ extension ReportContents.Paper {
     func readingSections(hasAvailableFigures: Bool = false) -> [PaperReadingSection] {
         var sections = paragraphs.map { PaperReadingSection(id: .paragraph($0.key)) }
         if hasAvailableFigures && !figures.isEmpty { sections.append(.init(id: .figures)) }
-        if !claims.isEmpty { sections.append(.init(id: .evidence)) }
         return sections
     }
 }

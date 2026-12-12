@@ -5,27 +5,9 @@ import ResearchRadarCore
 struct ResearchProgressPresentation: Equatable {
     enum StepState { case unreported, current, stopping, stopped }
 
-    struct Step: Equatable, Identifiable {
+    struct Step: Equatable {
         let stage: ResearchStage
         let state: StepState
-        var id: ResearchStage { stage }
-        var symbol: String {
-            if state == .stopped { return "exclamationmark.circle" }
-            switch stage {
-            case .discovery: return "sparkle.magnifyingglass"
-            case .reading: return "book"
-            case .verification: return "checkmark.shield"
-            case .composition: return "doc.text"
-            }
-        }
-        var statusKey: String? {
-            switch state {
-            case .unreported: nil
-            case .current: "timeline.current"
-            case .stopping: "today.cancelling"
-            case .stopped: "timeline.stopped"
-            }
-        }
     }
 
     let isActive: Bool
