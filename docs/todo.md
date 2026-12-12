@@ -21,8 +21,22 @@ published v0.3.0b1 App/DMG. Earlier dated checkpoints below describe their own r
   for the exact Reader, Verifier and, for Chinese reports, Writer models. The built-in Codex
   verifier moved to GPT-6 Luna earlier in this branch. The later role picker does not switch
   users to the example three-model combination.
-- **Next:** review the source PR. Keep the manual App checks below and any fresh live
-  acceptance separate from this offline handoff. Merge and release are separate decisions.
+- **Research cleanup (offline, compared with `d418535`):** LongMemEval, MemGuide,
+  MemConflict and LOTUS retained the same anchor resolutions for all 344 saved claims.
+  LOTUS c28 (accuracy at equal latency) became eligible for review, not approved by
+  matching the quote. A simulated rejection kept it out. The 225 saved LongMemEval
+  and LOTUS decisions decoded identically. A legacy two-paper draft rendered unchanged
+  and still populated the ledger; an unversioned receipt was not accepted for reuse.
+- **Pre-merge checks:** 2,640 regular Python tests, both separately enabled frozen tests
+  and 424 Swift tests passed. Ruff, privacy and diff checks passed. An isolated
+  copy of the native App with the rebuilt offline engine generated one scheduled report;
+  restarting preserved the index and did not duplicate jobs. Delivery was simulated.
+  For this native test, use the Swift fixture with a local provider and all five daily
+  routes. The Python-only config lacks required topic fields; empty routes prevent scheduling.
+- **Next:** review the latest PR checks and outstanding feedback before deciding on merge.
+  Hosted tests cover reading, evidence navigation, model settings, window placement and graph
+  state. Physical input (including evidence clicks and focus return), VoiceOver and real
+  display changes still need manual checks. No live run, daily App update or release here.
 
 ### Research acceptance history and limits
 
