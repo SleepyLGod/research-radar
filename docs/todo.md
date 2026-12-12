@@ -7,6 +7,25 @@ drive the research model.
 
 ## Current State
 
+**PR #3 review handoff (2026-12-12).** The source branch covers research and publication,
+the native reader and topic workspace, and model configuration. It does not replace the
+published v0.3.0b1 App/DMG. Earlier dated checkpoints below describe their own revisions.
+
+- **Offline checks at `0fd762b`:** 2,648 regular Python tests passed. Both opt-in frozen
+  integrations also passed separately with the test engine after allowing the harness to
+  sample its child process. Swift: 424 tests in 77 suites passed. Ruff, privacy, branch
+  diff checks and local bundle signature verification passed. The isolated engine exercised
+  a synthetic PDF, report generation and simulated delivery. The production engine passed
+  local preflight only. No live research, actual delivery or release was part of this review.
+- **Upgrade note:** check [full-paper limits](usage.md#complete-reader-input-unreleased-source)
+  for the exact Reader, Verifier and, for Chinese reports, Writer models. The built-in Codex
+  verifier moved to GPT-6 Luna earlier in this branch. The later role picker does not switch
+  users to the example three-model combination.
+- **Next:** review the source PR. Keep the manual App checks below and any fresh live
+  acceptance separate from this offline handoff. Merge and release are separate decisions.
+
+### Research acceptance history and limits
+
 2026-11-18 follow-up (unreleased): FrugalGPT v1 passed the revised Reader contract and ran
 fact review, but stopped before Chinese writing. Replaying the saved decisions separates
 37 verified facts from four experimental result groups missing approved support. The source
@@ -83,14 +102,11 @@ App/DMG has not been rebuilt with them.
   [implementation and offline acceptance](superpowers/plans/2026-11-07-knowledge-material-coverage.md).
 - **Manual App checks deferred:** VoiceOver, multiple displays, accessibility appearance,
   and help dismissal/focus remain open; offline tests do not replace them.
-- **Offline App/material-coverage verification:** scoped bridge/native reads have
+- **Earlier App/material-coverage verification:** scoped bridge/native reads have
   regressions, including invalidation while the ledger read is pending and retention of the
   existing graph/camera. Full Python: 2,540 passed, two existing opt-in frozen-engine tests
   skipped; Swift: 414 tests in 76 suites passed. Ruff, privacy, diff, bundle/signature checks and
   independent read-only review passed. Original reports remain unchanged; no live call was made.
-- **Next:** verify the PR checks and review the unreleased change set before any merge or
-  package update. Fresh same-version normal CLI/App acceptance and the c35 table-input repair
-  remain separate scopes. This roadmap does not authorize paid reruns, delivery or a release.
 
 See [current report quality and checks](chinese-publication.md),
 [Reader contract and acceptance](reader-output-reliability.md), and the
@@ -177,7 +193,7 @@ where the result may not generalize?
   without clicks. Keep editorial mockups and manual PDF crops out of publication; they do
   not demonstrate automatic extraction, native implementation or WeChat delivery.
 
-### Next: Normal-Configuration Research Acceptance
+### Normal-Configuration Research Acceptance
 
 1. Offline source close-out is complete. Keep source changes separate from installed packages,
    developer caches and private artifacts.
@@ -198,7 +214,7 @@ Do not rerun the paper just to fill these gaps.
 The [earlier model-evaluation roadmap](acceptance-history.md#earlier-model-evaluation-roadmap-2026-10-29)
 is retained for background, not as a requirement to repeat completed tests.
 
-### Research Workspace: Next Product Slice (2026-10-27)
+### Research Workspace: Earlier Plan and Checkpoints (2026-10-27)
 
 - The native overview, paper previews, reading navigation and source-evidence views are already
   implemented in PR #3. Do not repeatedly reopen accepted presentation work as a prerequisite for
@@ -1666,12 +1682,13 @@ alone is not treated as proof that the frozen research engine can produce a repo
 
 ## Near-Term Execution Order
 
-1. Finish source review and offline closeout. The saved-material pair is complete; the next live
-   gate is normal-configuration CLI discovery/Reader-to-report acceptance, not another replay
-   of the same final paragraphs. Agree routes, budget and known capacity evidence beforehand;
-   do not present conservative byte estimates as exact token counts or a runtime measurement.
-2. After normal CLI acceptance, consider broader agent-memory and semantic-query-processing
-   evaluation as a separate task. Earlier approvals do not authorize another live batch.
-3. Evaluate a small NVIDIA-hosted candidate set before recommending or automating model selection.
-4. Revisit report-scope controls, incremental/automatic organization and periodic consolidation only
-   as separately scoped tasks. Weekly and additional scheduled delivery remain lower-priority work.
+1. Review PR #3 against the source and upgrade notes above. Fix only confirmed regressions.
+   Do not require a complete report for every historical sample before merging.
+2. Before a new beta, check the native reading flow with physical input, VoiceOver, display
+   changes, accessibility appearance and focus return. Decide separately whether fresh
+   normal-configuration CLI/App evidence is needed. Agree routes and budget before any live run;
+   byte estimates are not measured token counts. Packaging and publication need separate approval.
+3. Keep the daily partial-report decision, the LOTUS c35 table mapping and the four DocETL
+   comparisons separate from review. Revisit missing evidence when it affects a research decision.
+4. Defer broader topic and provider comparisons, automated model selection, incremental knowledge
+   organization, periodic consolidation and additional scheduled delivery.
