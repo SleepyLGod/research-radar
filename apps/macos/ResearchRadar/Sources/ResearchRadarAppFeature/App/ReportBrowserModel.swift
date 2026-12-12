@@ -7,6 +7,8 @@ import ResearchRadarCore
     struct EvidencePresentation: Identifiable {
         let paper: ReportContents.Paper
         let claimIndex: Int?
+        var citation: ReportContents.Citation?
+        var claimIndices: [Int] { citation?.claimIndices ?? Array(paper.claims.indices) }
         var id: Int { paper.id }
     }
 

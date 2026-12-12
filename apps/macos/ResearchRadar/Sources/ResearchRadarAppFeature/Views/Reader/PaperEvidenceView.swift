@@ -9,8 +9,13 @@ struct PaperEvidenceSheet: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("paper.claims_evidence")).font(.radar(13, bold: true))
-                        .accessibilityAddTraits(.isHeader)
+                    HStack {
+                        if let citation = evidence.citation {
+                            Text("[\(citation.number)]").foregroundStyle(.tint)
+                        }
+                        Text(localization.text("paper.claims_evidence"))
+                    }
+                    .font(.radar(13, bold: true)).accessibilityAddTraits(.isHeader)
                     Text(evidence.paper.title).font(.radar(12)).foregroundStyle(.secondary)
                         .lineLimit(2).help(evidence.paper.title)
                 }
@@ -28,12 +33,13 @@ struct PaperEvidenceSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        ForEach(evidence.paper.claims.indices, id: \.self) { index in
+                        let indices = evidence.claimIndices
+                        ForEach(indices, id: \.self) { index in
                             VStack(alignment: .leading, spacing: 20) {
-                                if index > evidence.paper.claims.startIndex { Divider() }
+                                if index != indices.first { Divider() }
                                 PaperEvidenceView(claim: evidence.paper.claims[index], localization: localization)
                                     .overlay(alignment: .leading) {
-                                        if evidence.claimIndex == index {
+                                        if evidence.citation != nil || evidence.claimIndex == index {
                                             Capsule().fill(.tint).frame(width: 3)
                                                 .offset(x: -10).accessibilityHidden(true)
                                         }

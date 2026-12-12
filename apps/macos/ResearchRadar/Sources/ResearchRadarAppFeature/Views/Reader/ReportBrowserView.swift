@@ -57,7 +57,9 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             if let paper = browser.selectedPaper {
-                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization)
+                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization) { citation in
+                                    browser.evidence = .init(paper: paper, claimIndex: nil, citation: citation)
+                                }
                             } else {
                                 overview
                             }

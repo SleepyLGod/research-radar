@@ -6,6 +6,7 @@ struct PaperDetailView: View {
     let paper: ReportContents.Paper
     let figures: [PaperFiguresModel.Figure]
     let localization: LocalizationStore
+    let showCitation: (ReportContents.Citation) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -25,8 +26,24 @@ struct PaperDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(localization.text("paper.\(paragraph.key)")).font(.radar(16, bold: true))
                     .accessibilityAddTraits(.isHeader)
-                ReadingTypography.text(paragraph.text, size: 15).lineSpacing(6).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(paragraph.blocks.indices, id: \.self) { index in
+                    let block = paragraph.blocks[index]
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ReadingTypography.text(block.text, size: 15).lineSpacing(6).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let citation = block.citation {
+                            let label = "\(localization.text("paper.evidence")) \(citation.number)"
+                            Button { showCitation(citation) } label: {
+                                Text("[\(citation.number)]").font(.radar(12))
+                                    .frame(width: 36, height: 22).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.tint)
+                            .help(label).accessibilityLabel(label)
+                            .accessibilityIdentifier("paper.citation.\(citation.number)")
+                        }
+                    }
+                }
             }.id(PaperReadingSection.ID.paragraph(paragraph.key))
         }
         if !figures.isEmpty {

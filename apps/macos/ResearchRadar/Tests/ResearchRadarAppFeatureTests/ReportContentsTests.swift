@@ -5,6 +5,32 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 struct ReportContentsTests {
+    @Test func paragraphCitationsKeepReviewedGroupsAndPaperLocalOrder() throws {
+        let data = paperDraft(overrides: [
+            "claims": (0...2).map { ["text": "Fact \($0)", "evidence": [["quote": "Source \($0)"]]] as [String: Any] },
+            "reader_explanation": ["core_thesis": "First", "experiment_interpretation": "Second\n\nThird"],
+            "reader_citations": ["core_thesis": [[2, 0]], "experiment_interpretation": [[1], [0, 2]]]
+        ])
+        let papers = try ReportContents.decode(data, topicID: "reader").papers
+        let links = papers[0].paragraphs.flatMap(\.blocks).compactMap(\.citation)
+        #expect(links.map(\.number) == [1, 2, 3])
+        #expect(links.map(\.claimIndices) == [[2, 0], [1], [0, 2]])
+        #expect(papers[1].paragraphs.flatMap(\.blocks).compactMap(\.citation).isEmpty)
+    }
+
+    @Test func invalidOrAbsentLinksLeaveTextReadableWithoutInventingEvidence() throws {
+        for groups in [[], [[0], [0]], [[0, 1]], [[-1]], [[0, 0]]] as [[[Int]]] {
+            let data = paperDraft(overrides: [
+                "reader_explanation": ["core_thesis": "Retained"],
+                "reader_citations": ["core_thesis": groups, "solution_walkthrough": [[0]]],
+                "solution": ["core": "Legacy"]
+            ])
+            let blocks = try ReportContents.decode(data, topicID: "reader").papers[0].paragraphs.flatMap(\.blocks)
+            #expect(blocks.map(\.text) == ["Retained", "Legacy"])
+            #expect(blocks.compactMap(\.citation).isEmpty)
+        }
+    }
+
     @Test func figureKeepsItsExplanationAndBothDistinctCaptions() throws {
         let paper = try ReportContents.decode(paperDraft(overrides: ["figures": [[
             "relative_path": "figures/pixel.png", "caption": "Architecture 42%",

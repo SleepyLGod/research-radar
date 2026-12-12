@@ -48,9 +48,20 @@ struct ReportContents: Sendable {
         }
     }
 
+    struct Citation: Sendable {
+        let number: Int
+        let claimIndices: [Int]
+    }
+
     struct Paragraph: Sendable {
+        struct Block: Sendable {
+            let text: String
+            let citation: Citation?
+        }
+
         let key: String
         let text: String
+        let blocks: [Block]
     }
 
     struct Paper: Identifiable, Sendable {
@@ -88,33 +99,46 @@ struct ReportContents: Sendable {
             guard !entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   !entry.claims.isEmpty, entry.claims.allSatisfy({ !$0.text.isEmpty }) else { return nil }
             let explanation = (entry.readerExplanation ?? [:]).compactMapValues(nonempty)
-            let values: [(String, String?)] = [
-                ("context", explanation["opening_context"]),
-                ("thesis", explanation["core_thesis"] ?? nonempty(entry.essence)),
-                ("problem", explanation["problem_walkthrough"] ?? entry.problem?.core),
-                ("why_it_matters", entry.problem?.whyItMatters),
-                ("assumptions", listText(entry.problem?.hiddenAssumptions)),
-                ("method", explanation["solution_walkthrough"] ?? entry.solution?.core),
-                ("mechanism", entry.solution?.mechanism),
-                ("experiments", explanation["experiment_interpretation"] ?? entry.experiments?.summary),
-                ("related", explanation["related_work_context"] ?? entry.relatedWork?.novelty),
-                ("prior_work", listText(entry.relatedWork?.priorWork)),
-                ("repackaging_risk", entry.relatedWork?.repackagingRisk),
-                ("limitations", explanation["limitations_discussion"] ?? entry.limitations?.explicitLimitations?.joined(separator: "\n\n")),
-                ("inferred_weaknesses", listText(entry.limitations?.inferredWeaknesses)),
-                ("future_work", listText(entry.limitations?.futureWork)),
-                ("assessment", explanation["reader_takeaway"] == nil ? nil : entry.criticalAssessment?.bottomLine),
-                ("overclaiming_risk", entry.criticalAssessment?.overclaimingRisk),
-                ("weak_evaluations", listText(entry.criticalAssessment?.weakEvaluations)),
-                ("missing_ablations", listText(entry.criticalAssessment?.missingAblations)),
-                ("example", explanation["plain_language_story"] ?? entry.plainLanguageExample),
-                ("takeaway", explanation["reader_takeaway"] ?? entry.criticalAssessment?.bottomLine)
+            let values: [(String, String?, String?)] = [
+                ("context", "opening_context", nil),
+                ("thesis", "core_thesis", nonempty(entry.essence)),
+                ("problem", "problem_walkthrough", entry.problem?.core),
+                ("why_it_matters", nil, entry.problem?.whyItMatters),
+                ("assumptions", nil, listText(entry.problem?.hiddenAssumptions)),
+                ("method", "solution_walkthrough", entry.solution?.core),
+                ("mechanism", nil, entry.solution?.mechanism),
+                ("experiments", "experiment_interpretation", entry.experiments?.summary),
+                ("related", "related_work_context", entry.relatedWork?.novelty),
+                ("prior_work", nil, listText(entry.relatedWork?.priorWork)),
+                ("repackaging_risk", nil, entry.relatedWork?.repackagingRisk),
+                ("limitations", "limitations_discussion", entry.limitations?.explicitLimitations?.joined(separator: "\n\n")),
+                ("inferred_weaknesses", nil, listText(entry.limitations?.inferredWeaknesses)),
+                ("future_work", nil, listText(entry.limitations?.futureWork)),
+                ("assessment", nil, explanation["reader_takeaway"] == nil ? nil : entry.criticalAssessment?.bottomLine),
+                ("overclaiming_risk", nil, entry.criticalAssessment?.overclaimingRisk),
+                ("weak_evaluations", nil, listText(entry.criticalAssessment?.weakEvaluations)),
+                ("missing_ablations", nil, listText(entry.criticalAssessment?.missingAblations)),
+                ("example", "plain_language_story", entry.plainLanguageExample),
+                ("takeaway", "reader_takeaway", entry.criticalAssessment?.bottomLine)
             ]
             var seen = Set<String>()
-            let paragraphs = values.compactMap { key, text -> Paragraph? in
-                guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !text.isEmpty, seen.insert(text).inserted else { return nil }
-                return Paragraph(key: key, text: text)
+            var number = 0
+            let paragraphs = values.compactMap { key, field, fallback -> Paragraph? in
+                let prose = field.flatMap { explanation[$0] }
+                guard let text = prose ?? nonempty(fallback), seen.insert(text).inserted else { return nil }
+                let parts = text.components(separatedBy: "\n\n")
+                guard let field, prose != nil, let refs = entry.readerCitations?[field],
+                      parts.count == refs.count else {
+                    return Paragraph(key: key, text: text, blocks: [.init(text: text, citation: nil)])
+                }
+                let blocks = zip(parts, refs).map { part, indices -> Paragraph.Block in
+                    guard !indices.isEmpty, Set(indices).count == indices.count,
+                          indices.allSatisfy({ entry.claims.indices.contains($0) && !entry.claims[$0].evidence.isEmpty })
+                    else { return .init(text: part, citation: nil) }
+                    number += 1
+                    return .init(text: part, citation: Citation(number: number, claimIndices: indices))
+                }
+                return Paragraph(key: key, text: text, blocks: blocks)
             }
             return Paper(id: index, title: entry.title,
                 summary: explanation["core_thesis"] ?? nonempty(entry.essence) ?? entry.claims[0].text,
@@ -175,6 +199,7 @@ struct ReportContents: Sendable {
         let source: Source?
         let essence: String?
         let readerExplanation: [String: String]?
+        let readerCitations: [String: [[Int]]]?
         let problem: Fields?
         let solution: Fields?
         let experiments: Fields?
