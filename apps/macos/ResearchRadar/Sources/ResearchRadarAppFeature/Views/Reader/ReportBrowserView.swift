@@ -113,7 +113,7 @@ struct ReportBrowserView: View {
                 }
             } else {
                 Spacer(minLength: 8)
-                Text(report.reportDate).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                Text(report.reportDate).font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
             }
             if browser.page != .fullReport {
                 Button { browser.page = .fullReport } label: {
@@ -130,13 +130,13 @@ struct ReportBrowserView: View {
     @ViewBuilder private var overview: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ReportHeading.title(report: report, topic: store.selectedTopic))
-                .font(.system(size: 18, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-            Text(report.summary).font(.system(size: 13)).foregroundStyle(.secondary)
+                .font(.radar(18, bold: true)).fixedSize(horizontal: false, vertical: true)
+            Text(report.summary).font(.radar(13)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let contents = browser.contents {
             if !contents.papers.isEmpty {
-                Text(localization.text("paper.deep_reads")).font(.system(size: 14, weight: .semibold))
+                Text(localization.text("paper.deep_reads")).font(.radar(14, bold: true))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                     ForEach(contents.papers) { paper in
                         Button { browser.openPaper(paper.id) } label: {
@@ -147,13 +147,13 @@ struct ReportBrowserView: View {
                     }
                 }
             } else {
-                Text(localization.text("paper.no_deep_reads")).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(localization.text("paper.no_deep_reads")).font(.radar(13)).foregroundStyle(.secondary)
             }
             if !contents.sources.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(localization.text("paper.sources")).font(.system(size: 14, weight: .semibold))
-                    Text(localization.text("paper.sources_note")).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(localization.text("paper.sources")).font(.radar(14, bold: true))
+                    Text(localization.text("paper.sources_note")).font(.radar(12)).foregroundStyle(.secondary)
                 }
                 ForEach(contents.sources.indices, id: \.self) { index in
                     let source = contents.sources[index]
@@ -162,23 +162,23 @@ struct ReportBrowserView: View {
                             Link(source.title ?? "", destination: url)
                         } else { Text(source.title ?? "") }
                         if let gist = source.gist, !gist.isEmpty {
-                            Text(gist).font(.system(size: 13)).foregroundStyle(.secondary)
+                            Text(gist).font(.radar(13)).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else if browser.loadFailed {
             Label(localization.text("paper.unavailable"), systemImage: "doc.text.magnifyingglass")
-                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .font(.radar(13)).foregroundStyle(.secondary)
         } else {
             ProgressView().controlSize(.small)
         }
         Divider()
         DisclosureGroup(localization.text("paper.report_info")) {
-            Text(report.title).font(.system(size: 13)).textSelection(.enabled)
+            Text(report.title).font(.radar(13)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-        }.font(.system(size: 12)).foregroundStyle(.secondary)
+        }.font(.radar(12)).foregroundStyle(.secondary)
     }
 }
 
@@ -191,13 +191,13 @@ private struct PaperPreviewView: View {
             HStack {
                 Label(localization.text("paper.deep_read"), systemImage: "doc.text.magnifyingglass")
                 Spacer()
-                if let version = paper.version { Text(version).monospaced() }
-            }.font(.system(size: 12)).foregroundStyle(.secondary)
-            Text(paper.title).font(.system(size: 15, weight: .semibold))
+                if let version = paper.version { Text(version) }
+            }.font(.radar(12)).foregroundStyle(.secondary)
+            Text(paper.title).font(.radar(15, bold: true))
                 .foregroundStyle(.primary).lineLimit(3).help(paper.title)
             VStack(alignment: .leading, spacing: 5) {
-                Text(localization.text(paper.preview.titleKey)).font(.system(size: 12, weight: .medium))
-                Text(paper.preview.text).font(.system(size: 14)).foregroundStyle(.primary)
+                Text(localization.text(paper.preview.titleKey)).font(.radar(12, bold: true))
+                Text(paper.preview.text).font(.radar(14)).foregroundStyle(.primary)
                 .lineLimit(3).multilineTextAlignment(.leading)
             }.foregroundStyle(.secondary)
             Spacer(minLength: 0)
@@ -208,7 +208,7 @@ private struct PaperPreviewView: View {
                 }.foregroundStyle(.secondary).help(localization.text("paper.claims_hint"))
                 Spacer()
                 Label(localization.text("paper.open"), systemImage: "arrow.right").foregroundStyle(.tint)
-            }.font(.system(size: 12))
+            }.font(.radar(12))
         }
         .multilineTextAlignment(.leading).padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

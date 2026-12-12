@@ -42,7 +42,7 @@ struct ReportWeChatView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: 12)).padding(.horizontal, 16).padding(.vertical, 10)
+        .font(.radar(12)).padding(.horizontal, 16).padding(.vertical, 10)
         .sheet(item: $confirmation) { value in
             WeChatDraftConfirmationView(confirmation: value, localization: localization,
                 cancel: { confirmation = nil }, create: {
@@ -62,7 +62,7 @@ struct WeChatDraftConfirmationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(localization.text("wechat.confirm_title"), systemImage: "doc.badge.plus").font(.headline)
+            Label(localization.text("wechat.confirm_title"), systemImage: "doc.badge.plus").font(.radar(13, bold: true))
             Text(confirmation.report.title).fixedSize(horizontal: false, vertical: true)
             LabeledContent(localization.text("label.author")) {
                 Text(confirmation.settings.author.isEmpty ? "ResearchRadar" : confirmation.settings.author)
@@ -85,6 +85,6 @@ struct WeChatDraftConfirmationView: View {
                     .keyboardShortcut(.defaultAction).accessibilityIdentifier("wechat.confirm_create")
             }
         }
-        .font(.system(size: 13)).padding(20).frame(width: 420)
+        .font(.radar(13)).padding(20).frame(width: 420)
     }
 }

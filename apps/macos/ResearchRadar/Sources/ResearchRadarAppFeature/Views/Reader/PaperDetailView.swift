@@ -19,18 +19,18 @@ struct PaperDetailView: View {
                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
                 }
             }
-            .font(.system(size: 13))
+            .font(.radar(13))
         }.padding(.bottom, 8)
         ForEach(paper.paragraphs, id: \.key) { paragraph in
             VStack(alignment: .leading, spacing: 10) {
-                Text(localization.text("paper.\(paragraph.key)")).font(.system(size: 16, weight: .semibold))
+                Text(localization.text("paper.\(paragraph.key)")).font(.radar(16, bold: true))
                     .accessibilityAddTraits(.isHeader)
                 ReadingTypography.text(paragraph.text, size: 15).lineSpacing(6).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }.id(PaperReadingSection.ID.paragraph(paragraph.key))
         }
         if !figures.isEmpty {
-            Text(localization.text("paper.figures")).font(.system(size: 16, weight: .semibold))
+            Text(localization.text("paper.figures")).font(.radar(16, bold: true))
                 .id(PaperReadingSection.ID.figures)
             ForEach(figures) { figure in
                 PaperFigureView(figure: figure, localization: localization)
@@ -46,17 +46,17 @@ private struct PaperFigureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(nsImage: figure.image).resizable().scaledToFit().accessibilityLabel(figure.content.displayCaption)
-            Text(figure.content.displayCaption).font(.system(size: 13)).textSelection(.enabled)
+            Text(figure.content.displayCaption).font(.radar(13)).textSelection(.enabled)
             if let explanation = figure.content.explanation, !explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(explanation).font(.system(size: 14)).lineSpacing(5).textSelection(.enabled)
+                Text(explanation).font(.radar(14)).lineSpacing(5).textSelection(.enabled)
             }
             if let original = figure.content.originalCaption {
                 DisclosureGroup(localization.text("paper.original_caption")) {
-                    Text(original).font(.system(size: 13)).textSelection(.enabled)
+                    Text(original).font(.radar(13)).textSelection(.enabled)
                 }
             }
             if let attribution = figure.content.attribution {
-                Text(attribution).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(attribution).font(.radar(12)).foregroundStyle(.secondary)
             }
         }
     }

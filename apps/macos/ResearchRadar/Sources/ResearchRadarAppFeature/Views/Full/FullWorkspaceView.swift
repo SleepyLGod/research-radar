@@ -65,7 +65,7 @@ struct FullWorkspaceView: View {
                 .help(localization.text("action.toggle_sidebar"))
                 .accessibilityLabel(localization.text("action.toggle_sidebar"))
                 Text(localization.text("nav.\(navigation.section.rawValue)"))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.radar(13, bold: true))
                 Spacer()
                 Button {
                     if store.performAction({ try store.setWindowMode(.compact) }) {
@@ -81,15 +81,14 @@ struct FullWorkspaceView: View {
             Divider()
             NavigationSplitView(columnVisibility: $columns) {
                 List(WorkspaceSection.allCases, selection: $navigation.section) { section in
-                    Label(localization.text("nav.\(section.rawValue)"), systemImage: section.symbol)
-                        .padding(.vertical, 2)
-                        .tag(section)
+                    HStack(spacing: 8) {
+                        Image(systemName: section.symbol).frame(width: 16).accessibilityHidden(true)
+                        Text(localization.text("nav.\(section.rawValue)")).font(.radar(13))
+                    }
+                    .padding(.vertical, 2)
+                    .tag(section)
                 }
                 .navigationSplitViewColumnWidth(min: 155, ideal: 180, max: 220)
-                .safeAreaInset(edge: .bottom) {
-                    Label("ResearchRadar", systemImage: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 12)).foregroundStyle(.secondary).padding(12)
-                }
             } detail: {
                 detail
                     .background(Color(nsColor: .textBackgroundColor))
@@ -184,13 +183,13 @@ private struct ReportListView: View {
                 List(reports) { report in
                     Button { open(report) } label: {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(report.reportDate).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-                            Text(ReportHeading.title(report: report, topic: store.selectedTopic)).font(.headline).foregroundStyle(.primary)
+                            Text(report.reportDate).font(.radar(12)).foregroundStyle(.secondary)
+                            Text(ReportHeading.title(report: report, topic: store.selectedTopic)).font(.radar(13, bold: true)).foregroundStyle(.primary)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Text(report.summary).font(.callout).foregroundStyle(.secondary)
+                            Text(report.summary).font(.radar(12)).foregroundStyle(.secondary)
                                 .lineLimit(2).multilineTextAlignment(.leading)
                             Label(localization.text("action.open_report"), systemImage: "arrow.up.right")
-                                .font(.callout).foregroundStyle(.blue)
+                                .font(.radar(12)).foregroundStyle(.blue)
                         }.padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(.plain)
                 }.listStyle(.inset)

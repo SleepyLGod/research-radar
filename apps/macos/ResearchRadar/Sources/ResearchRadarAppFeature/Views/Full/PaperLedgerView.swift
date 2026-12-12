@@ -50,15 +50,15 @@ struct PaperLedgerView: View {
             Divider()
             if let key = model.errorKey {
                 Label(localization.text(key), systemImage: "exclamationmark.circle")
-                    .font(.system(size: 13)).foregroundStyle(.secondary).padding(12)
+                    .font(.radar(13)).foregroundStyle(.secondary).padding(12)
             }
             if model.snapshot?.unavailableReports.isEmpty == false {
                 Label(localization.text("ledger.partial"), systemImage: "doc.badge.ellipsis")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 8)
+                    .font(.radar(12)).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 8)
             }
             if model.topicID != store.selectedTopic?.id {
                 if store.behaviorChangesBlocked {
-                    Text(localization.text("ledger.busy")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text(localization.text("ledger.busy")).font(.radar(13)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -153,7 +153,7 @@ struct PaperLedgerView: View {
                 List(model.papers) { paper in
                     Button { model.select(paper.id) } label: {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(paper.title).font(.system(size: 15, weight: .semibold))
+                            Text(paper.title).font(.radar(15, bold: true))
                                 .foregroundStyle(.primary).lineLimit(3).help(paper.title)
                             HStack {
                                 Label(localization.text(paper.hasPublicReading ? "ledger.reading" : "ledger.source_only"),
@@ -162,7 +162,7 @@ struct PaperLedgerView: View {
                                 Text([paper.firstIncluded, paper.lastIncluded].compactMap { $0 }
                                     .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined(separator: " – "))
                                     .monospacedDigit()
-                            }.font(.system(size: 12)).foregroundStyle(.secondary)
+                            }.font(.radar(12)).foregroundStyle(.secondary)
                         }.padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(.plain)
                 }.listStyle(.inset)
@@ -178,24 +178,24 @@ struct PaperLedgerView: View {
             }.padding(.horizontal, 20).padding(.vertical, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(paper.title).font(.system(size: 20, weight: .semibold)).textSelection(.enabled)
+                    Text(paper.title).font(.radar(20, bold: true)).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach(paper.occurrences) { occurrence in
                         VStack(alignment: .leading, spacing: 12) {
                             Divider()
                             HStack {
                                 Text(occurrence.reportDate).monospacedDigit()
-                                Text(occurrence.version ?? localization.text("ledger.version_unknown")).monospaced()
+                                Text(occurrence.version ?? localization.text("ledger.version_unknown"))
                                 Spacer()
                                 Text(localization.text(occurrence.paperIndex == nil ? "ledger.source_only" : "ledger.reading"))
-                            }.font(.system(size: 12)).foregroundStyle(.secondary)
+                            }.font(.radar(12)).foregroundStyle(.secondary)
                             if occurrence.paperIndex != nil, let topicID = store.selectedTopic?.id {
                                 let status = knowledge.paperCoverage(topicID: topicID, paperID: paper.id, version: occurrence.version)?.status
                                 Label(localization.text(status?.localizationKey ?? "knowledge.coverage.unknown"),
                                     systemImage: status == .included ? "checkmark.circle" : "circle.dotted")
-                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                                    .font(.radar(12)).foregroundStyle(.secondary)
                             }
-                            if occurrence.title != paper.title { Text(occurrence.title).font(.system(size: 14)) }
+                            if occurrence.title != paper.title { Text(occurrence.title).font(.radar(14)) }
                             HStack(spacing: 16) {
                                 Button(localization.text("ledger.report")) { open(occurrence, false, false) }
                                 if occurrence.paperIndex != nil {

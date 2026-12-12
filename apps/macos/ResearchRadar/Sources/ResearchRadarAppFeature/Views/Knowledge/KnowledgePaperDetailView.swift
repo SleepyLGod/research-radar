@@ -22,9 +22,9 @@ struct KnowledgePaperDetailView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(paper.title).font(.system(size: 20, weight: .semibold))
+                        Text(paper.title).font(.radar(20, bold: true))
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        if let version = paper.version { Text(version).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary) }
+                        if let version = paper.version { Text(version).font(.radar(12)).foregroundStyle(.secondary) }
                         ForEach(Array(paper.keywords.enumerated()), id: \.offset) { _, keyword in
                             KnowledgeReferencesView(ids: keyword.refIDs, graph: graph,
                                 localization: localization, label: keyword.label)
@@ -35,11 +35,11 @@ struct KnowledgePaperDetailView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 Divider()
                                 HStack {
-                                    Text(group.label).font(.system(size: 15, weight: .semibold))
+                                    Text(group.label).font(.radar(15, bold: true))
                                     Spacer()
-                                    Text(localization.text("graph.group_interpretation")).font(.system(size: 12)).foregroundStyle(.secondary)
+                                    Text(localization.text("graph.group_interpretation")).font(.radar(12)).foregroundStyle(.secondary)
                                 }
-                                Text(member.reason).font(.system(size: 14)).lineSpacing(4).textSelection(.enabled)
+                                Text(member.reason).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                                 KnowledgeReferencesView(ids: member.refIDs, graph: graph, localization: localization)
                             }
                         }
@@ -48,13 +48,13 @@ struct KnowledgePaperDetailView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Divider()
                             HStack(alignment: .firstTextBaseline) {
-                                Text(feature.name).font(.system(size: 15, weight: .semibold))
+                                Text(feature.name).font(.radar(15, bold: true))
                                 Spacer()
                                 Text(localization.text("graph.basis.\(feature.basis.rawValue)"))
-                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                                    .font(.radar(12)).foregroundStyle(.secondary)
                             }
                             Text(feature.value ?? feature.missingReason ?? "")
-                                .font(.system(size: 14)).lineSpacing(4).textSelection(.enabled)
+                                .font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                             if !feature.refIDs.isEmpty {
                                 KnowledgeReferencesView(ids: feature.refIDs, graph: graph, localization: localization)
                             }
@@ -88,8 +88,8 @@ struct KnowledgeReferencesView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(graph.references.filter { ids.contains($0.id) }) { reference in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(reference.reportDate).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-                        Text(reference.text).font(.system(size: 14)).lineSpacing(4).textSelection(.enabled)
+                        Text(reference.reportDate).font(.radar(12)).foregroundStyle(.secondary)
+                        Text(reference.text).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                         if let openEvidence {
                             Button { openEvidence(reference) } label: {
                                 Label(localization.text("graph.open_report_evidence"), systemImage: "doc.text.magnifyingglass")
@@ -99,11 +99,11 @@ struct KnowledgeReferencesView: View {
                         }
                         ForEach(Array(reference.evidence.enumerated()), id: \.offset) { _, evidence in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(evidence.location).font(.system(size: 12)).foregroundStyle(.secondary)
-                                Text(evidence.quote).font(.system(size: 14)).lineSpacing(4).textSelection(.enabled)
+                                Text(evidence.location).font(.radar(12)).foregroundStyle(.secondary)
+                                Text(evidence.quote).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                                 if let url = URL(string: evidence.sourceURL) {
                                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
-                                        .font(.system(size: 13))
+                                        .font(.radar(13))
                                 }
                             }.padding(.leading, 10)
                                 .overlay(alignment: .leading) { Rectangle().fill(.secondary.opacity(0.3)).frame(width: 2) }
@@ -111,6 +111,6 @@ struct KnowledgeReferencesView: View {
                     }
                 }
             }.padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
-        }.font(.system(size: 13))
+        }.font(.radar(13))
     }
 }

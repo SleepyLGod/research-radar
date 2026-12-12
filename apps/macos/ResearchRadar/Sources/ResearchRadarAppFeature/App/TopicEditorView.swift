@@ -117,7 +117,7 @@ struct TopicEditorView: View {
                     multiline("label.exclusions", text: $input.exclusions)
                     multiline("label.negative_phrases", text: $input.negativePhrases)
                     VStack(alignment: .leading) {
-                        Text(localization.text("label.concept_groups")).font(.headline)
+                        Text(localization.text("label.concept_groups")).font(.radar(13, bold: true))
                         ForEach($input.conceptGroups) { $group in
                             VStack(alignment: .leading) {
                                 HStack {
@@ -157,7 +157,7 @@ struct TopicEditorView: View {
         VStack(alignment: .leading) {
             Text(localization.text(key))
             TextEditor(text: text).frame(minHeight: 64, maxHeight: 100)
-                .font(.body).border(.separator)
+                .font(.radar(13)).border(.separator)
                 .accessibilityLabel(localization.text(key))
         }
     }

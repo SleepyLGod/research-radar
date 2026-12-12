@@ -18,12 +18,12 @@ struct KnowledgeCoverageControl: View {
 
     var body: some View {
         Button { showingChanges.toggle() } label: {
-            Label(summary, systemImage: "circle.badge.clock").font(.system(size: 12)).monospacedDigit()
+            Label(summary, systemImage: "circle.badge.clock").font(.radar(12)).monospacedDigit()
         }.buttonStyle(.borderless)
             .help(localization.text("knowledge.coverage.pending"))
             .popover(isPresented: $showingChanges) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(localization.text("knowledge.coverage.pending")).font(.system(size: 14, weight: .semibold))
+                    Text(localization.text("knowledge.coverage.pending")).font(.radar(14, bold: true))
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(coverage.changes) { paper in
@@ -33,15 +33,15 @@ struct KnowledgeCoverageControl: View {
                                 } label: {
                                     VStack(alignment: .leading, spacing: 6) {
                                         HStack(alignment: .top, spacing: 10) {
-                                            Text(paper.title).font(.system(size: 13, weight: .medium))
+                                            Text(paper.title).font(.radar(13, bold: true))
                                                 .lineLimit(3).help(paper.title)
                                             Spacer(minLength: 0)
-                                            Image(systemName: "chevron.right").font(.system(size: 11))
+                                            Image(systemName: "chevron.right").font(.radar(11))
                                         }
                                         HStack {
                                             Text(localization.text(paper.status.localizationKey))
-                                            if let version = paper.version { Text(version).monospaced() }
-                                        }.font(.system(size: 12)).foregroundStyle(.secondary)
+                                            if let version = paper.version { Text(version) }
+                                        }.font(.radar(12)).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
                                 }.buttonStyle(.plain).disabled(openPaper == nil)
                                 Divider()

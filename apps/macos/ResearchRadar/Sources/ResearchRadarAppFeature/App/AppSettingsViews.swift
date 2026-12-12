@@ -66,10 +66,10 @@ struct ProviderSettingsView: View {
                 store.performAction { try credentials.saveSearch { try store.saveSecret(name: $0, value: $1) } }
             }.disabled(credentials.searchKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
             if onboarding {
-                Text(localization.text("status.saved_not_verified")).font(.callout).foregroundStyle(.secondary)
+                Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
             } else {
                 DisclosureGroup(localization.text("setting.keychain_help")) {
-                    Text(localization.text("status.saved_not_verified")).font(.callout).foregroundStyle(.secondary)
+                    Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
             Button(localization.text("action.refresh_credentials"), systemImage: "arrow.clockwise") {
@@ -119,7 +119,7 @@ struct ProviderSettingsView: View {
             .disabled(store.behaviorChangesBlocked)
             if let route = store.configuration.routes.first(where: { $0.task == "verifier" }) {
                 Text("\(route.providerID) · \(route.model) · \(store.configuration.providers.first(where: { $0.id == route.providerID })?.reasoningEffort ?? "—")")
-                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                    .font(.radar(12)).textSelection(.enabled)
                 if route.providerID == "codex" {
                     if onboarding {
                         DisclosureGroup(localization.text("setting.codex_advanced")) { effortPicker }
@@ -127,10 +127,10 @@ struct ProviderSettingsView: View {
                 }
             }
             if onboarding {
-                Text(localization.text("setting.codex_connection_detail")).font(.callout).foregroundStyle(.secondary)
+                Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
             } else {
                 DisclosureGroup(localization.text("setting.codex_help")) {
-                    Text(localization.text("setting.codex_connection_detail")).font(.callout).foregroundStyle(.secondary)
+                    Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
             ReaderBudgetSettingsView(store: store, localization: localization)
@@ -148,14 +148,14 @@ struct ProviderSettingsView: View {
     }
 
     @ViewBuilder private var deepSeekHelp: some View {
-        Text(localization.text("setting.deepseek_purpose")).font(.callout).foregroundStyle(.secondary)
-        Text(localization.text("setting.deepseek_fees")).font(.callout).foregroundStyle(.secondary)
+        Text(localization.text("setting.deepseek_purpose")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(localization.text("setting.deepseek_fees")).font(.radar(12)).foregroundStyle(.secondary)
         Link(localization.text("action.manage_api_key"), destination: URL(string: "https://platform.deepseek.com/api_keys")!)
     }
 
     @ViewBuilder private var tavilyHelp: some View {
-        Text(localization.text("setting.tavily_purpose")).font(.callout).foregroundStyle(.secondary)
-        Text(localization.text("setting.tavily_fees")).font(.callout).foregroundStyle(.secondary)
+        Text(localization.text("setting.tavily_purpose")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(localization.text("setting.tavily_fees")).font(.radar(12)).foregroundStyle(.secondary)
         Link(localization.text("action.manage_api_key"), destination: URL(string: "https://app.tavily.com/")!)
     }
 

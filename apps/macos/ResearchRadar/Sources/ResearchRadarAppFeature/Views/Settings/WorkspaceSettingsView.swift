@@ -18,11 +18,11 @@ struct WorkspaceSettingsView: View {
                 .disabled(store.notifications.isChangingPreference || store.isShuttingDown)
                 .accessibilityIdentifier("notifications.enable")
                 DisclosureGroup(localization.text("notification.about")) {
-                    Text(localization.text("notification.detail")).font(.callout).foregroundStyle(.secondary)
+                    Text(localization.text("notification.detail")).font(.radar(12)).foregroundStyle(.secondary)
                 }
                 if let issue = store.notifications.issue {
                     Text(localization.text("notification.issue.\(issue.rawValue)"))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
             ProviderSettingsView(store: store, localization: localization)
@@ -32,9 +32,9 @@ struct WorkspaceSettingsView: View {
                 set: { value in store.performAction { try store.setSchedulesPaused(value) } }
             ))
             .disabled(store.behaviorChangesBlocked)
-            Text(localization.text("schedule.requires_app")).font(.callout).foregroundStyle(.secondary)
+            Text(localization.text("schedule.requires_app")).font(.radar(12)).foregroundStyle(.secondary)
             DisclosureGroup(localization.text("schedule.about")) {
-                Text(localization.text("schedule.runtime_contract")).font(.callout).foregroundStyle(.secondary)
+                Text(localization.text("schedule.runtime_contract")).font(.radar(12)).foregroundStyle(.secondary)
             }
             if store.scheduleFaulted || store.requiresReconciliation {
                 Button(localization.text("action.recover_schedule"), systemImage: "arrow.clockwise") {
@@ -54,7 +54,7 @@ struct WorkspaceSettingsView: View {
                 .disabled(store.behaviorChangesBlocked)
             Section(localization.text("setting.legacy_history")) {
                 Text(localization.text("setting.legacy_history_detail"))
-                    .font(.callout)
+                    .font(.radar(12))
                     .foregroundStyle(.secondary)
                 Button(localization.text("action.import_history")) {
                     let panel = NSOpenPanel()
@@ -187,9 +187,9 @@ private struct ScheduleEditorView: View {
         Section(localization.text("setting.schedule")) {
             TopicSelectionView(store: store, localization: localization)
             Text(localization.text(store.schedulePresentation.localizationKey))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
             if let next = store.schedulePresentation.nextRun {
-                Text(next, format: .dateTime.month().day().hour().minute()).monospaced()
+                Text(next, format: .dateTime.month().day().hour().minute())
             }
             if let topicID = resolvedTopicID,
                store.legacyScheduleTopics.contains(topicID) {

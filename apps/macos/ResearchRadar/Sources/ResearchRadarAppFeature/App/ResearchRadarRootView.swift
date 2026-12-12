@@ -35,7 +35,7 @@ public struct ResearchRadarRootView: View {
         .safeAreaInset(edge: .bottom) {
             AppActionErrorView(store: store, localization: localization).padding(.horizontal, 16)
         }
-        .font(.system(size: 13))
+        .font(.radar(13))
         .controlSize(.regular)
         .preferredColorScheme(store.configuration.uiAppearance.colorScheme)
         .clipped()

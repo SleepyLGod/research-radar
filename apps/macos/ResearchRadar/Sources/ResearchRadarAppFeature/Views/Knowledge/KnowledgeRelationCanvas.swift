@@ -37,7 +37,7 @@ struct KnowledgeRelationCanvas: View {
                                 Circle().strokeBorder(.tint, lineWidth: 2).background(Circle().fill(.background))
                                     .overlay { Circle().fill(.tint).frame(width: 9, height: 9) }
                                     .frame(width: 22, height: 22)
-                                Text(shortTitle(paper.title)).font(.system(size: 13, weight: .medium))
+                                Text(shortTitle(paper.title)).font(.radar(13, bold: true))
                                     .lineLimit(2).multilineTextAlignment(.center)
                                     .background(Color(nsColor: .textBackgroundColor))
                             }.frame(width: 138, height: 66, alignment: .top)
@@ -50,7 +50,7 @@ struct KnowledgeRelationCanvas: View {
             .overlay(alignment: .topLeading) {
                 if relations.isEmpty {
                     Text(localization.text("graph.no_relations"))
-                        .font(.system(size: 12)).foregroundStyle(.secondary).padding(16)
+                        .font(.radar(12)).foregroundStyle(.secondary).padding(16)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -58,7 +58,7 @@ struct KnowledgeRelationCanvas: View {
                     Button { camera.zoom -= 0.15 } label: { Image(systemName: "minus") }
                         .help(localization.text("graph.zoom_out")).accessibilityLabel(localization.text("graph.zoom_out"))
                         .disabled(camera.zoom <= 0.6)
-                    Text("\(Int((camera.zoom * 100).rounded()))%").font(.system(size: 12, design: .monospaced))
+                    Text("\(Int((camera.zoom * 100).rounded()))%").font(.radar(12))
                         .foregroundStyle(.secondary).frame(width: 42)
                     Button { camera.zoom += 0.15 } label: { Image(systemName: "plus") }
                         .help(localization.text("graph.zoom_in")).accessibilityLabel(localization.text("graph.zoom_in"))
@@ -94,7 +94,7 @@ struct KnowledgeRelationCanvas: View {
                 .onHover { hoveredRelationID = $0 ? relation.id : nil }
             if selected || hovered || relations.count == 1 {
                 Button { selectRelation(relation.id) } label: {
-                    Text(label).font(.system(size: 12)).foregroundStyle(relation.kind.tint)
+                    Text(label).font(.radar(12)).foregroundStyle(relation.kind.tint)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 4))
                 }.buttonStyle(.plain).position(midpoint)

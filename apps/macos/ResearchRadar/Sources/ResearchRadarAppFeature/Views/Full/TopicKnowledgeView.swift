@@ -51,7 +51,7 @@ struct TopicKnowledgeView: View {
 
     private var snapshotInfo: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(localization.text("knowledge.title")).font(.system(size: 14, weight: .semibold))
+            Text(localization.text("knowledge.title")).font(.radar(14, bold: true))
             if let summary = model.current(for: topicID) {
                 HStack(spacing: 12) {
                     count(summary.paperCount, "knowledge.papers")
@@ -78,7 +78,7 @@ struct TopicKnowledgeView: View {
             Divider()
             Text(localization.text("graph.interpretation_help")).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }.font(.system(size: 13)).padding(18).frame(width: 310, alignment: .leading)
+        }.font(.radar(13)).padding(18).frame(width: 310, alignment: .leading)
     }
 
     private func count(_ value: Int, _ key: String) -> some View {
@@ -108,7 +108,7 @@ struct TopicKnowledgeNotice: View {
                 }
                 if let key = model.error(for: topicID) { Text(localization.text(key)).foregroundStyle(.secondary) }
                 else if unknown { Text(localization.text("knowledge.coverage.unknown")).foregroundStyle(.secondary) }
-            }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.radar(12)).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.bottom, 10)
         }
     }

@@ -8,12 +8,12 @@ struct ConnectionChecksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(localization.text("setting.connection_check_cost"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
             Button(localization.text("action.test_connections")) { Task { await store.testConnections() } }
                 .disabled(store.behaviorChangesBlocked)
             if store.isEngineRunning { ProgressView().controlSize(.small) }
             if let preflight = store.preflight {
-                Text(localization.text("status.preflight_scope")).font(.callout).foregroundStyle(.secondary)
+                Text(localization.text("status.preflight_scope")).font(.radar(12)).foregroundStyle(.secondary)
                 ForEach(Array(preflight.checks.enumerated()), id: \.offset) { _, check in
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent(localization.text(SettingsPresentation.checkLabelKey(id: check.id))) {
@@ -26,7 +26,7 @@ struct ConnectionChecksView: View {
                             Label(localization.text(key), systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.red)
                             Text(SettingsPresentation.safeCheckMessage(check.message))
-                                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                                .font(.radar(12)).foregroundStyle(.secondary).textSelection(.enabled)
                         }
                     }
                 }

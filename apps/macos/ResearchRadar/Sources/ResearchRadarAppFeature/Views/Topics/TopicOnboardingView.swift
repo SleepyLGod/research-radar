@@ -15,7 +15,7 @@ struct TopicOnboardingView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 Text("\(stepNumber) / 4 · \(localization.text(stepTitle))")
-                    .font(.headline).accessibilityIdentifier("onboarding-step")
+                    .font(.radar(13, bold: true)).accessibilityIdentifier("onboarding-step")
                 Divider()
                 switch store.onboardingPage {
                 case .storage:
@@ -121,7 +121,7 @@ struct TopicOnboardingView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(localization.text("onboarding.title"), systemImage: "dot.radiowaves.left.and.right")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.radar(20, bold: true))
             Text(localization.text("onboarding.subtitle"))
                 .foregroundStyle(.secondary)
         }
@@ -129,11 +129,11 @@ struct TopicOnboardingView: View {
 
     private var topicSetup: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(localization.text("onboarding.topic")).font(.headline)
+            Text(localization.text("onboarding.topic")).font(.radar(13, bold: true))
             Text(localization.text("onboarding.topic_detail"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
             TextEditor(text: $description)
-                .font(.body)
+                .font(.radar(13))
                 .frame(minHeight: 84)
                 .padding(8)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
@@ -169,7 +169,7 @@ struct TopicOnboardingView: View {
                 reportLanguage: draft.reportLanguage
             ), creating: true).id(store.topicDraftRevision).frame(minHeight: 580)
             if !draft.warnings.isEmpty {
-                Text(draft.warnings.joined(separator: "\n")).font(.callout).foregroundStyle(.orange)
+                Text(draft.warnings.joined(separator: "\n")).font(.radar(12)).foregroundStyle(.orange)
             }
             HStack {
                 Button(localization.text("action.regenerate")) {

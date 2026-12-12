@@ -12,7 +12,7 @@ struct ReaderBudgetSettingsView: View {
                     .id("\(route.providerID):\(route.model):\(route.task)")
             }
             Text(localization.text("setting.reader_budget_help"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.radar(12)).foregroundStyle(.secondary)
         }
     }
 
@@ -29,7 +29,7 @@ private struct ReaderBudgetEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent(localization.text("check.name.\(route.task)")) {
-                Text(route.model).font(.system(.callout, design: .monospaced))
+                Text(route.model).font(.radar(12))
             }
             TextField(localization.text("setting.context_window"), text: $context)
             TextField(localization.text("setting.output_reserve"), text: $output)

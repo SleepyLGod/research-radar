@@ -15,7 +15,7 @@ struct ResearchProgressView: View {
                 Text(position).monospacedDigit().fixedSize()
                     .accessibilityLabel(localization.text("label.research_progress") + ": " + position)
             }
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.radar(12)).foregroundStyle(.secondary)
         }
     }
 }

@@ -23,9 +23,10 @@ import Testing
         let fonts = text.runs.map(\.font)
         let system = Font.system(size: 15, weight: .regular)
         #expect(fonts == [system, fonts[1], system, fonts[1], system])
-        #expect(fonts[1] != nil && fonts[1] != system)
+        #expect(fonts[1] == .radar(15) && fonts[1] != system)
         let title = ReadingTypography.attributed("MemGuide", size: 15, title: true)
         #expect(title.runs.first?.font != fonts[1])
+        #expect(title.runs.first?.font == .radar(15, bold: true))
         #expect(title.runs.first?.font != .system(size: 15, weight: .semibold))
     }
 }

@@ -25,15 +25,15 @@ public struct FoundationView: View {
     private var header: some View {
         HStack(spacing: 14) {
             Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 23, weight: .semibold))
+                .font(.radar(23, bold: true))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 42, height: 42)
                 .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
                 Text(localization.text("app.name"))
-                    .font(.title2.weight(.semibold))
+                    .font(.radar(17, bold: true))
                 Text(localization.text("app.subtitle"))
-                    .font(.callout)
+                    .font(.radar(12))
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -52,13 +52,13 @@ public struct FoundationView: View {
     private var statusBand: some View {
         HStack(spacing: 12) {
             statusIcon
-                .font(.system(size: 17, weight: .semibold))
+                .font(.radar(17, bold: true))
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 4) {
                 Text(statusTitle)
-                    .font(.headline)
+                    .font(.radar(13, bold: true))
                 Text(statusDetail)
-                    .font(.callout)
+                    .font(.radar(12))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
@@ -108,7 +108,7 @@ public struct FoundationView: View {
     private var controls: some View {
         HStack {
             Text(localization.text("detail.idle"))
-                .font(.caption)
+                .font(.radar(11))
                 .foregroundStyle(.tertiary)
             Spacer()
             if model.isRunning {

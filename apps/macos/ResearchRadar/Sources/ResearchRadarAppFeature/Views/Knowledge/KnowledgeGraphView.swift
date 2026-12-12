@@ -41,7 +41,7 @@ struct KnowledgeGraphView: View {
                         Label(selectedGroup.label, systemImage: "xmark")
                     }.buttonStyle(.borderless).help(localization.text("graph.clear_group"))
                     Spacer()
-                }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 8)
+                }.font(.radar(12)).padding(.horizontal, 20).padding(.vertical, 8)
             }
             if sections.isEmpty {
                 WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",

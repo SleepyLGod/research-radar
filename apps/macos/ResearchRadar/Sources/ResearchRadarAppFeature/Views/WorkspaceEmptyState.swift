@@ -10,7 +10,7 @@ struct WorkspaceEmptyState: View {
     var body: some View {
         VStack(spacing: 12) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 14)).foregroundStyle(.secondary)
+                .font(.radar(14)).foregroundStyle(.secondary)
             if let clearTitle, let clearFilters {
                 Button(clearTitle, action: clearFilters).controlSize(.small)
             }

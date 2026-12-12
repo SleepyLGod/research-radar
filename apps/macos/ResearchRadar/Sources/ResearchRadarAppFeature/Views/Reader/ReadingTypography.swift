@@ -3,8 +3,8 @@ import CoreText
 import SwiftUI
 
 @MainActor enum ReadingTypography {
-    private static let regular = bundledFace("SleetMono-Regular")
-    private static let bold = bundledFace("SleetMono-Bold")
+    static let regular = bundledFace("SleetMono-Regular")
+    static let bold = bundledFace("SleetMono-Bold")
 
     static func text(_ value: String, size: CGFloat, title: Bool = false) -> Text {
         Text(attributed(value, size: size, title: title))
@@ -13,8 +13,7 @@ import SwiftUI
     static func attributed(_ value: String, size: CGFloat, title: Bool = false) -> AttributedString {
         var result = AttributedString(value)
         result.font = .system(size: size, weight: title ? .semibold : .regular)
-        guard let face = title ? bold : regular else { return result }
-        let font = Font(CTFontCreateWithGraphicsFont(face, size, nil, nil))
+        let font = Font.radar(size, bold: title)
         // Sleet covers Basic Latin; leave CJK, Greek and other glyphs to the system.
         for match in value.matches(of: /[ -~]+/) {
             if let range = Range(match.range, in: result) {
@@ -28,5 +27,15 @@ import SwiftUI
         guard let url = AppFeatureResources.bundle.url(forResource: name, withExtension: "ttf"),
               let provider = CGDataProvider(url: url as CFURL) else { return nil }
         return CGFont(provider)
+    }
+}
+
+extension Font {
+    /// Core Text falls back to system glyphs outside Sleet's Latin repertoire.
+    @MainActor static func radar(_ size: CGFloat = 13, bold: Bool = false) -> Font {
+        guard let face = bold ? ReadingTypography.bold : ReadingTypography.regular else {
+            return .system(size: size, weight: bold ? .semibold : .regular)
+        }
+        return Font(CTFontCreateWithGraphicsFont(face, size, nil, nil))
     }
 }

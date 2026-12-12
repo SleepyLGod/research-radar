@@ -34,6 +34,6 @@ struct PaperReadingControls: View {
                 .accessibilityIdentifier("paper.jump")
             }
         }
-        .font(.system(size: 13))
+        .font(.radar(13))
     }
 }

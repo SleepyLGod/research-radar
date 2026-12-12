@@ -23,7 +23,7 @@ struct ReportDeliveryView: View {
         } label: {
             HStack(spacing: 16) {
                 Text(localization.text("delivery.section"))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.radar(13, bold: true))
                 Spacer(minLength: 8)
                 channelStatus(.wechat, state: snapshot.wechat)
                 channelStatus(.email, state: snapshot.email)
@@ -39,7 +39,7 @@ struct ReportDeliveryView: View {
         Label(localization.text(channel == .wechat ? "setting.wechat" : "setting.email")
             + ": " + localization.text("delivery.\(state.rawValue)"),
             systemImage: channel == .wechat ? "doc.badge.plus" : "envelope")
-            .font(.system(size: 12))
+            .font(.radar(12))
             .foregroundStyle(state == .failed || state == .unknown ? Color.orange : Color.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier(channel == .wechat ? "delivery.summary.wechat" : "delivery.summary.email")

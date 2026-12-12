@@ -9,9 +9,9 @@ struct PaperEvidenceSheet: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("paper.claims_evidence")).font(.headline)
+                    Text(localization.text("paper.claims_evidence")).font(.radar(13, bold: true))
                         .accessibilityAddTraits(.isHeader)
-                    Text(evidence.paper.title).font(.subheadline).foregroundStyle(.secondary)
+                    Text(evidence.paper.title).font(.radar(12)).foregroundStyle(.secondary)
                         .lineLimit(2).help(evidence.paper.title)
                 }
                 Spacer(minLength: 0)
@@ -67,7 +67,7 @@ struct PaperEvidenceView: View {
                 let evidence = claim.evidence[index]
                 VStack(alignment: .leading, spacing: 8) {
                     if let location = evidence.location {
-                        Text(location).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(location).font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
                     }
                     ReadingTypography.text(evidence.quote, size: 14).lineSpacing(5)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -75,7 +75,7 @@ struct PaperEvidenceView: View {
                         Link(destination: url) {
                             Label(localization.text("paper.original"), systemImage: "arrow.up.right")
                         }
-                        .font(.system(size: 13)).foregroundStyle(.tint)
+                        .font(.radar(13)).foregroundStyle(.tint)
                     }
                 }
                 .padding(.leading, 12).padding(.vertical, 4)

@@ -19,9 +19,9 @@ struct KnowledgeClassificationCanvas: View {
                                 Button(group.label) { selectGroup(group.id) }
                                     .buttonStyle(.plain).help(localization.text("graph.filter_group"))
                             } else { Text(localization.text("graph.unclassified")) }
-                            Text("\(section.papers.count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                            Text("\(section.papers.count)").font(.radar(12)).foregroundStyle(.secondary)
                             Spacer()
-                        }.font(.system(size: 15, weight: .medium))
+                        }.font(.radar(15, bold: true))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                             ForEach(section.papers) { paper in
                                 paperNode(paper)
@@ -38,15 +38,15 @@ struct KnowledgeClassificationCanvas: View {
         Button { selectPaper(paper.id) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    if let version = paper.version { Text(version).monospaced() }
+                    if let version = paper.version { Text(version) }
                     Spacer()
                     Image(systemName: "chevron.right")
-                }.font(.system(size: 12)).foregroundStyle(.secondary)
-                Text(paper.title).font(.system(size: 14, weight: .medium)).lineLimit(3)
+                }.font(.radar(12)).foregroundStyle(.secondary)
+                Text(paper.title).font(.radar(14, bold: true)).lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !paper.keywords.isEmpty {
                     Text(paper.keywords.prefix(4).map(\.label).joined(separator: " · "))
-                        .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.radar(12)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }.padding(14).frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
