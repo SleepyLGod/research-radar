@@ -394,6 +394,7 @@
 "paper.jump" = "Jump to section";
 "paper.figures" = "Paper figures";
 "paper.expand_figure" = "Enlarge figure";
+"paper.page" = "p. %ld";
 "paper.excerpt" = "Source excerpt";
 "paper.source_row" = "Source row";
 "paper.preview_summary" = "Overview";

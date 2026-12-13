@@ -6,6 +6,17 @@ struct PaperEvidenceSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        PaperEvidencePanel(evidence: evidence, localization: localization, close: { dismiss() })
+            .frame(minWidth: 320, idealWidth: 500, maxWidth: 560, minHeight: 260, idealHeight: 440, maxHeight: 480)
+    }
+}
+
+struct PaperEvidencePanel: View {
+    let evidence: ReportBrowserModel.EvidencePresentation
+    let localization: LocalizationStore
+    let close: () -> Void
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -20,7 +31,7 @@ struct PaperEvidenceSheet: View {
                         .lineLimit(2).help(evidence.paper.title)
                 }
                 Spacer(minLength: 0)
-                Button { dismiss() } label: {
+                Button(action: close) {
                     Image(systemName: "xmark")
                 }
                 .keyboardShortcut(.cancelAction)
@@ -57,7 +68,6 @@ struct PaperEvidenceSheet: View {
                 }
             }
         }
-        .frame(minWidth: 320, idealWidth: 500, maxWidth: 560, minHeight: 260, idealHeight: 440, maxHeight: 480)
     }
 }
 

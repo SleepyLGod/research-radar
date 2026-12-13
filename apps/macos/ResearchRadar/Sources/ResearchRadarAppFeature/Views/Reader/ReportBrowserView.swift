@@ -13,7 +13,7 @@ struct ReportBrowserView: View {
     @State var browser = ReportBrowserModel()
     @State private var figures = PaperFiguresModel()
     @State private var deliveryDisclosure: ReportDeliveryDisclosureState
-    @FocusState private var evidenceButtonFocused: Bool
+    @FocusState private var evidenceFocus: EvidenceButton?
 
     private var workspace: URL { URL(fileURLWithPath: store.configuration.workspaceRoot) }
     private var visible: Bool {
@@ -40,6 +40,50 @@ struct ReportBrowserView: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            // Measure the detail column, not the window: the sidebar can be hidden or resized.
+            let width = geometry.size.width
+            let inspectorWidth = min(420, max(340, width * 0.34))
+            let sideBySide = width - inspectorWidth >= 560
+            HStack(spacing: 0) {
+                readingPane
+                if sideBySide, let evidence = browser.evidence {
+                    Divider()
+                    PaperEvidencePanel(evidence: evidence, localization: localization) {
+                        browser.evidence = nil
+                    }
+                    .id(browser.evidenceOrigin)
+                    .frame(width: inspectorWidth)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                }
+            }
+            .sheet(item: Binding(
+                get: { sideBySide ? nil : browser.evidence },
+                set: { browser.evidence = $0 }
+            ), onDismiss: restoreFocus) { evidence in
+                PaperEvidenceSheet(evidence: evidence, localization: localization)
+            }
+            .onChange(of: browser.evidence?.id) { _, id in
+                if sideBySide, id == nil { restoreFocus() }
+            }
+        }
+        .task(id: report.id) {
+            await browser.load(report: report, workspaceRoot: workspace, expectedSHA256: ledgerEntry?.reportSHA256)
+            if let ledgerEntry, ledgerEntry.reportID == report.id { browser.openLedgerEntry(ledgerEntry) }
+        }
+        .task(id: visible ? browser.selectedPaper?.id : nil) {
+            await figures.load(paper: visible ? browser.selectedPaper : nil, report: report, workspace: workspace)
+        }
+        .onChange(of: deliverySnapshot, initial: true) { _, snapshot in deliveryDisclosure.update(snapshot) }
+    }
+
+    private func restoreFocus() {
+        if visible, browser.evidence == nil, browser.selectedPaper != nil {
+            evidenceFocus = browser.evidenceOrigin
+        }
+    }
+
+    private var readingPane: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 navigationHeader { proxy.scrollTo($0, anchor: .top) }
@@ -57,9 +101,9 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             if let paper = browser.selectedPaper {
-                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization) { citation in
-                                    browser.evidence = .init(paper: paper, claimIndex: nil, citation: citation)
-                                }
+                                PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
+                                                focus: $evidenceFocus, showCitation: browser.revealCitation,
+                                                selectedCitation: browser.evidence?.citation?.number)
                             } else {
                                 overview
                             }
@@ -69,23 +113,16 @@ struct ReportBrowserView: View {
                         .frame(maxWidth: .infinity, alignment: .top)
                     }
                     .id(browser.page)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _, _ in
+                        // Reflow can push the selected citation out of the reading pane.
+                        if browser.evidence?.citation != nil {
+                            proxy.scrollTo(browser.evidenceOrigin)
+                        }
+                    }
                 }
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .sheet(item: $browser.evidence, onDismiss: {
-            evidenceButtonFocused = visible && browser.selectedPaper?.claims.isEmpty == false
-        }) { evidence in
-            PaperEvidenceSheet(evidence: evidence, localization: localization)
-        }
-        .task(id: report.id) {
-            await browser.load(report: report, workspaceRoot: workspace, expectedSHA256: ledgerEntry?.reportSHA256)
-            if let ledgerEntry, ledgerEntry.reportID == report.id { browser.openLedgerEntry(ledgerEntry) }
-        }
-        .task(id: visible ? browser.selectedPaper?.id : nil) {
-            await figures.load(paper: visible ? browser.selectedPaper : nil, report: report, workspace: workspace)
-        }
-        .onChange(of: deliverySnapshot, initial: true) { _, snapshot in deliveryDisclosure.update(snapshot) }
     }
 
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
@@ -111,7 +148,7 @@ struct ReportBrowserView: View {
                     }
                     .help(localization.text("paper.claims_evidence"))
                     .accessibilityIdentifier("paper.claims_evidence")
-                    .focused($evidenceButtonFocused)
+                    .focused($evidenceFocus, equals: .toolbar)
                 }
             } else {
                 Spacer(minLength: 8)
@@ -144,7 +181,7 @@ struct ReportBrowserView: View {
                         Button { browser.openPaper(paper.id) } label: {
                             PaperPreviewView(paper: paper, localization: localization)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.plain).modifier(ReadingHighlight())
                         .accessibilityLabel("\(localization.text("paper.open")): \(paper.title)")
                     }
                 }

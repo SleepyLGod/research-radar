@@ -185,11 +185,18 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         if notification.object as? NSWindow === window { onVisibilityChange?(false) }
     }
 
-    public func present(mode: WindowMode) {
-        guard self.mode != mode else { return }
-        let showing = window.isVisible || pending
+    public func present(mode: WindowMode, activate: Bool = false) {
+        guard self.mode != mode else {
+            if activate { show() }
+            return
+        }
+        let showing = activate || window.isVisible || pending
         let screen = window.isVisible ? window.screen : nil
         pending = false
+        // The compact view is removed on expansion, so its confirmation cannot be resumed.
+        if self.mode == .compact, let sheet = panel.attachedSheet {
+            panel.endSheet(sheet, returnCode: .cancel)
+        }
         window.orderOut(nil)
         window.contentView = nil
         self.mode = mode

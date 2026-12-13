@@ -212,7 +212,8 @@ import Testing
             paragraphs: [.init(key: section.key, text: section.text, blocks: Array(blocks))],
             claims: paper.claims, figures: [])
         let view = PaperDetailView(paper: excerpt, figures: [],
-            localization: LocalizationStore(preference: .simplifiedChinese), showCitation: { _ in })
+            localization: LocalizationStore(preference: .simplifiedChinese),
+            focus: FocusState<EvidenceButton?>().projectedValue, showCitation: { _, _ in })
         let size = NSSize(width: 650, height: 560)
         try await capture(VStack(alignment: .leading) { view }.padding(24)
             .frame(width: size.width, height: size.height, alignment: .topLeading)

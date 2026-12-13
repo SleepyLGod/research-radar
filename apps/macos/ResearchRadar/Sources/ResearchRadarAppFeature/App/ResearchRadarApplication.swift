@@ -39,7 +39,8 @@ private final class AppContainer {
     }
     lazy var statusItem = StatusItemController(
         localization: localization,
-        showWindow: { [weak self] in self?.window.toggle() },
+        showWindow: { [weak self] in self?.window.show() },
+        toggleWindow: { [weak self] in self?.window.toggle() },
         runNow: { [weak self] in
             guard let store = self?.store else { return }
             Task { await store.runSelectedTopicNow() }
@@ -81,8 +82,7 @@ private final class AppContainer {
     private func openNotification(_ jobID: UUID) {
         guard let store else { return }
         presentation.openReportNotification(jobID: jobID, store: store)
-        NSApp.activate(ignoringOtherApps: true)
-        window.show()
+        window.present(mode: .full, activate: true)
     }
 
     private func observePresentation() {

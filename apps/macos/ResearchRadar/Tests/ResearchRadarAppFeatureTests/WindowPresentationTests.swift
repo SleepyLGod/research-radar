@@ -6,6 +6,28 @@ import WebKit
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct WindowPresentationTests {
+    @Test func openingWorkspaceCancelsPendingCompactConfirmation() async throws {
+        _ = NSApplication.shared
+        let coordinator = WindowCoordinator { AnyView(Text("Offline confirmation")) }
+        let panel = coordinator.window
+        panel.orderFront(nil)
+        defer { coordinator.close() }
+        let alert = NSAlert()
+        alert.addButton(withTitle: "Run again")
+        alert.addButton(withTitle: "Cancel")
+        var response: NSApplication.ModalResponse?
+        alert.beginSheetModal(for: panel) { response = $0 }
+        try #require(panel.attachedSheet != nil)
+
+        coordinator.present(mode: .full, activate: true)
+        for _ in 0..<50 where response == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(response == .cancel)
+        #expect(panel.attachedSheet == nil)
+        #expect(coordinator.window.isVisible)
+    }
+
     @Test(arguments: [CGFloat(0), CGFloat(30)])
     func panelWaitsForAnchorToReachScreen(initialHeight: CGFloat) async throws {
         _ = NSApplication.shared
@@ -218,6 +240,24 @@ import WebKit
         coordinator.close()
         coordinator.show()
         #expect(coordinator.window.frame == resized)
+    }
+
+    @Test func notificationCanOpenWorkspaceWithoutShowingTheHiddenPanel() {
+        _ = NSApplication.shared
+        let coordinator = WindowCoordinator { AnyView(Text("Offline notification")) }
+        defer { coordinator.close() }
+        let panel = coordinator.window
+        var shown: [NSWindow] = []
+        coordinator.onVisibilityChange = { [weak coordinator] visible in
+            if visible, let coordinator { shown.append(coordinator.window) }
+        }
+        coordinator.present(mode: .full, activate: true)
+        coordinator.present(mode: .full)
+        #expect(shown == [coordinator.window])
+        #expect(!panel.isVisible && panel !== coordinator.window)
+        coordinator.close()
+        coordinator.present(mode: .full, activate: true)
+        #expect(coordinator.window.isVisible)
     }
 
     @Test func panelAndWorkspaceStayWithinDifferentVisibleFrames() {

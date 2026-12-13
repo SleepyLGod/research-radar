@@ -4,6 +4,7 @@ import AppKit
 final class StatusItemController: NSObject {
     private let localization: LocalizationStore
     private let showWindow: () -> Void
+    private let toggleWindow: () -> Void
     private let runNow: () -> Void
     private let pauseSchedules: () -> Void
     private let schedulesPaused: () -> Bool
@@ -14,6 +15,7 @@ final class StatusItemController: NSObject {
     init(
         localization: LocalizationStore,
         showWindow: @escaping () -> Void,
+        toggleWindow: @escaping () -> Void,
         runNow: @escaping () -> Void = {},
         pauseSchedules: @escaping () -> Void = {},
         schedulesPaused: @escaping () -> Bool = { false },
@@ -21,6 +23,7 @@ final class StatusItemController: NSObject {
     ) {
         self.localization = localization
         self.showWindow = showWindow
+        self.toggleWindow = toggleWindow
         self.runNow = runNow
         self.pauseSchedules = pauseSchedules
         self.schedulesPaused = schedulesPaused
@@ -49,7 +52,7 @@ final class StatusItemController: NSObject {
             statusItem.button?.performClick(nil)
             statusItem.menu = nil
         } else {
-            showWindow()
+            toggleWindow()
         }
     }
 

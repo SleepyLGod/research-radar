@@ -15,7 +15,13 @@ import Testing
         #expect(AppFeatureResources.bundle.url(forResource: "SleetMono-LICENSE", withExtension: "txt") != nil)
     }
 
-    @Test func onlyBasicLatinUsesTheBundledFontAndContentIsUnchanged() throws {
+    @Test func mixedTextKeepsWholeWordsAndChineseQuotes() {
+        let text = ReadingTypography.attributed("“Schölkopf”和naïve的model’s", size: 15)
+        #expect(text.runs.map { String(text[$0.range].characters) } == ["“Schölkopf”和naïve的", "model’s"])
+        #expect(text.runs.last?.font == .radar(15))
+    }
+
+    @Test func latinAndNumericRunsUseTheBundledFontAndContentIsUnchanged() throws {
         let original = "实验 Top-k 42.5%（α = 3）"
         let text = ReadingTypography.attributed(original, size: 15)
         #expect(String(text.characters) == original)

@@ -3,25 +3,30 @@ import SwiftUI
 struct PaperComparisonView: View {
     let table: ReportContents.Comparison
     let localization: LocalizationStore
+    let focus: FocusState<EvidenceButton?>.Binding
+    let origin: EvidenceButton
     let showEvidence: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(localization.text("paper.excerpt")) · \(table.label) · p. \(table.page)")
+                let page = String(format: localization.text("paper.page"), table.page)
+                Text("\(localization.text("paper.excerpt")) · \(table.label) · \(page)")
                     .font(.radar(13, bold: true))
                 Spacer()
                 Button(action: showEvidence) {
                     Label(localization.text("paper.evidence"), systemImage: "text.quote")
                 }
                 .controlSize(.small)
+                .focused(focus, equals: origin)
             }
             ViewThatFits(in: .horizontal) {
                 grid
                 ScrollView(.horizontal) { grid }
             }
         }
-        .padding(.vertical, 8)
+        .padding(14)
+        .background(.quaternary.opacity(0.36), in: RoundedRectangle(cornerRadius: 6))
     }
 
     private var grid: some View {
@@ -30,9 +35,9 @@ struct PaperComparisonView: View {
                 Text(localization.text("paper.source_row"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .gridColumnAlignment(.leading)
-                ForEach(table.columns, id: \.self) { Text($0) }
+                ForEach(table.columns.indices, id: \.self) { Text(table.columns[$0]) }
             }
-            .foregroundStyle(.secondary)
+            .font(.radar(12, bold: true)).foregroundStyle(.secondary)
             ForEach(table.rows.indices, id: \.self) { index in
                 let row = table.rows[index]
                 Divider().gridCellUnsizedAxes(.horizontal)
@@ -42,6 +47,6 @@ struct PaperComparisonView: View {
                 }
             }
         }
-        .font(.radar(13)).textSelection(.enabled).padding(.bottom, 5)
+        .font(.radar(13)).monospacedDigit().textSelection(.enabled)
     }
 }

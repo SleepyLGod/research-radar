@@ -32,6 +32,11 @@ struct CompactTodayView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.quaternary, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -106,8 +111,13 @@ struct TodayContentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Divider()
-                if let configurationCode { setupNotice(configurationCode) }
+                if let configurationCode {
+                    setupNotice(configurationCode)
+                        .padding(10)
+                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                } else {
+                    Divider()
+                }
                 if today.prefersReportFirst, let report {
                     reportSummary(report)
                     if showsAttemptDetails { Divider() }
@@ -195,11 +205,11 @@ struct TodayContentView: View {
                 Button { showRunAgain = true } label: {
                     Label(localization.text("action.retry_research"), systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.borderedProminent)
                 .disabled(store.behaviorChangesBlocked || configurationCode != nil || store.selectedTopic?.isPaused == true)
                 Button { showDiagnostics.toggle() } label: {
                     Label(localization.text("nav.diagnostics"), systemImage: "stethoscope")
-                }.buttonStyle(.glass)
+                }.buttonStyle(.bordered)
             }
             if showDiagnostics, let job = store.jobs.first(where: { $0.id == today.latestResearchJob?.id }) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -249,12 +259,12 @@ struct TodayContentView: View {
         if store.isEngineRunning {
             Button { Task { await store.cancelActiveJob() } } label: {
                 Label(localization.text(today.otherActiveTopicID == nil ? "action.cancel" : "action.cancel_active"), systemImage: "stop")
-            }.disabled(store.cancellationRequested).buttonStyle(.glass)
+            }.disabled(store.cancellationRequested).buttonStyle(.bordered)
             if today.canQueueResearch {
                 Button { runNow() } label: {
                     Label(localization.text("action.queue_run"), systemImage: "text.badge.plus")
                 }.disabled(store.isShuttingDown || store.requiresReconciliation || store.selectedTopic?.isPaused == true)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
             }
         } else if showsResearchFailure {
             // Retry is above the retained report and always uses the confirmed runAgain flow.
@@ -263,7 +273,7 @@ struct TodayContentView: View {
                 Button { runNow() } label: {
                     Label(localization.text("action.run_now"), systemImage: "play.fill")
                 }.disabled(store.isShuttingDown || store.requiresReconciliation || store.selectedTopic?.isPaused == true)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
             }
             if hasEffectiveAttemptToday, !compact {
                 Menu {
