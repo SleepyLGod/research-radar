@@ -79,20 +79,11 @@ def test_fact_review_does_not_require_prose_that_has_not_been_written() -> None:
     assert result.readings == [reading]
 
 
-def test_required_conditions_cannot_be_hidden_in_an_unrelated_section() -> None:
-    data, reading, facts, _ = reviewed_fixture()
-    payload = writer_payload(data, complete=True)
-    payload["reader_explanation"]["related_work_context"] = [
-        payload["reader_explanation"]["experiment_interpretation"].pop()]
-    localized = localize_report_content(readings=[reading], claims=facts, sources=[],
-        provider=Composer(payload), model="offline", language="zh", verified_facts=True)
-    assert localization_failed(localized)
-
-
-def test_conditions_explained_with_method_setup_need_not_be_repeated() -> None:
+@pytest.mark.parametrize("section", ["solution_walkthrough", "related_work_context"])
+def test_explicitly_reviewed_conditions_need_not_be_repeated(section: str) -> None:
     data, reading, facts, artifact = reviewed_fixture()
     payload = writer_payload(data, complete=True)
-    payload["reader_explanation"]["solution_walkthrough"] = [
+    payload["reader_explanation"][section] = [
         payload["reader_explanation"]["experiment_interpretation"].pop()]
     localized = localize_report_content(readings=[reading], claims=facts, sources=[],
         provider=Composer(payload), model="offline", language="zh", verified_facts=True)
@@ -101,7 +92,7 @@ def test_conditions_explained_with_method_setup_need_not_be_repeated() -> None:
         "decisions": [{"claim_index": i, "status": "supported", "reason": "Offline control."}
                       for i in range(1, 5)],
         "explanation_decisions": [
-            {"paragraph_id": "p1.solution_walkthrough.1", "status": "supported",
+            {"paragraph_id": f"p1.{section}.1", "status": "supported",
              "reason": "The setup paragraph explicitly states both conditions.",
              "covered_claim_ids": ["context-8f706441703b6b46", "context-8495d05328c66338"]},
             {"paragraph_id": "p1.experiment_interpretation.1", "status": "supported",
@@ -110,20 +101,23 @@ def test_conditions_explained_with_method_setup_need_not_be_repeated() -> None:
         analysis_claims=facts)
     public, _ = public_explanation(result.readings[0].reader_explanation, result.claims,
                                    source_url=reading.source_url)
-    assert public["solution_walkthrough"] == payload["reader_explanation"][
-        "solution_walkthrough"][0]["text"]
+    assert public[section] == payload["reader_explanation"][section][0]["text"]
 
 
 @pytest.mark.parametrize("coverage", [None, [], ["c12"], ["foreign"],
     ["context-8f706441703b6b46", "context-8f706441703b6b46"]])
 def test_valid_support_ids_alone_cannot_prove_a_condition_was_explained(coverage: object) -> None:
     data, reading, facts, artifact = reviewed_fixture()
-    writer = Composer(writer_payload(data, complete=True))
+    payload = writer_payload(data, complete=True)
+    payload["reader_explanation"]["related_work_context"] = [
+        payload["reader_explanation"]["experiment_interpretation"].pop()]
+    writer = Composer(payload)
     localized = localize_report_content(readings=[reading], claims=facts, sources=[],
         provider=writer, model="offline", language="zh", verified_facts=True)
     assert not localization_failed(localized)
-    decisions = [{"paragraph_id": f"p1.experiment_interpretation.{i}", "status": "supported",
-                  "reason": "Offline supported paragraph."} for i in (1, 2)]
+    decisions = [{"paragraph_id": f"p1.{section}.1", "status": "supported",
+                  "reason": "Offline supported paragraph."}
+                 for section in ("experiment_interpretation", "related_work_context")]
     if coverage is not None:
         decisions[1]["covered_claim_ids"] = coverage
     final = Composer({"decisions": [{"claim_index": i, "status": "supported",

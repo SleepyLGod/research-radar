@@ -239,7 +239,7 @@ def test_reviewed_context_reaches_writer_but_rejected_context_cannot_authorize_p
 
 @pytest.mark.parametrize("entry", ["paper", "daily"])
 @pytest.mark.parametrize("mode", [
-    "complete", "writer_missing_condition", "final_missing_coverage", "partial_coverage",
+    "complete", "opening", "writer_missing_condition", "final_missing_coverage", "partial_coverage",
 ])
 def test_production_entries_review_context_before_writing_and_exact_final_prose(
     entry: str, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -283,6 +283,7 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
 
     method = "系统先接收已有会话，再检索记忆，最后回答查询。"
     experiment = "白盒检索只取前3条记忆，结果按冲突类型做宏平均。"
+    section = "opening_context" if mode == "opening" else "experiment_interpretation"
 
     class Writer(Composer):
         def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
@@ -293,7 +294,7 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
             return ModelResponse(model=model, content=json.dumps({"reader_explanation": {
                 "solution_walkthrough": [{"text": method,
                     "supporting_claim_ids": [by_text[FLOW]]}],
-                "experiment_interpretation": [{
+                section: [{
                     "text": ("白盒检索取前3条。"
                              if mode == "writer_missing_condition" else experiment),
                     "supporting_claim_ids": ([by_text[DEPTH]]
@@ -331,7 +332,7 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
         assert "正文已略去未通过终审的段落" in body
         assert order == ["reader", "verifier", "writer", "verifier"]
         return
-    if mode != "complete":
+    if mode not in {"complete", "opening"}:
         with pytest.raises(AnalysisError) as failure:
             execute()
         assert order == (["reader", "verifier", "writer"] if mode == "writer_missing_condition"
@@ -377,4 +378,5 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
                      if c["metadata"]["paper_reading"]["source"] == "reading_context"]
     assert len(context_facts) == 1
     final = read_jsonl(run / "localized_readings.jsonl")[0]
+    assert final["reader_explanation"][section][0]["text"] == experiment
     assert final["reader_explanation"]["solution_walkthrough"][0]["review"]["status"] == "supported"

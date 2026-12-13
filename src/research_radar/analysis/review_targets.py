@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field
 
@@ -463,13 +464,15 @@ class ReviewTargets:
         return validate_review_response(raw, self.schema)
 
     def cacheable(self, raw: str) -> bool:
-        """Do not cache a batch that needs other paragraphs to establish coverage."""
+        """Require explicit coverage within this batch, not repetition in every paragraph."""
         decisions = self.validate(raw)["decisions"]
-        return all(
-            decisions[key]["status"] != "supported"
-            or set(target["required_covered_claim_ids"]) <= set(decisions[key]["covered_claim_ids"])
-            for key, target in self.targets.items() if target.get("required_covered_claim_ids")
-        )
+        required, confirmed = set(), set()
+        for key, target in self.targets.items():
+            if target["kind"] == "paragraph" and decisions[key]["status"] == "supported":
+                url = target["source_url"]
+                required.update((url, cid) for cid in target.get("required_covered_claim_ids", ()))
+                confirmed.update((url, cid) for cid in decisions[key]["covered_claim_ids"])
+        return required <= confirmed
 
     def normalize(self, raw: str) -> str:
         """Adapt explicit targets to existing review consumers, preserving exact raw output."""
@@ -490,6 +493,32 @@ class ReviewTargets:
             {k: deepcopy(t) for k, t in self.targets.items() if k in identities},
             {k: deepcopy(b) for k, b in self.evidence_bindings.items() if k in identities},
         )
+
+    def source_groups(self, context: dict) -> Iterator[tuple[ReviewTargets, dict]]:
+        """Partition by exact source set, keeping joint assertions and global IDs intact."""
+        if len(context.get("full_sources", [])) <= 1:
+            yield self, context
+            return
+
+        groups: dict[tuple[str, ...], set[str]] = {}
+        for key, target in self.targets.items():
+            urls = (tuple(target["source_urls"]) if target["kind"] == "fact"
+                    else (target["source_url"],))
+            groups.setdefault(urls, set()).add(key)
+
+        for urls, keys in groups.items():
+            group = self.select(keys)
+            scoped = group.context_for_batch(context)
+            for name in ("full_sources", "paragraphs", "method_flow_proposals",
+                         "evaluation_context_proposals"):
+                if name in scoped:
+                    scoped[name] = [row for row in scoped[name] if row["source_url"] in urls]
+            if "required_coverage" in context:
+                scoped["required_coverage"] = {
+                    url: items for url, items in context["required_coverage"].items()
+                    if url in urls
+                }
+            yield group, scoped
 
     def context_for_batch(self, context: dict) -> dict:
         """Keep whole prose and source packets; scope auxiliary evidence by exact dependencies."""

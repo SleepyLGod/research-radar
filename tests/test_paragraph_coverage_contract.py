@@ -21,7 +21,7 @@ from research_radar.analysis.review import (
     model_review_publishable_claims,
     review_publication_facts,
 )
-from research_radar.analysis.review_targets import ReviewContractError
+from research_radar.analysis.review_targets import ReviewContractError, ReviewTargets
 from research_radar.exceptions import AnalysisError
 from research_radar.models import (
     Artifact,
@@ -239,13 +239,15 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
     }[mode]
 
 
-def test_reference_only_paragraph_requires_its_own_papers_earlier_context() -> None:
+@pytest.mark.parametrize("summary_first", [True, False])
+def test_summary_requires_coverage_in_the_same_paper(summary_first: bool) -> None:
     reading, claim = candidates()
     first, other = reading.source_url, "https://example.org/other"
     setup = ReaderExplanationParagraph("作者评估了 12 个模拟用户。", ["c1"])
-    reference = ReaderExplanationParagraph("这些用户都是模拟的。", ["c1"])
+    reference = ReaderExplanationParagraph("实验使用了模拟用户。", ["c1"])
+    summary = "opening_context" if summary_first else "reader_takeaway"
     papers = [replace(reading, source_url=url, reader_explanation=ReaderExplanation(
-        experiment_interpretation=[setup, reference])) for url in (first, other)]
+        experiment_interpretation=[setup], **{summary: [reference]})) for url in (first, other)]
     claims = [replace(claim, evidence=[replace(claim.evidence[0], source_url=url)])
               for url in (first, other)]
     artifacts = [Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
@@ -254,20 +256,35 @@ def test_reference_only_paragraph_requires_its_own_papers_earlier_context() -> N
         "decisions": [{"claim_index": i, "status": "supported", "reason": "Offline fact."}
                       for i in (1, 2)],
         "explanation_decisions": [
-            {"paragraph_id": f"p{i}.experiment_interpretation.{j}", "reason": "Offline control.",
+            {"paragraph_id": f"p{i}.{section}.1", "reason": "Offline control.",
              "status": "supported" if (i, j) != (2, 1) else "needs_review",
              "covered_claim_ids": ["c1"] if j == 1 else []}
-            for i in (1, 2) for j in (1, 2)],
+            for i in (1, 2) for j, section in enumerate(
+                ("experiment_interpretation", summary), 1)],
     })
     with pytest.raises(AnalysisError, match="omitted reviewed context coverage.*c1") as error:
         model_review_publishable_claims(claims, provider, model="offline", readings=papers,
             artifacts=artifacts, analysis_claims=claims, required_coverage={
                 url: {"experiment_interpretation": ["c1"]} for url in (first, other)})
     a, b = error.value.readings
-    assert paragraph_is_public(a.reader_explanation.experiment_interpretation[1],
+    assert paragraph_is_public(getattr(a.reader_explanation, summary)[0],
                                error.value.claims, source_url=first)
-    assert not paragraph_is_public(b.reader_explanation.experiment_interpretation[1],
+    assert not paragraph_is_public(getattr(b.reader_explanation, summary)[0],
                                    error.value.claims, source_url=other)
+
+
+def test_batch_cache_accepts_shared_coverage_only_from_supported_same_paper() -> None:
+    target = {"kind": "paragraph", "source_url": "paper-a", "supporting_claim_ids": ["c1"],
+              "required_covered_claim_ids": ["c1"]}
+    batch = ReviewTargets({"intro": target, "detail": dict(target)})
+    decisions = {"intro": {"status": "supported", "reason": "Summary", "covered_claim_ids": []},
+                 "detail": {"status": "supported", "reason": "Setup", "covered_claim_ids": ["c1"]}}
+    raw = json.dumps({"decisions": decisions})
+    assert batch.cacheable(raw)
+    decisions["detail"]["status"] = "needs_review"
+    assert not batch.cacheable(json.dumps({"decisions": decisions}))
+    batch.targets["detail"]["source_url"] = "paper-b"
+    assert not batch.cacheable(raw)
 
 
 def test_cache_can_reuse_valid_abstention_without_publishing(tmp_path) -> None:

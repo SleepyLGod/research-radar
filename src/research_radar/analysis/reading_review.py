@@ -87,22 +87,16 @@ def uncovered_context(
     required: dict[str, list[str]], paragraphs: dict[str, list[ReaderExplanationParagraph]],
     *, confirmed_only: bool = False,
 ) -> dict[str, list[str]]:
-    """Check proposed references before review, explicit public receipts afterwards."""
-    missing = {}
-    for section, ids in required.items():
-        # Setup/measurement may be explained with the method; never force repeated prose.
-        locations = (("solution_walkthrough", "experiment_interpretation")
-                     if section == "experiment_interpretation" else (section,))
-        present = set()
-        for location in locations:
-            for paragraph in paragraphs.get(location, []):
-                if not confirmed_only:
-                    present.update(paragraph.supporting_claim_ids)
-                elif paragraph.review:
-                    present.update(paragraph.review.covered_claim_ids)
-        if absent := [identity for identity in ids if identity not in present]:
-            missing[section] = absent
-    return missing
+    """Check one paper's prose. Checklist groups identify obligations, not paragraph locations."""
+    present: set[str] = set()
+    for group in paragraphs.values():
+        for paragraph in group:
+            if not confirmed_only:
+                present.update(paragraph.supporting_claim_ids)
+            elif paragraph.review:
+                present.update(paragraph.review.covered_claim_ids)
+    return {role: absent for role, ids in required.items()
+            if (absent := [identity for identity in ids if identity not in present])}
 
 
 def publication_coverage_requirements(
@@ -374,13 +368,11 @@ def paragraph_is_public(
     )
 
 
-def _required_paragraph_coverage(
-    required: dict[str, list[str]], section: str, supporting_ids: list[str],
+def _required_ids(
+    required_coverage: dict[str, dict[str, list[str]]] | None, source_url: str,
 ) -> set[str]:
-    expected = set(required.get(section, []))
-    if section == "solution_walkthrough":
-        expected.update(required.get("experiment_interpretation", []))
-    return expected.intersection(supporting_ids)
+    groups = (required_coverage or {}).get(source_url, {})
+    return {identity for ids in groups.values() for identity in ids}
 
 
 def explanation_review_items(
@@ -390,11 +382,10 @@ def explanation_review_items(
     """Bind each exact paragraph to source-scoped IDs and request-local review positions."""
     result = []
     for paper_index, reading in enumerate(readings, 1):
-        required = (required_coverage or {}).get(reading.source_url, {})
+        required = _required_ids(required_coverage, reading.source_url)
         for section in fields(ReaderExplanation):
             for index, paragraph in enumerate(getattr(reading.reader_explanation, section.name), 1):
-                expected = _required_paragraph_coverage(
-                    required, section.name, paragraph.supporting_claim_ids)
+                expected = required.intersection(paragraph.supporting_claim_ids)
                 result.append({
                     "paragraph_id": f"p{paper_index}.{section.name}.{index}",
                     "source_url": reading.source_url, "text": paragraph.text,
@@ -432,7 +423,7 @@ def apply_explanation_decisions(
     reviewed = []
     for paper_index, reading in enumerate(readings, 1):
         sections = {}
-        required = (required_coverage or {}).get(reading.source_url, {})
+        required = _required_ids(required_coverage, reading.source_url)
         confirmed: set[str] = set()
         for section in fields(ReaderExplanation):
             paragraphs = []
@@ -443,14 +434,12 @@ def apply_explanation_decisions(
                 reason = decision.get("reason")
                 valid = (status in ("supported", "unsupported", "needs_review", "speculative")
                          and isinstance(reason, str) and bool(reason.strip()))
-                expected = _required_paragraph_coverage(
-                    required, section.name, paragraph.supporting_claim_ids)
+                expected = required.intersection(paragraph.supporting_claim_ids)
                 covered = decision.get("covered_claim_ids", None if expected else [])
                 if valid and status == "supported":
                     if (not isinstance(covered, list)
                             or any(not isinstance(identity, str) for identity in covered)
                             or len(set(covered)) != len(covered)
-                            or (not covered and not expected <= confirmed)
                             or not set(covered).issubset(paragraph.supporting_claim_ids)):
                         status = "needs_review"
                         reason = "Required context coverage was not explicitly confirmed."
@@ -469,5 +458,15 @@ def apply_explanation_decisions(
                     covered_claim_ids=covered if valid and status == "supported" else [],
                 )))
             sections[section.name] = paragraphs
+        # A summary can precede the details. Never count an unbound or rejected paragraph.
+        if missing := required - confirmed:
+            for paragraphs in sections.values():
+                for i, paragraph in enumerate(paragraphs):
+                    review = paragraph.review
+                    if (review and review.status == "supported" and not review.covered_claim_ids
+                            and not missing.isdisjoint(paragraph.supporting_claim_ids)):
+                        paragraphs[i] = replace(paragraph, review=replace(
+                            review, status="needs_review",
+                            reason="Required context coverage was not explicitly confirmed."))
         reviewed.append(replace(reading, reader_explanation=ReaderExplanation(**sections)))
     return reviewed

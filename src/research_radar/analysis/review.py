@@ -193,11 +193,23 @@ def _plan_review_batches(
     """Preflight the actual requests before the first provider or cache call."""
     topic = json.dumps({"topic_id": topic_id, "queries": queries or []}, ensure_ascii=False)
     context = json.loads(reading_context) if reading_context else {}
+    batches = []
+    for group, scoped in targets.source_groups(context):
+        batches.extend(_plan_source_batches(group, scoped, provider, model=model,
+                                            topic=topic, source_packets=source_packets))
+    return batches
+
+
+def _plan_source_batches(
+    targets: ReviewTargets, context: dict, provider: LLMProvider, *,
+    model: str, topic: str, source_packets: dict[str, PaperReadingPacket] | None,
+) -> list[_ReviewBatch]:
+    """Fit a single source group by splitting only its review targets."""
 
     def request(batch: ReviewTargets, *, split: bool = False) -> _ReviewBatch:
-        payload = batch.presentation(
-            json.dumps(batch.context_for_batch(context), ensure_ascii=False) if split
-            else reading_context, share_source_parts=split)
+        scoped = batch.context_for_batch(context) if split else context
+        payload = batch.presentation(json.dumps(scoped, ensure_ascii=False),
+                                     share_source_parts=split)
         source_parts = ""
         if "table_aliases" in payload["source_context"]:
             source_parts += ("Resolve cell_ref [alias, cell_id] through table_aliases and "
