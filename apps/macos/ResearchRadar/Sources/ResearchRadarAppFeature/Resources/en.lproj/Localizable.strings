@@ -314,6 +314,11 @@
 "today.failed_title" = "Research did not finish";
 "setting.codex_advanced" = "Advanced: executable file";
 "setting.reasoning_effort" = "Reasoning effort";
+"effort.low" = "Low";
+"effort.medium" = "Medium";
+"effort.max" = "Max";
+"effort.ultra" = "Ultra";
+"effort.persistent" = "Persistent";
 "effort.high" = "High";
 "effort.xhigh" = "Extra high";
 "status.codex_found" = "Executable found";

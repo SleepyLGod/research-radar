@@ -314,6 +314,11 @@
 "today.failed_title" = "这次研究未完成";
 "setting.codex_advanced" = "高级：选择可执行文件";
 "setting.reasoning_effort" = "推理强度";
+"effort.low" = "低";
+"effort.medium" = "中";
+"effort.max" = "最高";
+"effort.ultra" = "超高";
+"effort.persistent" = "持续";
 "effort.high" = "高";
 "effort.xhigh" = "极高";
 "status.codex_found" = "已找到可执行程序";

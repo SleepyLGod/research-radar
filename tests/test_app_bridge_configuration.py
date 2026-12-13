@@ -137,6 +137,37 @@ def test_daily_rejects_unavailable_codex_before_research(
     assert caught.value.code == "codex_not_configured"
 
 
+def test_only_chinese_daily_requires_codex_when_it_is_just_the_writer(tmp_path: Path) -> None:
+    from research_radar.app_bridge.events import EventWriter
+    from research_radar.app_bridge.handlers import handle_run_daily
+    from research_radar.app_bridge.protocol import EngineRequestV1, RunDailyPayloadV1
+    from research_radar.app_bridge.runner import BridgeExecutionError
+
+    value = _app_config(tmp_path)
+    value["providers"][1]["command_path"] = None
+    value["routes"][1]["task"] = "report_localization"
+    value["routes"].append(dict(value["routes"][0], task="verifier"))
+    path = _write_config(tmp_path, value)
+    config = load_app_configuration(path, require_topics=False)
+
+    def offline(*args: object, **kwargs: object) -> Path:
+        raise InterruptedError("Reached daily runner")
+
+    def run(language: str) -> None:
+        handle_run_daily(EngineRequestV1(
+            1, "fixture", "run_daily", "2026-09-20T00:00:00Z", tmp_path, path,
+            RunDailyPayloadV1("memory", "2026-09-20", 1, 1, language, False, None)),
+            config=config, secrets=object(),
+            events=EventWriter(tmp_path / "events.jsonl", request_id="fixture"),
+            pdf_helper_path=Path("/usr/bin/true"), daily_runner=offline)
+
+    with pytest.raises(InterruptedError, match="Reached daily runner"):
+        run("en")
+    with pytest.raises(BridgeExecutionError) as caught:
+        run("zh")
+    assert caught.value.code == "codex_not_configured"
+
+
 def test_app_routes_with_separate_efforts(tmp_path: Path) -> None:
     value = _app_config(tmp_path)
     value["routes"][0]["reasoning_effort"] = "max"

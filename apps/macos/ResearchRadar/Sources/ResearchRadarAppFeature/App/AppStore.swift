@@ -27,6 +27,7 @@ public final class AppStore {
     @ObservationIgnored private var secretPresenceLoaded = false
     @ObservationIgnored private var failedSecretLookups: Set<String> = []
     public private(set) var modelOptions: [ModelOptionV1]?
+    private(set) var modelOptionsLoadFailed = false
     public private(set) var preflight: PreflightSummaryV1?
     public private(set) var isEngineRunning = false
     public private(set) var storageUsage: StorageUsageSnapshot?
@@ -121,9 +122,15 @@ public final class AppStore {
         researchConfigurationErrorCode(for: selectedTopic?.id)
     }
 
+    private func researchTasks(for topicID: String?) -> [String] {
+        let chinese = configuration.topics.first { $0.id == topicID }?.reportLanguage == .chinese
+        return ["source_gist", "deep_reading", "anchor_repair", "verifier"]
+            + (chinese ? ["report_localization"] : [])
+    }
+
     private func researchConfigurationErrorCode(for topicID: String?) -> String? {
         do { try configuration.validate() } catch { return "invalid_configuration" }
-        let tasks = ["source_gist", "deep_reading", "anchor_repair", "report_localization", "verifier"]
+        let tasks = researchTasks(for: topicID)
         for task in tasks {
             guard let route = configuration.routes.first(where: { $0.task == task }),
                   let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
@@ -144,11 +151,11 @@ public final class AppStore {
             default: return "invalid_configuration"
             }
         }
-        if !failedSecretLookups.isDisjoint(with: researchSecretNames) { return "keychain_lookup_failed" }
+        let required = researchSecretNames(for: tasks)
+        if !failedSecretLookups.isDisjoint(with: required) { return "keychain_lookup_failed" }
         guard secretPresenceLoaded else { return "credentials_unchecked" }
-        if researchSecretNames.contains(where: { secretPresence[$0] != true }) { return "credentials_missing" }
-        let chinese = configuration.topics.first { $0.id == topicID }?.reportLanguage == .chinese
-        for route in readerBudgetRoutes where route.task != "report_localization" || chinese {
+        if required.contains(where: { secretPresence[$0] != true }) { return "credentials_missing" }
+        for route in readerBudgetRoutes where tasks.contains(route.task) {
             guard let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
                 return "invalid_configuration"
             }
@@ -163,8 +170,8 @@ public final class AppStore {
         configuration.routes.filter { ["deep_reading", "verifier", "report_localization"].contains($0.task) }
     }
 
-    private var researchSecretNames: Set<String> {
-        let used = Set(configuration.routes.filter { $0.task != "topic_bootstrap" }.map(\.providerID))
+    private func researchSecretNames(for tasks: [String]) -> Set<String> {
+        let used = Set(configuration.routes.filter { tasks.contains($0.task) }.map(\.providerID))
         var names = Set(configuration.providers.filter { used.contains($0.id) }.compactMap(\.apiKeySecret))
         if configuration.discovery.webSearchProvider != nil,
            let name = configuration.discovery.webSearchSecret { names.insert(name) }
@@ -402,8 +409,10 @@ public final class AppStore {
         defer { finishCommand() }
         do {
             modelOptions = try await commandClient.preflight(liveProbe: false).modelOptions ?? []
+            if modelOptionsLoadFailed && lastErrorCode == "preflight_not_ready" { lastErrorCode = nil }
+            modelOptionsLoadFailed = false
         } catch {
-            modelOptions = []
+            modelOptionsLoadFailed = true
             lastErrorCode = "preflight_not_ready"
         }
     }
@@ -425,6 +434,7 @@ public final class AppStore {
         do {
             preflight = try await commandClient.preflight(liveProbe: true)
             modelOptions = preflight?.modelOptions ?? []
+            modelOptionsLoadFailed = false
             lastErrorCode = nil
         }
         catch { lastErrorCode = "preflight_not_ready" }
@@ -443,12 +453,15 @@ public final class AppStore {
     public func refreshSecretPresence() {
         failedSecretLookups = []
         secretPresenceLoaded = true
-        for name in researchSecretNames.union(["deepseek.api_key", "web_search.api_key"]) {
+        // Refresh metadata for all topics, but an unused credential is not a failure of this topic.
+        let required = researchSecretNames(for: researchTasks(for: selectedTopic?.id))
+        let names = researchSecretNames(for: configuration.routes.filter { $0.task != "topic_bootstrap" }.map(\.task))
+        for name in names.union(["deepseek.api_key", "web_search.api_key"]) {
             do { secretPresence[name] = try secretStore.contains(account: name) }
             catch {
                 secretPresence[name] = nil
                 failedSecretLookups.insert(name)
-                if researchSecretNames.contains(name) { lastErrorCode = "keychain_lookup_failed" }
+                if required.contains(name) { lastErrorCode = "keychain_lookup_failed" }
             }
         }
         rearmRecoveredSchedules()
@@ -1157,12 +1170,11 @@ public final class AppStore {
         }
         let blocked = researchConfigurationErrorCode(for: nil)
         let eligibleTopics = configuration.topics.filter { researchConfigurationErrorCode(for: $0.id) == nil }
-        schedulingBlockedByConfiguration = !runtime.schedulesPaused
-            && schedules.contains(where: { schedule in
-                schedule.isEnabled && !eligibleTopics.contains(where: { $0.id == schedule.topicID })
-            })
-        if schedulingBlockedByConfiguration {
-            lastErrorCode = blocked ?? "reader_context_unknown"
+        if !runtime.schedulesPaused, let schedule = schedules.first(where: { schedule in
+            schedule.isEnabled && !eligibleTopics.contains(where: { $0.id == schedule.topicID })
+        }) {
+            schedulingBlockedByConfiguration = true
+            lastErrorCode = researchConfigurationErrorCode(for: schedule.topicID)
         }
         await scheduleSource.update(ScheduleInputs(
             schedules: schedules, topics: eligibleTopics,

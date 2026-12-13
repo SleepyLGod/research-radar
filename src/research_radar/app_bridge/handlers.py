@@ -236,8 +236,11 @@ def handle_run_daily(
     # Reject unavailable CLI configuration before discovery or any provider call.
     from research_radar.app_bridge.runner import BridgeExecutionError
 
+    payload = cast(RunDailyPayloadV1, request.payload)
     for task, route in config.research.models.task_routes.items():
-        if task == "topic_bootstrap":
+        if task == "topic_bootstrap" or (
+            task == "report_localization" and payload.language != "zh"
+        ):
             continue
         provider = config.research.model_providers[route.provider]
         if provider.kind != "codex_cli":
@@ -258,7 +261,6 @@ def handle_run_daily(
                 stage="preflight",
                 message="Configure an available Codex executable in Settings before research.",
             )
-    payload = cast(RunDailyPayloadV1, request.payload)
     if (
         pdf_helper_path is None
         or not pdf_helper_path.is_file()
