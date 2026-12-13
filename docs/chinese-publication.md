@@ -133,7 +133,9 @@ The existing single-paper and daily pipelines retain one research implementation
    foreign or invalid required decisions cannot be cached as a complete review or publish the prose.
    Paragraph support checks accuracy in context. `covered_claim_ids` records only facts actually
    explained there, not every reference. Count explicit coverage across surviving paragraphs
-   of the same paper in the eligible sections, including method setup used in experiments.
+   of the same paper, independent of section or order. A summary may precede the details.
+   Structured review cache eligibility checks supported coverage within each paper and batch;
+   a cache hit still passes through the final binding and report coverage checks.
    Earlier context can resolve a reference but cannot approve a rejected paragraph. A missing
    condition withholds explicitly dependent comparisons. Remaining coverage gaps are listed in
    `publication_gaps.json` as `uncovered_claim_ids` for a partial single-paper brief; they still

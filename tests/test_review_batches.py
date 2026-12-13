@@ -41,6 +41,62 @@ class LimitedReviewer(SchemaReviewer):
     reader_contexts = {"offline": ReaderContextBudget(20_900, 1000, 1000)}
 
 
+def test_daily_review_scopes_fact_and_final_requests_without_renumbering() -> None:
+    reading, claim = candidates()
+    readings, claims, artifacts = [], [], []
+    for suffix in ("first", "second"):
+        url = f"{reading.source_url}/{suffix}"
+        readings.append(replace(reading, source_url=url))
+        claims.append(replace(claim, evidence=[replace(claim.evidence[0], source_url=url)]))
+        source = SourceCandidate("Paper", url, SourceType.PAPER, "offline")
+        body = claim.evidence[0].quote + f"\n{suffix} full text. " * 400
+        artifacts.append(Artifact(source, body))
+
+    provider = LimitedReviewer()
+    facts = review.review_publication_facts(claims, provider, model="offline",
+                                           readings=readings, artifacts=artifacts)
+    prose = [replace(r, reader_explanation=ReaderExplanation(core_thesis=[
+        ReaderExplanationParagraph("作者评估了 12 名模拟用户。", ["c1"])])) for r in readings]
+    result = model_review_publishable_claims(facts.claims, provider, model="offline",
+        readings=prose, artifacts=artifacts, analysis_claims=facts.claims)
+    assert len(provider.requests) == 4
+    for (messages, _, targets), artifact in zip(provider.requests, artifacts * 2, strict=True):
+        context = _context(messages[-1].content)["source_context"]
+        url = artifact.source.url
+        source, = context["full_sources"]
+        assert source["source_url"] == url and artifact.text in source["reading_packet"]
+        assert set(context["required_coverage"]) == {url}
+        for key in ("paragraphs", "method_flow_proposals", "evaluation_context_proposals"):
+            assert all(item["source_url"] == url for item in context[key])
+        assert all(t.get("source_urls", [t.get("source_url")]) == [url] for t in targets.values())
+    assert [d["claim_index"] for d in json.loads(facts.raw_feedback)["decisions"]] == [1, 2]
+    assert result.reviewed_count == 2
+    for r in result.readings:
+        paragraph, = r.reader_explanation.core_thesis
+        assert paragraph_is_public(paragraph, result.claims, source_url=r.source_url)
+
+
+def test_joint_fact_keeps_both_sources_and_cannot_be_split_to_fit() -> None:
+    _, claim = candidates()
+    anchor, = claim.evidence
+    other = replace(anchor, source_url=anchor.source_url + "/other")
+    joint = replace(claim, evidence=[anchor, other])
+    context = json.dumps({"full_sources": [
+        {"source_url": e.source_url, "reading_packet": "Full source. " * 500}
+        for e in joint.evidence]})
+    provider = SchemaReviewer()
+    model_review([claim, joint], provider, model="offline", reading_context=context)
+    sources = []
+    for messages, _, _ in provider.requests:
+        scoped = _context(messages[-1].content)["source_context"]
+        sources.append([s["source_url"] for s in scoped["full_sources"]])
+    assert sources == [[anchor.source_url], [anchor.source_url, other.source_url]]
+    limited = LimitedReviewer()
+    with pytest.raises(ReaderInputError, match="reader_context_exceeded"):
+        model_review([claim, joint], limited, model="offline", reading_context=context)
+    assert not limited.requests
+
+
 def test_oversize_review_splits_targets_without_losing_full_context_or_evidence() -> None:
     claims, context = _inputs()
     # The extra prose is context, not a review target in this factual pass.
