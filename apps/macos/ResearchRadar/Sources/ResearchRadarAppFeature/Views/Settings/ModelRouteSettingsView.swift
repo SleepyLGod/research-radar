@@ -19,8 +19,15 @@ struct ModelRouteSettingsView: View {
                     row(route)
                 }
             }
-            if options.isEmpty && store.modelOptions != nil {
-                Text(localization.text("model.read_only")).font(.radar(12)).foregroundStyle(.secondary)
+            if options.isEmpty && (store.modelOptions != nil || store.modelOptionsLoadFailed) {
+                HStack {
+                    Text(localization.text("model.read_only")).font(.radar(12)).foregroundStyle(.secondary)
+                    if store.modelOptionsLoadFailed {
+                        Button { Task { await store.loadModelOptionsIfNeeded() } } label: {
+                            Label(localization.text("action.refresh_storage"), systemImage: "arrow.clockwise")
+                        }.disabled(store.behaviorChangesBlocked)
+                    }
+                }
             }
             ForEach(store.configuration.independentReaderRoutes, id: \.task) { route in
                 LabeledContent(localization.text("model.custom") + " · " + localization.text("check.name.\(route.task)"),
@@ -31,7 +38,9 @@ struct ModelRouteSettingsView: View {
         }
         .task { await store.loadModelOptionsIfNeeded() }
         .onChange(of: store.behaviorChangesBlocked) { _, busy in
-            if !busy && store.modelOptions == nil { Task { await store.loadModelOptionsIfNeeded() } }
+            if !busy && store.modelOptions == nil && !store.modelOptionsLoadFailed {
+                Task { await store.loadModelOptionsIfNeeded() }
+            }
         }
         .confirmationDialog(localization.text("confirm.verifier_fallback"), isPresented: $confirmFallback) {
             Button(localization.text("action.use_deepseek_verifier")) {
@@ -42,8 +51,14 @@ struct ModelRouteSettingsView: View {
         } message: { Text(localization.text("confirm.verifier_fallback_detail")) }
     }
 
+    private func effortTitle(_ effort: String) -> String {
+        let key = "effort.\(effort)"
+        let title = localization.text(key)
+        return title == key ? effort : title
+    }
+
     private func description(_ route: RouteRecordV1) -> String {
-        [route.providerID, route.model, store.configuration.effectiveEffort(for: route)]
+        [route.providerID, route.model, store.configuration.effectiveEffort(for: route).map(effortTitle)]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -77,7 +92,7 @@ struct ModelRouteSettingsView: View {
                         set: { value in store.performAction { try store.selectModel(selected, for: route.task, effort: value) } }
                     )) {
                         if !selected.efforts.contains(level) { Text(level).tag(level) }
-                        ForEach(selected.efforts, id: \.self) { Text($0 == "xhigh" ? "XHigh" : $0.capitalized).tag($0) }
+                        ForEach(selected.efforts, id: \.self) { Text(effortTitle($0)).tag($0) }
                     }.labelsHidden().frame(width: 116, alignment: .trailing)
                 }
             }

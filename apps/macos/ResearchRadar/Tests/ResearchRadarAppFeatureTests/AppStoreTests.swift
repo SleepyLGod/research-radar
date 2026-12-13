@@ -138,6 +138,20 @@ private actor BootstrapRunner: EngineProcessRunning {
         #expect(custom.routes[index].reasoningEffort == "medium")
     }
 
+    @Test func modelDirectoryCanRecoverOfflineAfterFailure() async throws {
+        let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
+        let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: nil)
+        let store = AppStore(configuration: config, runtime: .init(updatedAt: Date()), appSupportRoot: root,
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: SettingsProbeRunner(failOnce: true),
+            secretStore: AdmissionSecrets())
+        await store.loadModelOptionsIfNeeded()
+        #expect(store.lastErrorCode == "preflight_not_ready")
+        await store.loadModelOptionsIfNeeded()
+        #expect(store.modelOptions?.isEmpty == false)
+        #expect(store.lastErrorCode == nil)
+        #expect(store.preflight == nil)
+    }
+
     @Test func oldEngineKeepsModelSettingsReadOnly() async throws {
         let root = try appStoreRoot(); defer { try? trashAppStoreRoot(root) }
         let original = AppConfigurationDefaults.make(workspaceRoot: root, codexExecutable: nil)
@@ -417,6 +431,7 @@ private actor BootstrapRunner: EngineProcessRunning {
 
 actor SettingsProbeRunner: EngineProcessRunning {
     private let data: Data
+    private var failOnce: Bool
     init(data: Data = Data(#"""
         {"ready":true,"checks":[],"model_options":[
           {"provider_id":"codex","model":"gpt-6-luna","title":"Luna","efforts":["high","xhigh"],"default_effort":"xhigh"},
@@ -424,9 +439,10 @@ actor SettingsProbeRunner: EngineProcessRunning {
           {"provider_id":"codex","model":"gpt-6.3-astra","title":"Astra","efforts":["high","persistent"],"default_effort":"high"},
           {"provider_id":"deepseek","model":"deepseek-flash","title":"Flash","efforts":["high","max"],"default_effort":"high"}
         ]}
-        """#.utf8)) { self.data = data }
+        """#.utf8), failOnce: Bool = false) { self.data = data; self.failOnce = failOnce }
 
     func run(executable: URL, arguments: [String], eventsURL: URL) async throws -> EngineProcessOutcome {
+        if failOnce { failOnce = false; throw CocoaError(.fileReadUnknown) }
         let input = try #require(arguments.firstIndex(of: "--request"))
         let output = try #require(arguments.firstIndex(of: "--result"))
         let request = try EngineProtocolCodec.decodeRequest(Data(contentsOf: URL(fileURLWithPath: arguments[input + 1])))

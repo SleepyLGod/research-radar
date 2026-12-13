@@ -21,7 +21,10 @@ struct ReaderBudgetSettingsView: View {
         } label: {
             HStack {
                 Text(localization.text("setting.reader_budget"))
-                if models.contains(where: { route in
+                if store.readerBudgetRoutes.contains(where: { route in
+                    if route.task == "report_localization" && !store.configuration.topics.contains(where: { $0.reportLanguage == .chinese }) {
+                        return false
+                    }
                     guard let provider = store.configuration.providers.first(where: { $0.id == route.providerID })
                     else { return false }
                     return provider.kind != "local" && provider.readerContexts?[route.model] == nil
