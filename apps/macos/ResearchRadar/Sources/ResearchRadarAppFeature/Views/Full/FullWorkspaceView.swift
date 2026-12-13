@@ -57,16 +57,32 @@ struct FullWorkspaceView: View {
     @State private var ledger = PaperLedgerModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button { columns = columns == .detailOnly ? .all : .detailOnly } label: {
+        NavigationSplitView(columnVisibility: $columns) {
+            List(WorkspaceSection.allCases, selection: $navigation.section) { section in
+                HStack(spacing: 8) {
+                    Image(systemName: section.symbol).frame(width: 16).accessibilityHidden(true)
+                    Text(localization.text("nav.\(section.rawValue)")).font(.radar(13))
+                }
+                .padding(.vertical, 2)
+                .tag(section)
+            }
+            .navigationSplitViewColumnWidth(min: 155, ideal: 180, max: 220)
+        } detail: {
+            detail.background(Color(nsColor: .textBackgroundColor))
+        }
+        .navigationTitle(localization.text("nav.\(navigation.section.rawValue)"))
+        .toolbar(removing: .sidebarToggle)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    columns = columns == .detailOnly ? .all : .detailOnly
+                } label: {
                     Image(systemName: "sidebar.left")
                 }
                 .help(localization.text("action.toggle_sidebar"))
                 .accessibilityLabel(localization.text("action.toggle_sidebar"))
-                Text(localization.text("nav.\(navigation.section.rawValue)"))
-                    .font(.radar(13, bold: true))
-                Spacer()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     if store.performAction({ try store.setWindowMode(.compact) }) {
                         presentation.notificationFallbackExpanded = false
@@ -77,23 +93,6 @@ struct FullWorkspaceView: View {
                 .help(localization.text("action.compact"))
                 .accessibilityLabel(localization.text("action.compact"))
             }
-            .buttonStyle(.glass).padding(.horizontal, 14).padding(.vertical, 10)
-            Divider()
-            NavigationSplitView(columnVisibility: $columns) {
-                List(WorkspaceSection.allCases, selection: $navigation.section) { section in
-                    HStack(spacing: 8) {
-                        Image(systemName: section.symbol).frame(width: 16).accessibilityHidden(true)
-                        Text(localization.text("nav.\(section.rawValue)")).font(.radar(13))
-                    }
-                    .padding(.vertical, 2)
-                    .tag(section)
-                }
-                .navigationSplitViewColumnWidth(min: 155, ideal: 180, max: 220)
-            } detail: {
-                detail
-                    .background(Color(nsColor: .textBackgroundColor))
-            }
-            .toolbar(removing: .sidebarToggle)
         }
         .onAppear {
             if let id = presentation.requestedReportID {

@@ -2,6 +2,12 @@ import Foundation
 import Observation
 import ResearchRadarCore
 
+enum EvidenceButton: Hashable {
+    case toolbar
+    case citation(Int)
+    case comparison(Int, Int)
+}
+
 @MainActor @Observable final class ReportBrowserModel {
     enum Page: Hashable { case overview, paper(Int), fullReport }
     struct EvidencePresentation: Identifiable {
@@ -12,10 +18,13 @@ import ResearchRadarCore
         var id: Int { paper.id }
     }
 
-    var page: Page = .overview
+    var page: Page = .overview {
+        didSet { evidence = nil }
+    }
     private(set) var contents: ReportContents?
     private(set) var loadFailed = false
     var evidence: EvidencePresentation?
+    private(set) var evidenceOrigin: EvidenceButton = .toolbar
     var showsDelivery: Bool { page == .overview }
 
     var selectedPaper: ReportContents.Paper? {
@@ -42,7 +51,6 @@ import ResearchRadarCore
     func openPaper(_ id: Int) {
         guard contents?.papers.contains(where: { $0.id == id }) == true else { return }
         page = .paper(id)
-        evidence = nil
     }
 
     func openLedgerEntry(_ entry: PaperLedgerEntry) {
@@ -57,11 +65,18 @@ import ResearchRadarCore
         if entry.evidence { revealEvidence(claimIndex: entry.evidenceClaimIndex) }
     }
 
+    func revealCitation(_ citation: ReportContents.Citation, from origin: EvidenceButton) {
+        guard let paper = selectedPaper else { return }
+        evidenceOrigin = origin
+        evidence = .init(paper: paper, claimIndex: nil, citation: citation)
+    }
+
     func revealEvidence(claimIndex: Int? = nil) {
         guard let paper = selectedPaper, !paper.claims.isEmpty else { return }
         if let claimIndex, !paper.claims.indices.contains(claimIndex) { return }
+        evidenceOrigin = .toolbar
         evidence = .init(paper: paper, claimIndex: claimIndex)
     }
 
-    func back() { page = .overview; evidence = nil }
+    func back() { page = .overview }
 }

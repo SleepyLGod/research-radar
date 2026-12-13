@@ -52,6 +52,14 @@ import Testing
 
     @Test(arguments: [false, true], [false, true])
     func lateReferenceLandsOnItsClaimNotTheEvidenceSection(preloaded: Bool, withFigure: Bool) async throws {
+        try await checkLastClaim(preloaded: preloaded, withFigure: withFigure, wide: false)
+    }
+
+    @Test func lateReferenceLandsOnItsClaimInTheSidePanel() async throws {
+        try await checkLastClaim(preloaded: false, withFigure: true, wide: true)
+    }
+
+    private func checkLastClaim(preloaded: Bool, withFigure: Bool, wide: Bool) async throws {
         _ = NSApplication.shared
         let root = try task3Root(), fixture = try ReaderFixture()
         defer { task3Trash(root); task3Trash(fixture.workspaceRoot) }
@@ -90,6 +98,7 @@ import Testing
         }
         coordinator.attach(to: anchor)
         coordinator.present(mode: .full)
+        coordinator.window.setContentSize(.init(width: wide ? 1120 : 720, height: 660))
         coordinator.show()
         defer { coordinator.close(); anchorWindow.close() }
         let window = coordinator.window
@@ -97,8 +106,8 @@ import Testing
         var reachedTarget = false
         for _ in 0..<100 {
             await Task.yield(); host.layoutSubtreeIfNeeded()
-            if let sheet = window.attachedSheet?.contentView,
-               let scroll = reportViewDescendants(sheet).compactMap({ $0 as? NSScrollView }).first,
+            if let panel = wide ? host : window.attachedSheet?.contentView,
+               let scroll = reportViewDescendants(panel).compactMap({ $0 as? NSScrollView }).last,
                let document = scroll.documentView {
                 let visibleBottom = scroll.contentView.bounds.maxY
                 reachedTarget = document.bounds.height > 1000 && abs(visibleBottom - document.bounds.height) <= 1
@@ -108,7 +117,8 @@ import Testing
         }
         // The last claim is several viewports below the section header: moving is not enough.
         #expect(browser.selectedPaper?.id == 0)
-        #expect(reachedTarget, "The sheet must scroll to the last claim, not just enter the evidence list.")
+        #expect((window.attachedSheet == nil) == wide)
+        #expect(reachedTarget, "The evidence view must scroll to the last claim, not just enter the list.")
         #expect(browser.evidence?.claimIndex == 35)
         let reader = try #require(reportViewDescendants(host).compactMap { $0 as? NSScrollView }.first)
         #expect(abs(reader.contentView.bounds.minY) < 1)

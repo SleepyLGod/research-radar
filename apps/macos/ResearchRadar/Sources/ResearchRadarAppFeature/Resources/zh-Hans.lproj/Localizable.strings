@@ -394,6 +394,7 @@
 "paper.jump" = "跳转章节";
 "paper.figures" = "论文图";
 "paper.expand_figure" = "放大原图";
+"paper.page" = "第 %ld 页";
 "paper.excerpt" = "原表摘录";
 "paper.source_row" = "原表行";
 "paper.preview_summary" = "内容概览";

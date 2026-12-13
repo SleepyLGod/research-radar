@@ -14,9 +14,10 @@ import SwiftUI
         var result = AttributedString(value)
         result.font = .system(size: size, weight: title ? .semibold : .regular)
         let font = Font.radar(size, bold: title)
-        // Sleet covers Basic Latin; leave CJK, Greek and other glyphs to the system.
-        for match in value.matches(of: /[ -~]+/) {
-            if let range = Range(match.range, in: result) {
+        // Keep a Latin word in one face: Sleet has curly apostrophes but not accented letters.
+        for match in value.matches(of: /\p{Latin}+(?:’\p{Latin}+)*|[ -~&&\P{Latin}]+/) {
+            if match.output.allSatisfy({ $0.isASCII || $0 == "’" }),
+               let range = Range(match.range, in: result) {
                 result[range].font = font
             }
         }
