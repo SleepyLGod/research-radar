@@ -3,12 +3,11 @@ import ResearchRadarCore
 import SwiftUI
 
 enum WorkspaceSection: String, CaseIterable, Identifiable {
-    case overview, topics, papers, reports, settings
+    case overview, papers, reports, settings
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .overview: "sun.max"
-        case .topics: "text.magnifyingglass"
         case .papers: "books.vertical"
         case .reports: "doc.richtext"
         case .settings: "gearshape"
@@ -43,6 +42,11 @@ struct WorkspaceNavigation {
     mutating func leaveReport() {
         if ledgerEntry != nil { section = .papers } else { showReportList() }
     }
+    mutating func clearReading() {
+        showingReport = false
+        reportID = nil
+        ledgerEntry = nil
+    }
     mutating func showReportList() { showingReport = false }
 }
 
@@ -55,31 +59,42 @@ struct FullWorkspaceView: View {
     @State private var restoredSelection = false
     @State private var ledger = PaperLedgerModel()
 
+    @State private var editing: TopicEdit?
+
+    private var topicMenu: some View {
+        TopicSelectionView(store: store, localization: localization, manage: { editing = $0 })
+    }
+
+    private func sectionLabel(_ section: WorkspaceSection) -> some View {
+        Label(localization.text("nav.\(section.rawValue)"), systemImage: section.symbol)
+            .font(.radar(13)).lineLimit(1)
+    }
+
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            List(WorkspaceSection.allCases, selection: $navigation.section) { section in
-                HStack(spacing: 8) {
-                    Image(systemName: section.symbol).frame(width: 16).accessibilityHidden(true)
-                    Text(localization.text("nav.\(section.rawValue)")).font(.radar(13))
+            VStack(spacing: 0) {
+                topicMenu.padding(14)
+                List(WorkspaceSection.allCases.filter { $0 != .settings }, selection: $navigation.section) { section in
+                    sectionLabel(section).tag(section)
                 }
-                .padding(.vertical, 2)
-                .tag(section)
+                Button { navigation.section = .settings } label: {
+                    sectionLabel(.settings)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8).contentShape(Rectangle())
+                        .background(navigation.section == .settings ? Color.secondary.opacity(0.16) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain).padding(10)
+                .accessibilityAddTraits(navigation.section == .settings ? .isSelected : [])
             }
-            .navigationSplitViewColumnWidth(min: 155, ideal: 180, max: 220)
+            .navigationSplitViewColumnWidth(min: 155, ideal: 205, max: 260)
         } detail: {
             detail.background(Color(nsColor: .textBackgroundColor))
         }
         .navigationTitle(localization.text("nav.\(navigation.section.rawValue)"))
-        .toolbar(removing: .sidebarToggle)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    columns = columns == .detailOnly ? .all : .detailOnly
-                } label: {
-                    Image(systemName: "sidebar.left")
-                }
-                .help(localization.text("action.toggle_sidebar"))
-                .accessibilityLabel(localization.text("action.toggle_sidebar"))
+            if columns == .detailOnly {
+                ToolbarItem(placement: .navigation) { topicMenu.frame(maxWidth: 210) }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -92,6 +107,15 @@ struct FullWorkspaceView: View {
                 .help(localization.text("action.compact"))
                 .accessibilityLabel(localization.text("action.compact"))
             }
+        }
+        .sheet(item: $editing) { edit in
+            TopicEditorView(store: store, localization: localization, topic: edit.topic,
+                            inSheet: true) { id in
+                if edit.topic == nil, store.performAction({ try store.selectTopic(id) }) {
+                    editing = nil
+                }
+            }
+            .frame(width: 600, height: 600)
         }
         .onAppear {
             if let id = presentation.requestedReportID {
@@ -106,7 +130,11 @@ struct FullWorkspaceView: View {
                 if navigation.reportID != id { navigation.openReport(id) }
             } else { navigation.showReportList() }
         }
-        .onChange(of: store.runtime.selectedTopicID) { _, _ in navigation.showReportList() }
+        .onChange(of: store.runtime.selectedTopicID) { _, _ in
+            if !store.selectedTopicReports.contains(where: { $0.id == navigation.reportID }) {
+                navigation.clearReading()
+            }
+        }
         .onChange(of: presentation.requestedSection) { _, section in
             if let section { navigation.section = section; presentation.requestedSection = nil }
         }
@@ -130,8 +158,6 @@ struct FullWorkspaceView: View {
                 store.selectReport(report.id)
                 navigation.openReport(report.id)
             }
-        case .topics:
-            TopicsView(store: store, localization: localization)
         case .papers:
             PaperLedgerView(store: store, localization: localization, presentation: presentation, model: ledger,
                 openEvidence: { target in
@@ -165,6 +191,49 @@ struct FullWorkspaceView: View {
     }
 }
 
+struct ReportPreview: View {
+    let report: ReportRecordV1
+    let localization: LocalizationStore
+    var featured = false
+
+    var body: some View {
+        let titles = report.previewTitles
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text(report.reportDate + "  " + report.createdAt.formatted(date: .omitted, time: .shortened))
+                Spacer(minLength: 0)
+                Text(localization.text(report.isPaper ? "preview.paper" : "preview.daily"))
+                if !report.isPaper && report.deepReadCount > 0 {
+                    Text(localization.text("label.deep_reads") + " " + report.deepReadCount.formatted())
+                }
+                if let status = report.previewStatus {
+                    Text(localization.text(status)).foregroundStyle(.primary)
+                }
+            }
+            .font(.radar(12)).foregroundStyle(.secondary)
+            ForEach(titles.indices, id: \.self) { index in
+                Text(titles[index]).font(.radar(featured ? 16 : 14, bold: true))
+                    .lineLimit(report.isPaper ? 2 : 1)
+                    .help(titles[index])
+            }
+            if (report.isPaper || titles.isEmpty) && !report.summary.isEmpty {
+                Text(report.summary).font(.radar(13)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            if !report.isPaper {
+                let count = report.deepReadCount
+                let reads = !titles.isEmpty && count > titles.count
+                    ? String(format: localization.text("preview.more"), (count - titles.count).formatted())
+                        + " · "
+                    : ""
+                Text(reads + localization.text("label.sources") + " " + report.sourceCount.formatted())
+                    .font(.radar(12)).foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct ReportListView: View {
     @Bindable var store: AppStore
     let localization: LocalizationStore
@@ -176,24 +245,14 @@ private struct ReportListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopicSelectionView(store: store, localization: localization)
-                .padding(.horizontal, 20).padding(.vertical, 14)
-            Divider()
             if reports.isEmpty {
                 WorkspaceEmptyState(title: localization.text("empty.reports"), symbol: "doc.text")
             } else {
                 List(reports) { report in
                     Button { open(report) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(report.reportDate).font(.radar(12)).foregroundStyle(.secondary)
-                            Text(ReportHeading.title(report: report, topic: store.selectedTopic)).font(.radar(13, bold: true)).foregroundStyle(.primary)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Text(report.summary).font(.radar(12)).foregroundStyle(.secondary)
-                                .lineLimit(2).multilineTextAlignment(.leading)
-                            Label(localization.text("action.open_report"), systemImage: "arrow.up.right")
-                                .font(.radar(12)).foregroundStyle(.blue)
-                        }.padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(.plain)
+                        ReportPreview(report: report, localization: localization)
+                            .padding(10).contentShape(Rectangle())
+                    }.buttonStyle(.plain).modifier(ReadingHighlight())
                 }.listStyle(.inset)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

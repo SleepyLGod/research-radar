@@ -43,6 +43,7 @@ struct CompactTodayView: View {
 struct TopicSelectionView: View {
     @Bindable var store: AppStore
     let localization: LocalizationStore
+    var manage: ((TopicEdit) -> Void)?
     var body: some View {
         Menu {
             Picker(localization.text("nav.topics"), selection: Binding(
@@ -51,6 +52,17 @@ struct TopicSelectionView: View {
             )) {
                 ForEach(store.configuration.topics) { topic in Text(topic.displayName).tag(topic.id) }
             }.pickerStyle(.inline)
+            if let manage {
+                Divider()
+                if let topic = store.selectedTopic {
+                    Button(localization.text("topic.edit"), systemImage: "pencil") {
+                        manage(.edit(topic))
+                    }
+                }
+                Button(localization.text("action.new_topic"), systemImage: "plus") {
+                    manage(.create)
+                }.disabled(store.behaviorChangesBlocked)
+            }
         } label: {
             Text(store.selectedTopic?.displayName ?? localization.text("nav.topics"))
                 .font(.radar(14, bold: true)).lineLimit(1)
@@ -98,7 +110,7 @@ struct TodayContentView: View {
             VStack(alignment: .leading, spacing: compact ? 16 : 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        TopicSelectionView(store: store, localization: localization)
+                        if compact { TopicSelectionView(store: store, localization: localization) }
                         PaperLinkButton(store: store, localization: localization).controlSize(.small)
                     }
                     if !compact || today.schedule != nil { scheduleLine }
@@ -282,19 +294,7 @@ struct TodayContentView: View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
             Text(localization.text(today.reportSectionKey))
                 .font(.radar(12)).foregroundStyle(.secondary)
-            Text(report.title)
-                .font(.radar(compact ? 15 : 17, bold: true))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            let sources = "\(localization.text("label.sources")) \(report.sourceCount.formatted())"
-            let deepReads = "\(localization.text("label.deep_reads")) \(report.deepReadCount.formatted())"
-            Text([report.reportDate, sources, deepReads].joined(separator: " · "))
-                .font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if !report.summary.isEmpty {
-                Text(report.summary).font(.radar(compact ? 13 : 14)).foregroundStyle(.secondary)
-                    .lineLimit(compact ? 2 : 3)
-            }
+            ReportPreview(report: report, localization: localization, featured: !compact)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
                     readReportButton(report)

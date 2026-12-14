@@ -2,7 +2,7 @@ import Foundation
 import ResearchRadarCore
 import SwiftUI
 
-struct ConceptGroupInput: Identifiable {
+struct ConceptGroupInput: Identifiable, Equatable {
     let id = UUID()
     var name: String
     var phrases: String
@@ -19,7 +19,7 @@ struct ConceptGroupInput: Identifiable {
     }
 }
 
-struct TopicEditorInput {
+struct TopicEditorInput: Equatable {
     var topic: TopicRecordV1
     var queries: String
     var paperQueries: String
@@ -84,6 +84,11 @@ struct TopicEditorView: View {
     let store: AppStore
     let localization: LocalizationStore
     let creating: Bool
+    let inSheet: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var savedInput: TopicEditorInput
+    @State private var scheduleChanged = false
+    @State private var confirmDiscard = false
     let onSaved: (String) -> Void
     @State private var input: TopicEditorInput
     @State private var advancedExpanded = false
@@ -94,25 +99,51 @@ struct TopicEditorView: View {
     @State private var attemptedSave = false
 
     init(store: AppStore, localization: LocalizationStore, topic: TopicRecordV1? = nil,
-         language: ReportLanguageV1? = nil, onSaved: @escaping (String) -> Void = { _ in }) {
+         language: ReportLanguageV1? = nil, inSheet: Bool = false,
+         onSaved: @escaping (String) -> Void = { _ in }) {
         self.store = store; self.localization = localization; self.onSaved = onSaved
         creating = topic == nil
         _showFields = State(initialValue: topic != nil)
-        _input = State(initialValue: TopicEditorInput(topic: topic ?? TopicRecordV1(
+        self.inSheet = inSheet
+        let initial = TopicEditorInput(topic: topic ?? TopicRecordV1(
             id: UUID().uuidString.lowercased(), displayName: "", researchFocus: "",
             queries: [], paperQueries: [],
             reportLanguage: language ?? TopicEditorInput.reportLanguage(for: localization.resolvedLanguage)
-        )))
+        ))
+        _input = State(initialValue: initial)
+        _savedInput = State(initialValue: initial)
     }
 
     var body: some View {
+        if inSheet {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(localization.text(creating ? "action.new_topic" : "topic.edit")).font(.radar(15, bold: true))
+                    Spacer()
+                    Button(localization.text("action.close")) {
+                        if input != savedInput || scheduleChanged || !description.isEmpty {
+                            confirmDiscard = true
+                        } else { dismiss() }
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(creating && store.isEngineRunning)
+                    if showFields { saveTopicButton.buttonStyle(.borderedProminent) }
+                }.padding()
+                form
+                AppActionErrorView(store: store, localization: localization)
+            }
+            .interactiveDismissDisabled()
+            .confirmationDialog(localization.text("topic.discard"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button(localization.text("topic.discard_action"), role: .destructive) { dismiss() }
+                Button(localization.text("action.cancel"), role: .cancel) {}
+            }
+        } else { form }
+    }
+
+    private var form: some View {
         Form {
             if creating { draftSection }
             if showFields { fields }
-            if !creating && !store.requiresOnboarding {
-                ScheduleEditorView(store: store, localization: localization, topicID: input.topic.id)
-                    .disabled(store.behaviorChangesBlocked)
-            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -167,6 +198,11 @@ struct TopicEditorView: View {
             if !creating { languagePicker }
             Toggle(localization.text("setting.pause_topic"), isOn: $input.topic.isPaused)
         }
+        if !creating && !store.requiresOnboarding {
+            ScheduleEditorView(store: store, localization: localization, topicID: input.topic.id,
+                               changed: $scheduleChanged)
+                .disabled(store.behaviorChangesBlocked)
+        }
         Section(localization.text("topic.review")) {
             multiline("label.search_queries", text: $input.queries)
             missing(input.queries)
@@ -199,10 +235,15 @@ struct TopicEditorView: View {
                 }
             }
         }
+        if !inSheet { saveTopicButton }
+    }
+
+    private var saveTopicButton: some View {
         Button(localization.text("topic.save")) {
             attemptedSave = true
             if input.hasInvalidAdvancedFields { advancedExpanded = true }
             if store.performAction({ try store.saveTopic(input.candidate(), creating: creating) }) {
+                savedInput = input
                 onSaved(input.topic.id)
             }
         }
@@ -229,15 +270,25 @@ private struct ScheduleEditorView: View {
     let store: AppStore
     let localization: LocalizationStore
     @State private var draft: DailyScheduleV1
-    @State private var time: Date
+    @Binding var changed: Bool
+    @State private var saved: DailyScheduleV1
 
-    init(store: AppStore, localization: LocalizationStore, topicID: String) {
+    init(store: AppStore, localization: LocalizationStore, topicID: String, changed: Binding<Bool>) {
         self.store = store
         self.localization = localization
         let schedule = store.scheduleDraft(for: topicID)
         _draft = State(initialValue: schedule)
-        let components = DateComponents(hour: schedule.hour, minute: schedule.minute)
-        _time = State(initialValue: Calendar.current.date(from: components) ?? Date())
+        _saved = State(initialValue: schedule)
+        _changed = changed
+    }
+
+    private var time: Binding<Date> {
+        Binding(get: {
+            Calendar.current.date(from: DateComponents(hour: draft.hour, minute: draft.minute)) ?? Date()
+        }, set: { value in
+            draft.hour = Calendar.current.component(.hour, from: value)
+            draft.minute = Calendar.current.component(.minute, from: value)
+        })
     }
 
     var body: some View {
@@ -255,17 +306,18 @@ private struct ScheduleEditorView: View {
                 .foregroundStyle(.orange)
             }
             Toggle(localization.text("setting.enable_schedule"), isOn: $draft.isEnabled)
-            DatePicker(localization.text("label.daily_time"), selection: $time, displayedComponents: .hourAndMinute)
+            DatePicker(localization.text("label.daily_time"), selection: time, displayedComponents: .hourAndMinute)
             channel(.wechat, "setting.wechat", available: store.configuration.delivery.wechat.enabled)
             channel(.email, "setting.email", available: store.configuration.delivery.email.enabled)
             Button(localization.text("action.save_schedule")) {
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
                 store.saveDailySchedule(
-                    topicID: draft.topicID, hour: parts.hour ?? draft.hour, minute: parts.minute ?? draft.minute,
+                    topicID: draft.topicID, hour: draft.hour, minute: draft.minute,
                     enabled: draft.isEnabled, deliveryChannels: draft.deliveryChannels
                 )
+                if store.lastErrorCode == nil { saved = draft; changed = false }
             }
         }
+        .onChange(of: draft) { _, value in changed = value != saved }
     }
 
     private func channel(_ channel: DeliveryChannel, _ key: String, available: Bool) -> some View {
@@ -284,44 +336,14 @@ private struct ScheduleEditorView: View {
     }
 }
 
-struct TopicsView: View {
-    let store: AppStore
-    let localization: LocalizationStore
-    @State private var newTopic = false
+enum TopicEdit: Identifiable {
+    case create
+    case edit(TopicRecordV1)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Picker(localization.text("nav.topics"), selection: Binding(
-                    get: { store.selectedTopic?.id ?? "" },
-                    set: { id in store.performAction { try store.selectTopic(id) } }
-                )) {
-                    ForEach(store.configuration.topics) { topic in
-                        Text(topic.displayName).tag(topic.id)
-                    }
-                }
-                Button {
-                    newTopic = true
-                } label: { Label(localization.text("action.new_topic"), systemImage: "plus") }
-                    .disabled(store.behaviorChangesBlocked)
-            }.padding(.horizontal, 20).padding(.vertical, 14)
-            Divider()
-            if let topic = store.selectedTopic {
-                TopicEditorView(store: store, localization: localization, topic: topic).id(topic.id)
-            }
-        }
-        .sheet(isPresented: $newTopic) {
-            VStack {
-                TopicEditorView(store: store, localization: localization) { id in
-                    newTopic = false
-                    store.performAction { try store.selectTopic(id) }
-                }
-                AppActionErrorView(store: store, localization: localization)
-                Button(localization.text("action.cancel")) { newTopic = false }.padding()
-                    .disabled(store.isEngineRunning)
-            }
-            .frame(width: 600, height: 600)
-            .interactiveDismissDisabled(store.isEngineRunning)
-        }
+    var topic: TopicRecordV1? {
+        if case .edit(let topic) = self { return topic }
+        return nil
     }
+
+    var id: String? { topic?.id }
 }

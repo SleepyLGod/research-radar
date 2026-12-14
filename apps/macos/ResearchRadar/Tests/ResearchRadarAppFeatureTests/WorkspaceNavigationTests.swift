@@ -5,17 +5,16 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct WorkspaceNavigationTests {
-    @Test func navigationRetainsEditPageSelection() {
+    @Test func changingTopicLeavesTheOldReportButKeepsTheSection() {
         var navigation = WorkspaceNavigation()
-        for section in [WorkspaceSection.topics, .settings] {
-            navigation.section = section
-            #expect(navigation.section == section)
-        }
-        for section in [WorkspaceSection.overview, .reports] {
-            navigation.section = section
-        }
         navigation.openReport(UUID())
-        #expect(navigation.isReading)
+        navigation.clearReading()
+        #expect(!navigation.isReading)
+        #expect(navigation.reportID == nil)
+        #expect(navigation.section == .reports)
+        navigation.section = .papers
+        navigation.clearReading()
+        #expect(navigation.section == .papers)
     }
 
     @Test func navigationBackKeepsReportSelection() {

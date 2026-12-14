@@ -12,7 +12,6 @@
 "error.delivery_failed" = "投递未完成。重试前请检查已记录的结果，避免重复投递。";
 "action.configure" = "前往设置";
 "action.refresh_credentials" = "刷新凭据状态";
-"action.toggle_sidebar" = "显示或隐藏侧栏";
 "action.manage_api_key" = "前往官方网站管理 API 密钥";
 "action.use_detected_codex" = "使用检测到的 Codex 安装";
 "setting.replace_key" = "替换 API 密钥";
@@ -303,6 +302,15 @@
 "topic.review" = "确认检索词（每行一条）";
 "topic.required" = "请填写此项";
 "topic.manual" = "手动填写";
+"topic.edit" = "编辑当前主题";
+"topic.discard" = "放弃未保存的修改？";
+"topic.discard_action" = "放弃修改";
+"preview.daily" = "日报";
+"preview.paper" = "单篇精读";
+"preview.partial" = "部分完成";
+"preview.noNew" = "无新增";
+"preview.incomplete" = "研究未完成";
+"preview.more" = "另有 %@ 篇精读";
 "topic.save" = "保存主题";
 "check.name.engine" = "本地引擎";
 "check.name.topic_bootstrap" = "主题生成";
