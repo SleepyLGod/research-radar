@@ -101,7 +101,7 @@ struct KnowledgeReferencesView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(evidence.location).font(.radar(12)).foregroundStyle(.secondary)
                                 Text(evidence.quote).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
-                                if let url = URL(string: evidence.sourceURL) {
+                                if let url = ReportContents.safeURL(evidence.sourceURL) {
                                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
                                         .font(.radar(13))
                                 }

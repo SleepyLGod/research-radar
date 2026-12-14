@@ -69,11 +69,11 @@ public actor EngineCommandClient {
         return knowledge
     }
 
-    public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1]) async throws -> TopicPaperLedgerV1 {
+    public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1], paperURL: String? = nil) async throws -> TopicPaperLedgerV1 {
         let request = try EngineRequestV1(requestID: UUID(), command: .readPaperLedger, createdAt: clock(),
             appSupportRoot: appSupportRoot.path,
             configPath: appSupportRoot.appending(path: "config/app-config.json").path,
-            payload: .readPaperLedger(.init(topicID: topicID, reports: reports)))
+            payload: .readPaperLedger(.init(topicID: topicID, reports: reports, paperURL: paperURL)))
         guard let ledger = try await execute(request).paperLedger else {
             throw EngineJobCoordinatorError.invalidTerminalArtifact
         }

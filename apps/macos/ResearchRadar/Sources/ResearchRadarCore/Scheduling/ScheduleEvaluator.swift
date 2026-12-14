@@ -25,7 +25,7 @@ public struct ScheduleEvaluator: Sendable {
                   ),
                   now >= due,
                   !reports.contains(where: {
-                    $0.topicID == schedule.topicID && $0.reportDate == reportDate
+                    !$0.isPaper && $0.topicID == schedule.topicID && $0.reportDate == reportDate
                   }),
                   !queuedJobs.contains(where: {
                     $0.kind == .research && $0.topicID == schedule.topicID

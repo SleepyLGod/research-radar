@@ -40,6 +40,7 @@ enum EvidenceButton: Hashable {
             let value = try await task.value
             guard !Task.isCancelled else { return }
             contents = value
+            if report.isPaper { openPaper(0) }
             loadFailed = false
         } catch {
             guard !Task.isCancelled else { return }

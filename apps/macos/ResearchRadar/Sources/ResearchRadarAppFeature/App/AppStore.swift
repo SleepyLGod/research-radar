@@ -30,6 +30,8 @@ public final class AppStore {
     public private(set) var isEngineRunning = false
     public private(set) var storageUsage: StorageUsageSnapshot?
     public private(set) var legacyScheduleTopics: Set<String>
+    var showingPaperLink = false
+    var backgroundReading: ReportRecordV1?
     public private(set) var selectedReportID: UUID?
     public private(set) var isShuttingDown = false
     public private(set) var cancellationRequested = false
@@ -101,6 +103,10 @@ public final class AppStore {
             configurationError: researchConfigurationErrorCode, now: Date(), calendar: .current)
     }
 
+    var activePaperJob: JobRecordV1? {
+        jobs.first { $0.kind == .paper && [.pending, .running, .cancelling].contains($0.state) }
+    }
+
     public var behaviorChangesBlocked: Bool {
         isShuttingDown || requiresReconciliation || isEngineRunning || admissionCount > 0 || drainTask != nil || jobs.contains {
             [.pending, .running, .cancelling].contains($0.state)
@@ -134,9 +140,9 @@ public final class AppStore {
         return Set(configuration.routes.filter { tasks.contains($0.task) }.map(\.providerID))
     }
 
-    private func researchConfigurationErrorCode(for topicID: String?) -> String? {
+    private func researchConfigurationErrorCode(for topicID: String?, paper: Bool = false) -> String? {
         do { try configuration.validate() } catch { return "invalid_configuration" }
-        let tasks = researchTasks(for: topicID)
+        let tasks = researchTasks(for: topicID).filter { !paper || $0 != "source_gist" }
         for task in tasks {
             guard let route = configuration.routes.first(where: { $0.task == task }),
                   let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
@@ -157,9 +163,9 @@ public final class AppStore {
             default: return "invalid_configuration"
             }
         }
-        let required = researchSecretNames(for: tasks)
+        let required = researchSecretNames(for: tasks, discovery: !paper)
         if !failedSecretLookups.isDisjoint(with: required) { return "keychain_lookup_failed" }
-        guard secretPresenceLoaded else { return "credentials_unchecked" }
+        guard paper || secretPresenceLoaded else { return "credentials_unchecked" }
         if required.contains(where: { secretPresence[$0] != true }) { return "credentials_missing" }
         for route in readerBudgetRoutes where tasks.contains(route.task) {
             guard let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
@@ -202,10 +208,10 @@ public final class AppStore {
         budgetOverride(for: route) ?? budgetPreset(for: route)
     }
 
-    private func researchSecretNames(for tasks: [String]) -> Set<String> {
+    private func researchSecretNames(for tasks: [String], discovery: Bool = true) -> Set<String> {
         let used = Set(configuration.routes.filter { tasks.contains($0.task) }.map(\.providerID))
         var names = Set(configuration.providers.filter { used.contains($0.id) }.compactMap(\.apiKeySecret))
-        if configuration.discovery.webSearchProvider != nil,
+        if discovery, configuration.discovery.webSearchProvider != nil,
            let name = configuration.discovery.webSearchSecret { names.insert(name) }
         return names
     }
@@ -256,7 +262,7 @@ public final class AppStore {
             ?? DailyScheduleV1(topicID: topicID, hour: 9, minute: 0, isEnabled: false)
     }
 
-    public var latestReport: ReportRecordV1? { selectedTopicReports.first }
+    public var latestReport: ReportRecordV1? { selectedTopicReports.first { !$0.isPaper } }
 
     public var selectedReport: ReportRecordV1? {
         selectedTopicReports.first { $0.id == selectedReportID }
@@ -367,10 +373,10 @@ public final class AppStore {
         try saveTopic(TopicRecordV1(draft: draft), creating: true)
     }
 
-    public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1]) async throws -> TopicPaperLedgerV1 {
+    public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1], paperURL: String? = nil) async throws -> TopicPaperLedgerV1 {
         guard !behaviorChangesBlocked else { throw AppStoreError.busy }
         guard configuration.topics.contains(where: { $0.id == topicID }) else { throw AppStoreError.invalidTopic }
-        if reports.isEmpty { return .init(topicID: topicID, reportIDs: [], papers: []) }
+        if reports.isEmpty && paperURL == nil { return .init(topicID: topicID, reportIDs: [], papers: []) }
         guard let commandClient else {
             throw AppStoreError.invalidTopic
         }
@@ -380,7 +386,7 @@ public final class AppStore {
         } }) else { throw EngineProtocolError.invalidValue }
         commandActive = true; isEngineRunning = true; cancellationRequested = false
         defer { finishCommand() }
-        return try await commandClient.readPaperLedger(topicID: topicID, reports: reports)
+        return try await commandClient.readPaperLedger(topicID: topicID, reports: reports, paperURL: paperURL)
     }
 
     public var selectedTopicOrganization: OrganizeTopicPayloadV1? {
@@ -490,7 +496,13 @@ public final class AppStore {
         // Refresh metadata for all topics, but an unused credential is not a failure of this topic.
         let required = researchSecretNames(for: researchTasks(for: selectedTopic?.id))
         let names = researchSecretNames(for: configuration.routes.filter { $0.task != "topic_bootstrap" }.map(\.task))
-        for name in names.union(["deepseek.api_key", "web_search.api_key"]) {
+        refreshPresence(names.union(["deepseek.api_key", "web_search.api_key"]), required: required)
+        rearmRecoveredSchedules()
+    }
+
+    private func refreshPresence(_ names: Set<String>, required: Set<String>) {
+        failedSecretLookups.subtract(names)
+        for name in names {
             do { secretPresence[name] = try secretStore.contains(account: name) }
             catch {
                 secretPresence[name] = nil
@@ -498,7 +510,6 @@ public final class AppStore {
                 if required.contains(name) { lastErrorCode = "keychain_lookup_failed" }
             }
         }
-        rearmRecoveredSchedules()
     }
 
     public func loadSecretPresenceIfNeeded() {
@@ -616,12 +627,38 @@ public final class AppStore {
         }
     }
 
+    func paperConfigurationError(topicID: String) -> String? {
+        let tasks = researchTasks(for: topicID).filter { $0 != "source_gist" }
+        let names = researchSecretNames(for: tasks, discovery: false)
+        refreshPresence(names, required: names)
+        return researchConfigurationErrorCode(for: topicID, paper: true)
+    }
+
+    func enqueuePaper(topicID: String, lookup: PaperLookupV1, pdf: LocalPaperPDF? = nil) async throws -> UUID {
+        guard !behaviorChangesBlocked else { throw AppStoreError.busy }
+        guard configuration.topics.contains(where: { $0.id == topicID }) else { throw AppStoreError.invalidTopic }
+        admissionCount += 1
+        defer { admissionCount -= 1 }
+        if let pdf {
+            guard lookup.url == pdf.reference else { throw EngineProtocolError.invalidValue }
+            let workspace = configuration.workspaceRoot
+            try await Task.detached { try pdf.save(in: workspace) }.value
+        }
+        let id = try await queue.enqueuePaper(
+            topicID: topicID, reportDate: ReportDate.string(for: Date()), url: lookup.url
+        )
+        lastErrorCode = nil
+        jobs = await queue.jobs()
+        requestDrain()
+        return id
+    }
+
     public func enqueueRunNow(topicID: String, reportDate: String, forceNewAttempt: Bool = false) async {
         guard !isShuttingDown, !requiresReconciliation else { lastErrorCode = "app_stopping"; return }
         guard configuration.topics.contains(where: { $0.id == topicID && !$0.isPaused }) else {
             lastErrorCode = "topic_invalid"; return
         }
-        let latestAttempt = reports.filter { $0.topicID == topicID && $0.reportDate == reportDate }.max {
+        let latestAttempt = reports.filter { !$0.isPaper && $0.topicID == topicID && $0.reportDate == reportDate }.max {
             if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
             return $0.id.uuidString < $1.id.uuidString
         }
@@ -905,6 +942,7 @@ public final class AppStore {
         guard !isShuttingDown, !requiresReconciliation else { lastErrorCode = "app_stopping"; return }
         admissionCount += 1
         defer { admissionCount -= 1 }
+        guard !report.isPaper else { lastErrorCode = "delivery_retry_blocked"; return }
         do {
             _ = try await queue.enqueueDelivery(
                 runDirectory: URL(fileURLWithPath: report.runDirectory),
@@ -1045,6 +1083,7 @@ public final class AppStore {
         guard let id else { selectedReportID = nil; return }
         guard selectedTopicReports.contains(where: { $0.id == id }) else { return }
         selectedReportID = id
+        if backgroundReading?.id == id { backgroundReading = nil }
     }
 
     public func setReaderContextBudget(
@@ -1136,9 +1175,11 @@ public final class AppStore {
             let next = await queue.jobs().first(where: { $0.state == .pending })
             let attemptedID = next?.id
             do {
-                if let next, next.kind == .research {
-                    refreshSecretPresence()
-                    if let code = researchConfigurationErrorCode(for: next.topicID) {
+                if let next, next.kind == .research || next.kind == .paper {
+                    if next.kind == .research { refreshSecretPresence() }
+                    let issue = next.kind == .paper ? paperConfigurationError(topicID: next.topicID)
+                        : researchConfigurationErrorCode(for: next.topicID)
+                    if let code = issue {
                         try await queue.transition(jobID: next.id, to: .cancelled,
                             error: RedactedEngineErrorV1(code: code, message: "Research configuration needs attention.", retryable: false))
                         lastErrorCode = code
@@ -1186,6 +1227,10 @@ public final class AppStore {
             }
             jobs = await queue.jobs()
             reports = await reportIndex.reports()
+            if next?.kind == .paper, !showingPaperLink,
+               let report = reports.first(where: { $0.id == attemptedID }) {
+                backgroundReading = report
+            }
             if let attemptedID { await notifyResearchCompletion(jobID: attemptedID) }
             cancellationRequested = false
         }

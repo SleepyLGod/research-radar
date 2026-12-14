@@ -9,6 +9,7 @@ public final class WindowPresentationState {
     var requestedSection: WorkspaceSection?
     var settingsPane: SettingsPane = .general
     var requestedReportID: UUID?
+    var requestedOccurrence: PaperOccurrenceV1?
     var notificationFallbackExpanded = false
     public init() {}
 

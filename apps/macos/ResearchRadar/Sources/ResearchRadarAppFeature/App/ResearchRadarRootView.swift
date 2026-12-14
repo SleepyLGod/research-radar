@@ -6,6 +6,7 @@ public struct ResearchRadarRootView: View {
     @Bindable private var store: AppStore
     @Bindable private var localization: LocalizationStore
     @Bindable private var presentation: WindowPresentationState
+    @State private var paperTarget: (ReportRecordV1, PaperOccurrenceV1?)?
     @State private var workspaceOpened = false
 
     public init(store: AppStore, localization: LocalizationStore, presentation: WindowPresentationState = WindowPresentationState()) {
@@ -32,18 +33,26 @@ public struct ResearchRadarRootView: View {
                 }
             }
         }
+        .sheet(isPresented: $store.showingPaperLink, onDismiss: openPaper) {
+            PaperLinkSheet(store: store, localization: localization) { paperTarget = ($0, $1) }
+        }
         .safeAreaInset(edge: .bottom) {
-            if store.lastErrorCode != nil {
-                HStack {
-                    AppActionErrorView(store: store, localization: localization)
-                    if !store.requiresOnboarding {
-                        Button(localization.text("nav.diagnostics"), systemImage: "stethoscope") {
-                            if mode == .compact { presentation.notificationFallbackExpanded = true }
-                            presentation.openSettings(.maintenance)
-                        }
-                    }
+            if let report = store.backgroundReading, store.lastErrorCode == nil {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle").foregroundStyle(.tint)
+                    Text(localization.text("paper.ready")).fixedSize()
+                    Text(report.title).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button(localization.text("paper.open")) { openReport(report) }
+                    Button(localization.text("action.close"), systemImage: "xmark") {
+                        store.backgroundReading = nil
+                    }.labelStyle(.iconOnly).buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
+                .font(.radar(12)).padding(12).background(.bar)
+            } else if store.lastErrorCode != nil {
+                AppActionErrorView(store: store, localization: localization)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
             }
         }
         .font(.radar(13))
@@ -53,6 +62,22 @@ public struct ResearchRadarRootView: View {
         .onAppear { if mode == .full { workspaceOpened = true } }
         .onChange(of: mode) { _, mode in
             if mode == .full { workspaceOpened = true }
+        }
+    }
+
+    private func openPaper() {
+        guard let (report, occurrence) = paperTarget else { return }
+        paperTarget = nil
+        openReport(report, occurrence: occurrence)
+    }
+
+    private func openReport(_ report: ReportRecordV1, occurrence: PaperOccurrenceV1? = nil) {
+        store.performAction {
+            if store.selectedTopic?.id != report.topicID { try store.selectTopic(report.topicID) }
+            if store.runtime.windowMode != .full { try store.setWindowMode(.full) }
+            store.selectReport(report.id)
+            if let occurrence { presentation.requestedOccurrence = occurrence }
+            else { presentation.requestedReportID = report.id }
         }
     }
 }

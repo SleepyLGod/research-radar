@@ -110,6 +110,12 @@ struct FullWorkspaceView: View {
         .onChange(of: presentation.requestedSection) { _, section in
             if let section { navigation.section = section; presentation.requestedSection = nil }
         }
+        .onChange(of: presentation.requestedOccurrence, initial: true) { _, occurrence in
+            if let occurrence {
+                navigation.openOccurrence(occurrence, evidence: false)
+                presentation.requestedOccurrence = nil
+            }
+        }
         .onChange(of: presentation.requestedReportID) { _, id in
             if let id { navigation.openReport(id); presentation.requestedReportID = nil }
         }

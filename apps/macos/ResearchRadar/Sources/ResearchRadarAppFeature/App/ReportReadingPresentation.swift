@@ -4,7 +4,7 @@ import ResearchRadarCore
 /// Display labels never replace immutable report or delivery metadata.
 enum ReportHeading {
     static func title(report: ReportRecordV1, topic: TopicRecordV1?) -> String {
-        guard let topic, topic.id == report.topicID else { return report.title }
+        guard !report.isPaper, let topic, topic.id == report.topicID else { return report.title }
         let name = topic.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? report.title : name
     }

@@ -1,11 +1,32 @@
 import Foundation
 
+public enum PaperReference {
+    public static func isLocal(_ value: String) -> Bool {
+        value.wholeMatch(of: /urn:sha256:[0-9a-f]{64}/) != nil
+    }
+
+    static func isValid(_ value: String) -> Bool {
+        if isLocal(value) { return true }
+        guard let url = URLComponents(string: value) else { return false }
+        return ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+            && url.host?.isEmpty == false && url.user == nil && url.password == nil
+    }
+}
+
+public struct PaperLookupV1: Codable, Equatable, Sendable {
+    public let url: String
+    public let paperID: String
+    public let version: String?
+    private enum CodingKeys: String, CodingKey { case url, paperID = "paper_id", version }
+}
+
 /// A rebuildable projection of immutable public reports, not a research database.
 public struct TopicPaperLedgerV1: Codable, Equatable, Sendable {
     public let schemaVersion: Int
     public let topicID: String
     public let reportIDs: [UUID]
     public let papers: [LedgerPaperV1]
+    public var lookup: PaperLookupV1?
     public let unavailableReports: [UUID]
 
     public init(schemaVersion: Int = 1, topicID: String, reportIDs: [UUID],
@@ -15,12 +36,13 @@ public struct TopicPaperLedgerV1: Codable, Equatable, Sendable {
     }
     private enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version", topicID = "topic_id", reportIDs = "report_ids"
-        case papers, unavailableReports = "unavailable_reports"
+        case papers, lookup, unavailableReports = "unavailable_reports"
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(schemaVersion, forKey: .schemaVersion); try c.encode(topicID, forKey: .topicID)
         try c.encode(reportIDs.map { $0.uuidString.lowercased() }, forKey: .reportIDs)
+        try c.encodeIfPresent(lookup, forKey: .lookup)
         try c.encode(papers, forKey: .papers)
         try c.encode(unavailableReports.map { $0.uuidString.lowercased() }, forKey: .unavailableReports)
     }
@@ -91,8 +113,10 @@ public struct LedgerReportReferenceV1: Codable, Equatable, Sendable {
 public struct ReadPaperLedgerPayloadV1: Codable, Equatable, Sendable {
     public let topicID: String
     public let reports: [LedgerReportReferenceV1]
-    public init(topicID: String, reports: [LedgerReportReferenceV1]) {
+    public let paperURL: String?
+    public init(topicID: String, reports: [LedgerReportReferenceV1], paperURL: String? = nil) {
+        self.paperURL = paperURL
         self.topicID = topicID; self.reports = reports
     }
-    private enum CodingKeys: String, CodingKey { case topicID = "topic_id", reports }
+    private enum CodingKeys: String, CodingKey { case topicID = "topic_id", reports, paperURL = "paper_url" }
 }

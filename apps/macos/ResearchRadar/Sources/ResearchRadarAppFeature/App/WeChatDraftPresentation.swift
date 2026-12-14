@@ -37,7 +37,7 @@ struct WeChatDraftPresentation {
         actionKey = acknowledgeUnknownOutcome ? "wechat.review_create" : previouslyCreated ? "wechat.create_again"
             : state == .failed ? "wechat.retry" : "wechat.create"
         lastErrorCode = delivery?.error?.code
-        if !report.isEffectiveDeepReport { blockedReason = "wechat.no_public_report" }
+        if !report.canDeliver { blockedReason = "wechat.no_public_report" }
         else if !settings.enabled || settings.thumbMediaID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || settings.appIDSecret.isEmpty || settings.appSecretSecret.isEmpty {
             blockedReason = "wechat.configure_first"

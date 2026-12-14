@@ -41,7 +41,7 @@ struct EmailDeliveryPresentation {
             : previouslySent ? "email.resend" : state == .failed ? "email.retry" : "email.send"
         lastErrorCode = delivery?.error?.code
         completedAt = delivery?.completedAt
-        if !report.isEffectiveDeepReport {
+        if !report.canDeliver {
             blockedReason = "email.no_public_report"
         } else if !settings.enabled || settings.smtpHost.isEmpty || settings.username.isEmpty
             || settings.passwordSecret.isEmpty || settings.fromAddress.isEmpty || settings.toAddress.isEmpty

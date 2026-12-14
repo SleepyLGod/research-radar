@@ -29,6 +29,10 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
     public let sourceCount: Int
     public let deepReadCount: Int
     public let publishableClaimCount: Int
+    public enum Kind: String, Codable, Sendable { case daily, paper }
+    public let kind: Kind?
+    public var isPaper: Bool { kind == .paper }
+    public var canDeliver: Bool { !isPaper && isEffectiveDeepReport }
     public let researchOutcome: ResearchOutcomeV1?
     public var isEffectiveDeepReport: Bool {
         ResearchOutcomeV1.admitsDelivery(deepReadCount: deepReadCount,
@@ -42,7 +46,7 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
         runDirectory: String, articleDraftPath: String, reportHTMLPath: String,
         title: String, summary: String, sourceCount: Int, deepReadCount: Int,
         publishableClaimCount: Int, deliveries: [DeliveryRecordV1], createdAt: Date,
-        researchOutcome: ResearchOutcomeV1? = nil
+        researchOutcome: ResearchOutcomeV1? = nil, kind: Kind? = nil
     ) {
         self.schemaVersion = schemaVersion; self.id = id; self.topicID = topicID
         self.reportDate = reportDate; self.runDirectory = runDirectory
@@ -50,6 +54,7 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
         self.title = title; self.summary = summary; self.sourceCount = sourceCount
         self.deepReadCount = deepReadCount; self.publishableClaimCount = publishableClaimCount
         self.deliveries = deliveries; self.createdAt = createdAt
+        self.kind = kind
         self.researchOutcome = researchOutcome
     }
 }
@@ -74,6 +79,7 @@ public struct ReportIndexV1: Codable, Equatable, Sendable, ValidatableDurableSta
                   !report.runDirectory.isEmpty,
                   !report.articleDraftPath.isEmpty,
                   !report.reportHTMLPath.isEmpty,
+                  !report.isPaper || report.deliveries.isEmpty,
                   report.sourceCount >= 0,
                   report.deepReadCount >= 0,
                   report.publishableClaimCount >= 0,

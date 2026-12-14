@@ -94,6 +94,7 @@ public enum EngineProtocolCodec {
         let command = try requireEnum(EngineCommand.self, object["command"])
         let payload = try requireObject(object["payload"])
         var expectedKeys = payloadKeys[command]!
+        if command == .readPaperLedger, payload["paper_url"] != nil { expectedKeys.insert("paper_url") }
         if command == .readTopicKnowledge, payload["reports"] != nil { expectedKeys.insert("reports") }
         guard Set(payload.keys) == expectedKeys else {
             if payloadKeys.values.contains(Set(payload.keys)) {
@@ -101,7 +102,7 @@ public enum EngineProtocolCodec {
             }
             throw EngineProtocolError.unexpectedFields
         }
-        if command == .runDaily,
+        if command == .runDaily || command == .runPaper,
            let cacheLimit = payload["model_cache_limit_bytes"],
            !(cacheLimit is NSNull) {
             guard let number = cacheLimit as? NSNumber,
@@ -163,7 +164,7 @@ public enum EngineProtocolCodec {
             try validatePreflight(try requireObject(object[expected]))
         case .bootstrapTopic:
             try validateTopicDraft(try requireObject(object[expected]))
-        case .runDaily:
+        case .runDaily, .runPaper:
             let report = try requireObject(object[expected])
             try requireExactKeys(report, report["research_outcome"] == nil
                 ? reportKeys : reportKeys.union(["research_outcome"]))
@@ -257,7 +258,12 @@ public enum EngineProtocolCodec {
     }
 
     private static func validatePaperLedger(_ ledger: [String: Any]) throws {
-        try requireExactKeys(ledger, ["schema_version", "topic_id", "report_ids", "papers", "unavailable_reports"])
+        var keys: Set<String> = ["schema_version", "topic_id", "report_ids", "papers", "unavailable_reports"]
+        if let lookup = ledger["lookup"] {
+            keys.insert("lookup")
+            try requireExactKeys(try requireObject(lookup), ["url", "paper_id", "version"])
+        }
+        try requireExactKeys(ledger, keys)
         try requireSchemaVersion(ledger)
         guard let topic = ledger["topic_id"] as? String, !topic.isEmpty,
               let reports = ledger["report_ids"] as? [String],
@@ -278,8 +284,7 @@ public enum EngineProtocolCodec {
                       let report = entry["report_id"] as? String, reports.contains(report), !missing.contains(report),
                       validReportDate(entry["report_date"]), validLedgerTitle(entry["title"]),
                       let rawURL = entry["source_url"] as? String,
-                      let url = URLComponents(string: rawURL), ["http", "https"].contains(url.scheme?.lowercased()),
-                      url.host?.isEmpty == false, url.user == nil, url.password == nil else { throw EngineProtocolError.invalidValue }
+                      PaperReference.isValid(rawURL) else { throw EngineProtocolError.invalidValue }
                 if !(entry["version"] is NSNull) {
                     guard let version = entry["version"] as? String, !version.isEmpty else { throw EngineProtocolError.invalidValue }
                 }
@@ -454,6 +459,7 @@ public enum EngineProtocolCodec {
     private static let payloadKeys: [EngineCommand: Set<String>] = [
         .preflight: ["live_probe"],
         .bootstrapTopic: ["description", "language"],
+        .runPaper: ["topic_id", "report_date", "url", "model_cache", "model_cache_limit_bytes"],
         .runDaily: [
             "topic_id", "report_date", "limit", "deep_limit", "language",
             "model_cache", "model_cache_limit_bytes",
@@ -474,6 +480,7 @@ public enum EngineProtocolCodec {
     private static let resultPayloadKey: [EngineCommand: String] = [
         .preflight: "preflight",
         .bootstrapTopic: "topic_draft",
+        .runPaper: "report",
         .runDaily: "report",
         .retryDelivery: "delivery",
         .uploadWeChatCover: "cover",
@@ -515,7 +522,9 @@ public enum EngineProtocolCodec {
         "invalid_request", "command_unavailable", "unsupported_schema",
         "invalid_configuration", "missing_secret", "missing_executable",
         "codex_not_configured",
+        "paper_url_invalid", "paper_pdf_unavailable",
         "provider_unavailable", "invalid_report_date", "research_failed",
+        "review_invalid_evidence_refs", "review_invalid_response", "publication_review_failed",
         "delivery_failed", "engine_crashed", "parent_lost", "protocol_error",
         "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted",
         "cancelled",

@@ -13,6 +13,7 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
     public let schemaVersion: Int
     public let id: UUID
     public let kind: JobKind
+    public let paperURL: String?
     public let topicID: String
     public let reportDate: String
     public let deliveryChannel: DeliveryChannel?
@@ -35,6 +36,7 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
         schemaVersion: Int = 1,
         id: UUID = UUID(),
         kind: JobKind,
+        paperURL: String? = nil,
         topicID: String,
         reportDate: String,
         deliveryChannel: DeliveryChannel? = nil,
@@ -70,6 +72,8 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
         try organization?.validate()
         self.schemaVersion = schemaVersion
         self.id = id
+        guard (kind == .paper) == (paperURL != nil) else { throw EngineProtocolError.invalidValue }
+        self.paperURL = paperURL
         self.kind = kind
         self.topicID = topicID
         self.reportDate = reportDate
@@ -145,6 +149,7 @@ public struct JobQueueSnapshotV1: Codable, Equatable, Sendable, ValidatableDurab
             }
             try job.organization?.payload.validate()
             guard job.schemaVersion == 1,
+                  (job.kind == .paper) == (job.paperURL != nil),
                   !job.topicID.isEmpty,
                   !job.reportDate.isEmpty,
                   !job.jobDirectory.isEmpty,

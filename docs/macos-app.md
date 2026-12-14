@@ -216,7 +216,7 @@ Source, full-text read, and verified-claim counts belong to that report, not to 
 
 | Result | What it means |
 |---|---|
-| A report with public deep-reading content | Ready to read and eligible for delivery |
+| A daily report with public deep-reading content | Ready to read and eligible for delivery |
 | No eligible new candidates | This run found no eligible new papers to read; it does not mean Codex rejected every claim |
 | Incomplete research or insufficient evidence | Open Diagnostics to distinguish search, retrieval, reading, and verification problems |
 
@@ -224,12 +224,44 @@ The read limit is not an output promise. Insufficient evidence does not lower th
 and empty results are not automatically delivered.
 If the optional PDF figure helper fails, its figures are omitted and the reason is recorded in
 diagnostics. This does not discard an otherwise valid report or relax its evidence requirements.
-If there is already a useful report today, **Run Now** selects it.
+If there is already a useful daily report today, **Run Now** selects it.
 Use **Run Again** and confirm to start a new attempt. This is not a resume operation and may incur new charges.
 
 Research continues when the panel closes. Use the task's cancel action to stop it.
 Use the menu-bar right-click menu to quit. Quitting cancels current work and stops App scheduling;
 it does not leave a hidden scheduler running.
+
+### Read a Paper by Link or Local PDF (Unreleased Source)
+
+Choose **Read Paper** on Today or Papers. Paste an arXiv abstract/PDF link, an OpenReview
+forum/PDF link with just its `?id=...`, or a public HTTP(S) direct link ending in `.pdf`.
+Do not include login details or extra parameters. A PDF download may follow a public
+redirect with a temporary query; the saved source does not include that redirect.
+
+Alternatively, choose **Choose PDF** and select a readable PDF (up to 64 MiB).
+Selection alone does not start a model. Starting a local reading saves a private workspace
+copy under `imports/` so a background job does not depend on the original path. The
+configured models receive paper content, not the selected filename or path. Only submit
+content you may share with those providers. Local import skips network acquisition;
+it does not make model inference offline or change proxy settings.
+
+Within a topic, identical PDF bytes identify the same import even after renaming.
+Changed bytes are a separate import, not an inferred publication version. Local imports
+do not merge with URL readings by title. The ledger and evidence use a SHA-256 content
+reference instead of a clickable file URL.
+
+Select a topic and choose **Start Reading**. The app checks local readings first and
+starts new papers immediately. For an exact version, **Open Reading** is the default;
+only **Read Again** reruns it. A link without a version (including OpenReview) can show
+a related reading but never assumes an exact match. A source alone is not a reading.
+
+Reading uses the topic's language and configured models, not discovery or search. Model
+charges may apply. A web page or abstract cannot substitute for readable PDF full text.
+Stay in the progress view to open the result automatically, or choose **Keep in Background**
+and leave the app running. Reopen progress from Today or Papers to stop the job. Background
+completion offers an in-app shortcut without switching views. Readings appear in Papers;
+partial readings identify gaps. They stay local, do not count as daily runs and cannot be
+sent by email or to WeChat.
 
 ### Unreleased Candidate: Papers Across Reports
 

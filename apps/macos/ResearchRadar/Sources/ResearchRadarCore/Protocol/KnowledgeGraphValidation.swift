@@ -55,7 +55,7 @@ enum KnowledgeGraphValidation {
                                         options: .regularExpression) != nil
             else { throw EngineProtocolError.invalidValue }
             for evidence in ref.evidence {
-                guard safeURL(evidence.sourceURL), sourceText(evidence.quote), sourceText(evidence.location)
+                guard PaperReference.isValid(evidence.sourceURL), sourceText(evidence.quote), sourceText(evidence.location)
                 else { throw EngineProtocolError.invalidValue }
             }
         }
@@ -114,10 +114,6 @@ enum KnowledgeGraphValidation {
     private static func text(_ value: String) -> Bool { sourceText(value) && value.count <= 10_000 }
     private static func digest(_ value: String) -> Bool {
         value.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
-    }
-    private static func safeURL(_ value: String) -> Bool {
-        guard let url = URLComponents(string: value) else { return false }
-        return ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host?.isEmpty == false && url.user == nil && url.password == nil
     }
     private static func date(_ value: String) -> Bool {
         let formatter = DateFormatter()

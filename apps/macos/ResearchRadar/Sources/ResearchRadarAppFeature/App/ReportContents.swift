@@ -179,7 +179,7 @@ struct ReportContents: Sendable {
         return Self(papers: papers, sources: sources)
     }
 
-    private static func safeURL(_ text: String?) -> URL? {
+    static func safeURL(_ text: String?) -> URL? {
         guard let text, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return nil }
         return url

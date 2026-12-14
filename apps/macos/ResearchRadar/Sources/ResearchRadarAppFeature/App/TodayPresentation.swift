@@ -140,7 +140,7 @@ public struct TodayPresentation: Equatable, Sendable {
             [.running, .cancelling].contains($0.state) && $0.topicID != topic?.id
         }?.topicID
         self.schedulesPaused = schedulesPaused
-        let scopedJobs = jobs.filter { $0.topicID == topic?.id && $0.kind != .organization }.sorted {
+        let scopedJobs = jobs.filter { $0.topicID == topic?.id && $0.kind != .organization && $0.kind != .paper }.sorted {
             if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
             return $0.id.uuidString > $1.id.uuidString
         }
@@ -163,7 +163,7 @@ public struct TodayPresentation: Equatable, Sendable {
             return code
         }
         stage = job?.stage
-        let scopedReports = reports.filter { $0.topicID == topic?.id }.sorted {
+        let scopedReports = reports.filter { !$0.isPaper && $0.topicID == topic?.id }.sorted {
             if $0.reportDate != $1.reportDate { return $0.reportDate > $1.reportDate }
             if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
             return $0.id.uuidString > $1.id.uuidString
