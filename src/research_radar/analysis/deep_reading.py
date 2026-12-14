@@ -9,6 +9,7 @@ from research_radar.analysis.anchor_repair import (
     AnchorResolution,
     apply_anchor_repair,
 )
+from research_radar.analysis.figures import PdfPageBboxReader
 from research_radar.analysis.paper_reading import (
     PaperReading,
     ReaderAttempt,
@@ -45,10 +46,11 @@ def run_artifact_deep_reading(
     anchor_repair_provider: LLMProvider | None = None,
     anchor_repair_model: str | None = None,
     facts_only: bool = False,
+    page_reader: PdfPageBboxReader | None = None,
 ) -> DeepReadingResult:
     """Run model reading, claim validation, and quote-only anchor repair."""
 
-    artifact = attach_table_evidence(artifact)
+    artifact = attach_table_evidence(artifact, page_reader=page_reader)
     reading_result = model_paper_reading_with_attempts(
         artifact,
         reader,

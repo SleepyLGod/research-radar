@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlparse
@@ -10,6 +9,7 @@ from urllib.parse import urlparse
 from research_radar.analysis.anchor_repair import AnchorRepairAttempt
 from research_radar.analysis.deep_reading import run_artifact_deep_reading
 from research_radar.analysis.fact_revision import revise_publication_facts
+from research_radar.analysis.figures import PdfPageBboxReader
 from research_radar.analysis.localization import (
     localization_failed,
     localization_status_from_attempts,
@@ -42,13 +42,17 @@ from research_radar.analysis.review import (
     reviewed_analysis_claims,
     rule_based_review,
 )
+from research_radar.compose.draft import build_paper_draft
 from research_radar.compose.paper import render_paper_brief
+from research_radar.compose.wechat import render_wechat_html
 from research_radar.config import AppConfig, TopicConfig
+from research_radar.discovery.dedupe import arxiv_paper_id, local_pdf_digest, openreview_id
 from research_radar.evidence.ledger import write_claims, write_evidence
 from research_radar.exceptions import AnalysisError, ResearchRadarError
+from research_radar.ingestion.public_pdf import ingest_local_pdf, ingest_public_pdf
 from research_radar.ingestion.router import ingest_source
 from research_radar.models import Claim, RunManifest, SourceCandidate, SourceType, dataclass_to_dict
-from research_radar.pipeline.progress import ProgressWriter
+from research_radar.pipeline.progress import ProgressListener, ProgressWriter
 from research_radar.pipeline.reporting import failure_route, render_review_report, write_failed_run
 from research_radar.pipeline.runtime import build_runtime_summary
 from research_radar.storage.files import ensure_dir, write_json, write_jsonl, write_text
@@ -72,6 +76,9 @@ def run_paper(
     localizer: LLMProvider | None = None,
     localization_model: str | None = None,
     language: str | None = None,
+    app_report: bool = False,
+    page_reader: PdfPageBboxReader | None = None,
+    progress_listener: ProgressListener | None = None,
 ) -> Path:
     """Run the single-paper pipeline and return the run directory."""
 
@@ -81,13 +88,21 @@ def run_paper(
         raise ResearchRadarError(
             "Chinese report localization requires a localization provider and model."
         )
-    source = build_direct_paper_source(url)
+    digest = local_pdf_digest(url) if app_report else None
+    source = SourceCandidate(
+        url=url, title=f"PDF · {digest[:12]}", source_name="local_pdf",
+        source_type=SourceType.PAPER, score=1.0,
+    ) if digest else build_direct_paper_source(url)
     run_dir, manifest = _create_paper_run_dir(root, topic, source)
-    progress = ProgressWriter(run_dir / "run_progress.jsonl")
+    progress = ProgressWriter(run_dir / "run_progress.jsonl", listener=progress_listener)
     progress.record("run", "created", topic_id=topic_id, mode="paper")
     progress.record("ingestion", "started", source_title=source.title, source_url=source.url)
     try:
-        artifact = ingest_source(source, run_dir / "artifacts")
+        if digest:
+            artifact = ingest_local_pdf(source, root)
+        else:
+            ingest = ingest_public_pdf if app_report else ingest_source
+            artifact = ingest(source, run_dir / "artifacts")
     except ResearchRadarError as exc:
         progress.record("ingestion", "failed", error_type=type(exc).__name__, error=str(exc))
         write_failed_run(run_dir, manifest, "ingestion", None, None, exc)
@@ -120,6 +135,7 @@ def run_paper(
         deep_result = run_artifact_deep_reading(
             artifact,
             reader,
+            page_reader=page_reader,
             model=model,
             area_context=_area_context(topic),
             language=ANALYSIS_LANGUAGE,
@@ -406,8 +422,9 @@ def run_paper(
         language=report_language,
         reviewed_prose_only=verified_facts,
     )
+    note = ""
     if gaps:
-        note = "> **部分完成。** 未核实的内容未纳入正文。"
+        note = "未核实的内容未纳入正文。"
         if missing := gaps.get("missing_result_ids"):
             note += f" 实验核验未完成，已省略 {len(missing)} 组结果。"
         if gaps.get("unscoped_evaluation_claim_ids"):
@@ -419,7 +436,8 @@ def run_paper(
         if gaps.get("uncovered_claim_ids"):
             note += " 部分必要信息尚未确认在正文中完整说明。"
         first, _, rest = paper_brief.partition("\n")
-        paper_brief = f"{first}\n\n{note} 详见 [核验缺口](publication_gaps.json)。\n{rest}"
+        paper_brief = (f"{first}\n\n> **部分完成。** {note} "
+                       f"详见 [核验缺口](publication_gaps.json)。\n{rest}")
     deep_reading_report = paper_brief if verified_facts else render_deep_reading_report(
         [display_reading], display_claims, language=report_language,
     )
@@ -446,6 +464,20 @@ def run_paper(
         )
     else:
         progress.record("public_style", "passed", language=report_language)
+    if app_report:
+        try:
+            if gaps:
+                note = (f"部分完成。{note}" if report_language == "zh" else
+                        "Partial reading. Unverified sections or results have been omitted.")
+            draft = build_paper_draft(
+                topic_id, source, display_reading, display_claims,
+                language=report_language, gap_note=note,
+            )
+        except AnalysisError as exc:
+            write_failed_run(run_dir, manifest, "artifacts", None, None, exc)
+            raise
+        write_text(run_dir / "wechat.html", render_wechat_html(draft))
+        write_json(run_dir / "article_draft.json", dataclass_to_dict(draft))
     write_text(run_dir / "deep_reading.md", deep_reading_report)
     write_text(run_dir / "paper.md", paper_brief)
     write_text(
@@ -512,8 +544,14 @@ def build_direct_paper_source(url: str) -> SourceCandidate:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ResearchRadarError("Paper URL must be an absolute http(s) URL.")
-    canonical_id = _paper_id(parsed.path)
-    title = f"arXiv {canonical_id}" if canonical_id else "Direct paper"
+    canonical_id = arxiv_paper_id(parsed.hostname, parsed.path)
+    if canonical_id:
+        title = f"arXiv {canonical_id}"
+    elif review_id := openreview_id(url):
+        canonical_id = f"OpenReview:{review_id}"
+        title = f"OpenReview {review_id}"
+    else:
+        title = Path(parsed.path).name if parsed.path.lower().endswith(".pdf") else "Direct paper"
     return SourceCandidate(
         title=title,
         url=url,
@@ -584,16 +622,6 @@ def _write_failed_localization_run(
     write_jsonl(run_dir / "localization_attempts.jsonl", attempts)
     write_json(run_dir / "localization_error.json", failure)
     write_json(run_dir / "runtime_summary.json", build_runtime_summary(progress.events))
-
-
-def _paper_id(path: str) -> str | None:
-    match = re.search(r"/(?:pdf|abs)/([0-9]{4}\.[0-9]{4,5}(?:v[0-9]+)?)", path)
-    if match:
-        return match.group(1)
-    filename = Path(path).name
-    if filename.lower().endswith(".pdf") and filename[:-4]:
-        return filename[:-4]
-    return None
 
 
 def _area_context(topic: TopicConfig) -> str:

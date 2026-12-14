@@ -267,7 +267,7 @@ def bound_comparison_column(
 ) -> tuple[str, dict] | None:
     """Select a complete original column from the available reviewed facts."""
     if (result.source_kind != "table" or result.binding_status != "text_bound"
-            or result.uncertainty or not set(result.supporting_claim_ids) <= reviewed.keys()):
+            or not set(result.supporting_claim_ids) <= reviewed.keys()):
         return None
     # Prefer the most focused excerpt when several facts bind the same grid.
     for cid in sorted(result.supporting_claim_ids, key=lambda k: len(reviewed[k].evidence)):
@@ -296,8 +296,17 @@ def _bound_column(result: ExperimentalResult, claim: Claim) -> dict | None:
         if unit["complete"] and unit["metric_binding"] == "exact":
             column = unit["tables"][0]
             rows = {tuple(c["row_headers"]) for c in column["cells"]}
-            if len(rows) > 1 and all(rows):
-                return column
+            if len(rows) < 2 or not all(rows):
+                continue
+            # A caveat about interpretation does not change a literal column. Require
+            # every row and value to agree, after (never instead of) exact metric binding.
+            if result.uncertainty:
+                pairs = {(" ".join(c["row_headers"]), c["value"]) for c in column["cells"]}
+                observed = {(o.subject, o.value) for o in result.observations}
+                if (pairs != observed or len({name for name, _ in pairs}) != len(rows)
+                        or len(observed) != len(result.observations)):
+                    continue
+            return column
     return None
 
 

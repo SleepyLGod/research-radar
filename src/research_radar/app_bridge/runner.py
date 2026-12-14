@@ -20,6 +20,8 @@ from types import FrameType
 from typing import Any, Protocol, cast
 
 from research_radar.analysis.reader_input import ReaderInputError
+from research_radar.analysis.review import PublicationReviewError
+from research_radar.analysis.review_targets import ReviewContractError
 from research_radar.app_bridge import BRIDGE_SCHEMA_VERSION
 from research_radar.app_bridge.configuration import (
     AppConfigurationError,
@@ -74,6 +76,7 @@ class BridgeDependencies:
     preflight: CommandHandler
     bootstrap_topic: CommandHandler
     run_daily: CommandHandler
+    run_paper: CommandHandler
     retry_delivery: CommandHandler
     upload_wechat_cover: CommandHandler
     read_paper_ledger: CommandHandler
@@ -95,6 +98,7 @@ class BridgeDependencies:
             handle_read_topic_knowledge,
             handle_retry_delivery,
             handle_run_daily,
+            handle_run_paper,
             handle_upload_wechat_cover,
         )
 
@@ -102,6 +106,7 @@ class BridgeDependencies:
             preflight=handle_preflight,
             bootstrap_topic=handle_bootstrap_topic,
             run_daily=handle_run_daily,
+            run_paper=handle_run_paper,
             retry_delivery=handle_retry_delivery,
             upload_wechat_cover=handle_upload_wechat_cover,
             read_paper_ledger=handle_read_paper_ledger,
@@ -125,6 +130,7 @@ class BridgeDependencies:
             preflight=unexpected,
             bootstrap_topic=unexpected,
             run_daily=unexpected,
+            run_paper=unexpected,
             retry_delivery=unexpected,
             upload_wechat_cover=unexpected,
             read_paper_ledger=unexpected,
@@ -402,6 +408,18 @@ def run_bridge(
         write_error_once(code=exc.code, message=message, stage=active_stage(), retryable=False)
         write_failure_event(exc.code, message, retryable=False)
         return 1
+    except (ReviewContractError, PublicationReviewError) as exc:
+        if isinstance(exc, PublicationReviewError):
+            code = "publication_review_failed"
+        elif exc.diagnostics["code"] in {
+            "review_invalid_evidence_refs", "review_supported_without_evidence",
+        }:
+            code = "review_invalid_evidence_refs"
+        else:
+            code = "review_invalid_response"
+        write_error_once(code=code, message=code, stage=active_stage(), retryable=False)
+        write_failure_event(code, code, retryable=False)
+        return 1
     except ResearchRadarError as exc:
         message = redact_text(str(exc)) or "The task could not be completed."
         code = {
@@ -462,7 +480,9 @@ def _load_request_configuration(
 ) -> LoadedAppConfigurationV1 | None:
     if request.config_path is None:
         return None
-    require_topics = request.command in {EngineCommand.RUN_DAILY, EngineCommand.RETRY_DELIVERY}
+    require_topics = request.command in {
+        EngineCommand.RUN_DAILY, EngineCommand.RUN_PAPER, EngineCommand.RETRY_DELIVERY,
+    }
     loaded = dependencies.config_loader(request.config_path, require_topics)
     # Injected tests may use an opaque configuration sentinel.
     return cast(LoadedAppConfigurationV1, loaded)
@@ -473,6 +493,7 @@ def _handler_for(command: EngineCommand, dependencies: BridgeDependencies) -> Co
         EngineCommand.PREFLIGHT: dependencies.preflight,
         EngineCommand.BOOTSTRAP_TOPIC: dependencies.bootstrap_topic,
         EngineCommand.RUN_DAILY: dependencies.run_daily,
+        EngineCommand.RUN_PAPER: dependencies.run_paper,
         EngineCommand.RETRY_DELIVERY: dependencies.retry_delivery,
         EngineCommand.UPLOAD_WECHAT_COVER: dependencies.upload_wechat_cover,
         EngineCommand.READ_PAPER_LEDGER: dependencies.read_paper_ledger,
@@ -488,6 +509,7 @@ def _stage_for_request(request: EngineRequestV1) -> str:
         EngineCommand.PREFLIGHT: "preflight",
         EngineCommand.BOOTSTRAP_TOPIC: "topic_bootstrap",
         EngineCommand.RUN_DAILY: "discovery",
+        EngineCommand.RUN_PAPER: "acquisition",
         EngineCommand.UPLOAD_WECHAT_COVER: "wechat_cover",
         EngineCommand.READ_PAPER_LEDGER: "preflight",
         EngineCommand.ORGANIZE_TOPIC: "knowledge",
@@ -505,6 +527,7 @@ def _result_envelope(
         EngineCommand.PREFLIGHT: "preflight",
         EngineCommand.BOOTSTRAP_TOPIC: "topic_draft",
         EngineCommand.RUN_DAILY: "report",
+        EngineCommand.RUN_PAPER: "report",
         EngineCommand.RETRY_DELIVERY: "delivery",
         EngineCommand.UPLOAD_WECHAT_COVER: "cover",
         EngineCommand.READ_PAPER_LEDGER: "paper_ledger",
@@ -518,6 +541,7 @@ def _result_envelope(
         "delivery": None,
     }
     result_payload = dict(output)
+    partial = request.command is EngineCommand.RUN_PAPER and result_payload.pop("partial", False)
     if request.command is EngineCommand.RETRY_DELIVERY:
         result_payload["completed_at"] = _timestamp(completed_at)
     payloads[payload_key] = result_payload
@@ -525,7 +549,7 @@ def _result_envelope(
         "schema_version": BRIDGE_SCHEMA_VERSION,
         "request_id": request.request_id,
         "command": request.command.value,
-        "status": "succeeded",
+        "status": "partial_success" if partial else "succeeded",
         "completed_at": _timestamp(completed_at),
         **payloads,
     }

@@ -17,7 +17,35 @@ from research_radar.compose.diagrams import build_mechanism_diagram
 from research_radar.compose.reading import reader_attachments, unique_figures
 from research_radar.compose.source_groups import source_group_for_candidate
 from research_radar.evidence.policy import publishable_claims
+from research_radar.exceptions import AnalysisError
 from research_radar.models import ArticleDraft, ArticleSection, Claim, SourceCandidate
+from research_radar.storage.paper_ledger import paper_identity
+
+
+def build_paper_draft(
+    topic_id: str, source: SourceCandidate, reading: Any, claims: list[Claim],
+    *, language: str, gap_note: str,
+) -> ArticleDraft:
+    """Project only reviewed prose and the corresponding evidence into a local report."""
+    verified = publishable_claims(claims)
+    entry, = _deep_read_entries(
+        [reading], [source], verified, language=language, figures_by_source_url={},
+        reviewed_prose_only=True,
+    )
+    if not entry["claims"] or not any(entry["reader_explanation"].values()):
+        raise AnalysisError("No verified paper text is available.")
+    _, entry["source"]["version"] = paper_identity(source.url)
+    title = entry["title"]
+    return ArticleDraft(
+        title=title, topic_id=topic_id, digest=title[:120],
+        lede=gap_note or next(text for text in entry["reader_explanation"].values() if text)[:240],
+        claims=verified, sections=[ArticleSection(
+            title="论文精读" if language == "zh" else "Paper reading", body="", claims=verified,
+            metadata={"kind": "deep_reads", "deep_reads": [entry]},
+        )],
+        metadata={"source_count": 1, "deep_read_count": 1, "draft_type": "paper",
+                  "language": language, "partial": bool(gap_note)},
+    )
 
 
 def build_daily_draft(

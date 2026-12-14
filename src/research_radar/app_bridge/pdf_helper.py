@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from research_radar.analysis.figures import (
     PaperFigure,
     PdfCropBox,
     PdfPageBbox,
+    PdfPageBboxReader,
     PdfTextWord,
 )
 from research_radar.models import Artifact, Claim
@@ -167,6 +169,18 @@ class PDFHelperClient:
         except json.JSONDecodeError as exc:
             raise PDFHelperError("PDF helper returned an invalid response.") from exc
         return _mapping(value, "PDF helper response")
+
+
+def app_table_reader(client: PDFHelperClient, *, allowed_root: Path) -> PdfPageBboxReader:
+    """Keep the original text usable when native page geometry is unavailable."""
+    def read(path: Path, page: int) -> PdfPageBbox | None:
+        try:
+            return client.page_bbox(path, page, allowed_root=allowed_root)
+        except PDFHelperError:
+            logging.getLogger(__name__).warning("PDF layout unavailable on page %d", page)
+            return None
+
+    return read
 
 
 def app_figure_extractor(client: PDFHelperClient, *, allowed_root: Path) -> FigureExtractor:

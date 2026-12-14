@@ -103,6 +103,7 @@ class FrozenModel:
     """Return fixed model IO while keeping parsing and evidence policy real."""
 
     name = "offline_frozen"
+    single_paper = False
 
     def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
         """Reject unknown tasks rather than falling back to a real provider."""
@@ -110,6 +111,18 @@ class FrozenModel:
             raise AssertionError("Expected a production prompt")
         if model == "fixture-reader":
             content = Path(__file__).with_name("reader.json").read_text(encoding="utf-8")
+            if self.single_paper:
+                body = json.loads(content)["deep_readings"]
+                sentence = "Memory benchmarks reward unsupported answers."
+                body["claim_units"] = [{
+                    "claim_id": "c1", "text": sentence, "section": "problem",
+                    "claim_kind": "fact", "publishable_default": True,
+                    "evidence": [{"quote": sentence}],
+                }]
+                body["reader_explanation"] = {"opening_context": [
+                    {"text": sentence, "supporting_claim_ids": ["c1"]},
+                ]}
+                content = json.dumps({"deep_readings": body})
         elif model == "fixture-verifier":
             content = json.dumps(
                 {
@@ -120,8 +133,12 @@ class FrozenModel:
                             "risk": "low",
                             "reason": "Synthetic fixture quote is present in the local paper.",
                         }
-                        for index in range(1, 7)
-                    ]
+                        for index in range(1, 2 if self.single_paper else 7)
+                    ],
+                    "explanation_decisions": [{
+                        "paragraph_id": "p1.opening_context.1", "status": "supported",
+                        "reason": "The sentence is quoted from the fixture.",
+                    }] if self.single_paper else []
                 }
             )
         else:

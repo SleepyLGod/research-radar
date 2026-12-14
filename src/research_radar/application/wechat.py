@@ -43,6 +43,8 @@ def publish_wechat_draft(
 
     try:
         draft = load_article_draft(options.run_dir / "article_draft.json")
+        if draft.metadata.get("draft_type") == "paper":
+            raise PublishError("Single-paper reports are local only.")
         content_path = options.run_dir / "wechat_publish.html"
         if options.dry_run:
             content = render_wechat_publish_html(draft)

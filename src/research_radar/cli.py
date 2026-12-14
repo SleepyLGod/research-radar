@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.routing import (
     TaskModelRoute,
     TaskRoutePreview,
@@ -26,6 +25,7 @@ from research_radar.application.daily import (
     run_daily_application,
 )
 from research_radar.application.email import EmailDeliveryOptions, publish_email_application
+from research_radar.application.paper import run_paper_application
 from research_radar.application.provider_probe import probe_excerpt, probe_provider
 from research_radar.application.wechat import (
     WeChatDraftOptions,
@@ -44,7 +44,6 @@ from research_radar.evaluation.topic_smoke import run_topic_smoke, select_topic_
 from research_radar.evidence.ledger import load_claims
 from research_radar.exceptions import ConfigError, PublishError, ResearchRadarError, SecretError
 from research_radar.pipeline.daily import run_daily
-from research_radar.pipeline.paper import run_paper
 from research_radar.publishers.archive.git import publish_archive_git
 from research_radar.publishers.wechat.client import (
     WeChatDraftClient,
@@ -1102,36 +1101,11 @@ def handle_run_paper(args: argparse.Namespace) -> None:
         manager,
         report_language=report_language,
     )
-    reader_route = _maybe_cached_route(reader_route, args.root, "deep_reading", args)
-    verifier_route = _maybe_cached_route(verifier_route, args.root, "verifier", args)
-    anchor_repair_route = _maybe_cached_route(
-        anchor_repair_route,
-        args.root,
-        "anchor_repair",
-        args,
-    )
-    localization_route = _maybe_cached_route(
-        localization_route,
-        args.root,
-        "report_localization",
-        args,
-    )
-    if reader_route.provider is None or reader_route.model is None:
-        raise ResearchRadarError("Single-paper reading requires a non-local reader provider.")
-    run_dir = run_paper(
-        args.root,
-        config,
-        args.topic,
-        args.url,
-        reader_route.provider,
-        model=reader_route.model,
-        verifier=verifier_route.provider,
-        verifier_model=verifier_route.model,
-        anchor_repair_provider=anchor_repair_route.provider,
-        anchor_repair_model=anchor_repair_route.model,
-        localizer=localization_route.provider,
-        localization_model=localization_route.model,
-        language=getattr(args, "language", None),
+    run_dir = run_paper_application(
+        args.root, config, args.topic, args.url, language=report_language,
+        model_cache=getattr(args, "model_cache", False),
+        routes={"deep_reading": reader_route, "verifier": verifier_route,
+                "anchor_repair": anchor_repair_route, "report_localization": localization_route},
     )
     print(f"Created paper run: {run_dir}")
 
@@ -1773,17 +1747,7 @@ def _maybe_cached_route(
     task_name: str,
     args: argparse.Namespace,
 ) -> TaskModelRoute:
-    if not getattr(args, "model_cache", False) or route.provider is None:
-        return route
-    return TaskModelRoute(
-        provider=CachedLLMProvider(
-            route.provider,
-            cache_dir=root / "cache" / "model_calls",
-            task_name=task_name,
-        ),
-        model=route.model,
-        provider_name=route.provider_name,
-    )
+    return route.cached(root, task_name) if getattr(args, "model_cache", False) else route
 
 
 def _load_env_file(path: Path) -> None:

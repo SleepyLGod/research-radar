@@ -32,6 +32,7 @@ _PAYLOAD_FIELDS = {
     "upload_wechat_cover": {"image_path", "image_sha256"},
     "preflight": {"live_probe"},
     "bootstrap_topic": {"description", "language"},
+    "run_paper": {"topic_id", "report_date", "url", "model_cache", "model_cache_limit_bytes"},
     "run_daily": {
         "topic_id",
         "report_date",
@@ -69,6 +70,7 @@ class EngineCommand(StrEnum):
 
     PREFLIGHT = "preflight"
     BOOTSTRAP_TOPIC = "bootstrap_topic"
+    RUN_PAPER = "run_paper"
     RUN_DAILY = "run_daily"
     RETRY_DELIVERY = "retry_delivery"
     UPLOAD_WECHAT_COVER = "upload_wechat_cover"
@@ -90,6 +92,17 @@ class BootstrapTopicPayloadV1:
 
     description: str
     language: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunPaperPayloadV1:
+    """A user-confirmed paper; language comes from the selected topic."""
+
+    topic_id: str
+    report_date: str
+    url: str
+    model_cache: bool
+    model_cache_limit_bytes: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +142,7 @@ class ReadPaperLedgerPayloadV1:
 
     topic_id: str
     reports: list[LedgerReport]
+    paper_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +166,7 @@ class ReadTopicKnowledgePayloadV1:
 EnginePayloadV1 = (
     PreflightPayloadV1
     | BootstrapTopicPayloadV1
+    | RunPaperPayloadV1
     | RunDailyPayloadV1
     | RetryDeliveryPayloadV1
     | UploadWeChatCoverPayloadV1
@@ -252,6 +267,8 @@ def _parse_payload(
     expected = _PAYLOAD_FIELDS[command.value]
     if command is EngineCommand.READ_TOPIC_KNOWLEDGE and "reports" in value:
         expected = expected | {"reports"}
+    if command is EngineCommand.READ_PAPER_LEDGER and "paper_url" in value:
+        expected = expected | {"paper_url"}
     if set(value) != expected:
         known_payload = any(set(value) == fields for fields in _PAYLOAD_FIELDS.values())
         if known_payload:
@@ -287,7 +304,10 @@ def _parse_payload(
             except ValueError as exc:
                 raise ProtocolError("Invalid paper ledger report reference.") from exc
         if command is EngineCommand.READ_PAPER_LEDGER:
-            return ReadPaperLedgerPayloadV1(_require_str(value, "topic_id"), reports)
+            return ReadPaperLedgerPayloadV1(
+                _require_str(value, "topic_id"), reports,
+                _require_str(value, "paper_url") if "paper_url" in value else None,
+            )
         if command is EngineCommand.READ_TOPIC_KNOWLEDGE:
             return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), reports)
         if not reports or len({UUID(report.report_id) for report in reports}) != len(reports):
@@ -321,14 +341,8 @@ def _parse_payload(
             description=_require_str(value, "description"),
             language=_require_language(value, "language"),
         )
-    if command is EngineCommand.RUN_DAILY:
-        limit = _require_int(value, "limit")
-        deep_limit = _require_int(value, "deep_limit")
+    if command in {EngineCommand.RUN_DAILY, EngineCommand.RUN_PAPER}:
         cache_limit = value["model_cache_limit_bytes"]
-        if limit < 1:
-            raise ProtocolError("limit must be at least 1.")
-        if deep_limit < 0:
-            raise ProtocolError("deep_limit cannot be negative.")
         if cache_limit is not None:
             invalid_cache_limit = (
                 isinstance(cache_limit, bool)
@@ -342,6 +356,17 @@ def _parse_payload(
             datetime.strptime(report_date, "%Y-%m-%d")
         except ValueError as exc:
             raise ProtocolError("report_date must use YYYY-MM-DD.") from exc
+        if command is EngineCommand.RUN_PAPER:
+            return RunPaperPayloadV1(
+                _require_str(value, "topic_id"), report_date, _require_str(value, "url"),
+                _require_bool(value, "model_cache"), cache_limit,
+            )
+        limit = _require_int(value, "limit")
+        deep_limit = _require_int(value, "deep_limit")
+        if limit < 1:
+            raise ProtocolError("limit must be at least 1.")
+        if deep_limit < 0:
+            raise ProtocolError("deep_limit cannot be negative.")
         return RunDailyPayloadV1(
             topic_id=_require_str(value, "topic_id"),
             report_date=report_date,

@@ -43,16 +43,12 @@ def _table_sources(results: list[ExperimentalResult], reviewed: dict[str, Claim]
 
 
 def _tables(
-    results: list[ExperimentalResult], support: dict[str, Claim], indices: dict[str, int],
+    results: list[ExperimentalResult], reviewed: dict[str, Claim], indices: dict[str, int],
 ) -> tuple[list[dict], list[str]]:
-    # Older localized reports kept the original fact decision on the translated claim.
-    reviewed = {cid: c for cid, c in support.items() if fact_is_reviewed(replace(
-        c, text=c.metadata.get("localization", {}).get("original_text", c.text),
-    ))}
     groups: dict[tuple, dict] = {}
     for result in results:
         selected = bound_comparison_column(result, reviewed)
-        if selected is None:
+        if selected is None or selected[0] not in indices:
             continue
         cid, column = selected
         values = {tuple(c["row_headers"]): c["value"] for c in column["cells"]}
@@ -71,7 +67,8 @@ def _tables(
                 row["values"].append(values[tuple(row["headers"])])
     tables = list(groups.values())
     displayed = {f"{t['label']} · p. {t['page']}" for t in tables}
-    return tables, [s for s in _table_sources(results, reviewed) if s not in displayed]
+    cited = {cid: reviewed[cid] for cid in indices if cid in reviewed}
+    return tables, [s for s in _table_sources(results, cited) if s not in displayed]
 
 
 def unique_figures(figures: list[dict]) -> list[dict]:
@@ -106,13 +103,22 @@ def reader_attachments(
 ) -> dict[str, list[dict]]:
     """Index only explicit public citations, in their post-review paragraph order."""
     attachments = {}
+    # Conditions may appear elsewhere in approved prose. The actual table anchor
+    # must still be cited by the paragraph that displays it.
+    cited = {i for groups in citations.values() for group in groups for i in group}
+    reviewed = {}
+    for i in cited:
+        claim = claims[i]
+        original = claim.metadata.get("localization", {}).get("original_text", claim.text)
+        if fact_is_reviewed(replace(claim, text=original)):
+            reviewed[claim.metadata["paper_reading"]["claim_id"]] = claim
     remaining = [f for f in figures if f.get("relative_path") and f.get("renderable", True)]
     for key, groups in citations.items():
         blocks = []
         for indices in groups:
             refs = {claims[i].metadata["paper_reading"]["claim_id"]: i for i in indices}
             support = {cid: claims[i] for cid, i in refs.items()}
-            tables, sources = (_tables(results, support, refs)
+            tables, sources = (_tables(results, reviewed, refs)
                                if key == "experiment_interpretation" else ([], []))
             paths = [f["relative_path"] for f in remaining if _cites_figure(f, support)]
             remaining = [f for f in remaining if f["relative_path"] not in paths]

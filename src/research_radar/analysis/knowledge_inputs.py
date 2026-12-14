@@ -8,16 +8,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from research_radar.exceptions import AnalysisError, OperationCancelled
-from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.paper_ledger import (
     LedgerReport,
-    paper_id_for_url,
+    paper_identity,
+    paper_source_reference,
     read_saved_draft,
 )
-from research_radar.storage.source_history import source_version
 
 
 class KnowledgeError(AnalysisError):
@@ -120,27 +118,16 @@ def build_knowledge_input(
 
 
 def _source_identity(source: dict[str, Any]) -> tuple[str, str | None, str]:
-    url = source.get("url")
-    if not isinstance(url, str):
-        raise KnowledgeError("Knowledge paper must have a public source URL.")
-    parsed = urlsplit(url)
-    if (
-        parsed.scheme.lower() not in {"http", "https"}
-        or not parsed.hostname
-        or parsed.username
-        or parsed.password
-    ):
+    url = paper_source_reference(source.get("url"))
+    if not url:
         raise KnowledgeError("Knowledge paper must have a safe public source URL.")
-    candidate = SourceCandidate(
-        url=url, title="", source_name="saved_report", source_type=SourceType.PAPER
-    )
     explicit = source.get("version")
     if explicit is not None and (not isinstance(explicit, str) or not explicit.strip()):
         raise KnowledgeError("Knowledge paper version must be a non-empty string or null.")
-    inferred = source_version(candidate)
+    family, inferred = paper_identity(url)
     if explicit and inferred and explicit != inferred:
         raise KnowledgeError("Knowledge paper version conflicts with its URL.")
-    return paper_id_for_url(url), explicit or inferred, url
+    return family, explicit or inferred, url
 
 
 def _include_entry(

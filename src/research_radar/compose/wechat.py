@@ -20,6 +20,7 @@ from research_radar.compose.draft import build_daily_draft
 from research_radar.compose.reading import SECTIONS, reading_blocks, unique_figures
 from research_radar.compose.source_display import source_descriptor
 from research_radar.compose.source_groups import group_source_entries, source_group_label
+from research_radar.discovery.dedupe import local_pdf_digest
 from research_radar.models import ArticleDraft, ArticleSection, Claim
 
 PUBLISH_ROOT_STYLE = (
@@ -1053,7 +1054,7 @@ def _source_title_link(source: object, *, fallback: str) -> str:
         return fallback
     title = escape(str(source.get("title") or fallback))
     url = escape(str(source.get("url") or ""))
-    if not url:
+    if not url or local_pdf_digest(url):
         return title
     return f'<a href="{url}">{title}</a>'
 

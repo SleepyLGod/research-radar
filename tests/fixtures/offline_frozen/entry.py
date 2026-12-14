@@ -11,12 +11,13 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from offline_frozen.inputs import FrozenDiscovery, FrozenModel
+from offline_frozen.inputs import FrozenDiscovery, FrozenModel, create_paper
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.routing import TaskModelRoute
 from research_radar.app_bridge.handlers import (
     handle_retry_delivery,
     handle_run_daily,
+    handle_run_paper,
     handle_upload_wechat_cover,
 )
 from research_radar.app_bridge.runner import BridgeDependencies, run_bridge
@@ -126,6 +127,11 @@ def dependencies(root: Path) -> BridgeDependencies:
     }
     for task, name in (("deep_reading", "fixture-reader"), ("verifier", "fixture-verifier")):
         routes[task] = TaskModelRoute(provider=model, model=name, provider_name=model.name)
+    single = FrozenModel()
+    single.single_paper = True
+    single.reader_contexts = model.reader_contexts
+    paper_routes = {key: replace(route, provider=single) if route.provider else route
+                    for key, route in routes.items() if key != "source_gist"}
     backend = InMemorySecretBackend()
     for name in ("email.smtp_password", "wechat.app_id", "wechat.app_secret"):
         backend.set_secret(name, "offline-placeholder")
@@ -139,6 +145,7 @@ def dependencies(root: Path) -> BridgeDependencies:
                 task_routes=routes,
             ),
         ),
+        run_paper=partial(handle_run_paper, task_routes=paper_routes),
         retry_delivery=partial(handle_retry_delivery, wechat_client_factory=FailedWeChat),
         upload_wechat_cover=partial(handle_upload_wechat_cover, wechat_client_factory=FailedWeChat),
         secret_manager_factory=lambda: SecretManager(backend),
@@ -154,7 +161,15 @@ def main() -> int:
     args = parser.parse_args()
     block_external_io(args.pdf_helper)
     root = args.request.resolve().parent.parent.parent / "workspace"
-    with patch("smtplib.SMTP_SSL", OfflineSMTP), patch("smtplib.SMTP", OfflineSMTP):
+    def paper_bytes(url: str) -> bytes:
+        path = root / "offline-inputs" / "single.pdf"
+        create_paper(path)
+        return path.read_bytes()
+
+    with (
+        patch("smtplib.SMTP_SSL", OfflineSMTP), patch("smtplib.SMTP", OfflineSMTP),
+        patch("research_radar.ingestion.public_pdf._download", paper_bytes),
+    ):
         return run_bridge(
             request_path=args.request,
             events_path=args.events,

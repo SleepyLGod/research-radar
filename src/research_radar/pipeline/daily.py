@@ -11,6 +11,7 @@ from research_radar.analysis.fact_revision import revise_publication_facts
 from research_radar.analysis.figures import (
     FigureExtractionError,
     FigureExtractor,
+    PdfPageBboxReader,
     extract_paper_figures,
 )
 from research_radar.analysis.localization import (
@@ -119,6 +120,7 @@ def run_daily(
     language: str | None = None,
     progress_listener: ProgressListener | None = None,
     figure_extractor: FigureExtractor | None = None,
+    page_reader: PdfPageBboxReader | None = None,
 ) -> Path:
     """Run the daily monitoring pipeline and return the run directory."""
 
@@ -424,6 +426,7 @@ def run_daily(
                 deep_result = run_artifact_deep_reading(
                     artifact,
                     deep_reader,
+                    page_reader=page_reader,
                     model=deep_model or config.models.analyst,
                     language=ANALYSIS_LANGUAGE,
                     packet=reading_packet,

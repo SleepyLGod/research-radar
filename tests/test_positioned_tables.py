@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
+from research_radar.analysis.experimental_results import table_comparison_unit
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
+from research_radar.analysis.paper_reading import paper_reading_prompt
 from research_radar.evidence.pdf_tables import attach_table_evidence
 from research_radar.models import (
     Artifact,
@@ -68,6 +70,55 @@ def test_observed_layout_keeps_exact_row_column_group_and_value(
     assert result["physical_page"] > 0 and result["document_sha256"]
     assert result["source_text_sha256"]
     assert result["complete_grid"] is True
+
+
+@pytest.mark.parametrize(("name", "metric"), [("guide3", "DTE"), ("conflict3", "Dynamic AA")])
+def test_reader_column_path_selects_only_that_original_metric(
+    name: str, metric: str, tmp_path: Path,
+) -> None:
+    artifact = positioned(name, tmp_path)
+    raw = paper_reading_prompt(artifact, facts_only=True).split(
+        "POSITIONED TABLE SOURCES (literal cells, not approved findings):\n")[1]
+    sources, _ = json.JSONDecoder().raw_decode(raw)
+    grid = table(artifact)
+    source = next(t for t in sources if t["table_id"] == grid["table_id"])
+    header = next(c["column_headers"] for c in source["cells"]
+                  if " ".join(c["column_headers"]) == metric)
+    quote = artifact.text
+    url = artifact.source.url
+    positioned_source = {"table": grid, "selected_cell_ids": [c["cell_id"] for c in grid["cells"]]}
+    claim = Claim("Comparison", evidence=[EvidenceAnchor(url, quote)],
+                  metadata={"anchor_resolution": {"evidence_contexts": [
+                      {"quote": quote, "source_url": url, "positioned": positioned_source}]}})
+    cells = [dict(c, source_url=url, table_id=grid["table_id"]) for c in source["cells"]]
+    unit = table_comparison_unit(claim, {"metric": " ".join(header)}, cells)
+    assert unit["complete"] and unit["metric_binding"] == "exact"
+    column, = unit["tables"]
+    assert column["column_headers"] == [header]
+    assert column["cells"] == [c for c in source["cells"] if c["column_headers"] == header]
+
+
+def test_first_row_group_labels_match_centered_labels(tmp_path):
+    def align_groups(case):
+        for word in case["bbox"]["words"]:
+            if word["text"] in {"LLaMA3-8B", "Qwen-7B", "Mistral-7B", "GPT-4o-mini"}:
+                word["y_min"] -= 5
+                word["y_max"] -= 5
+
+    def values(artifact):
+        return [(c["row_headers"], c["column_headers"], c["value"])
+                for c in table(artifact)["cells"]]
+
+    assert values(positioned("guide3", tmp_path, mutate=align_groups)) == values(
+        positioned("guide3", tmp_path)
+    )
+
+    def mismatch(case):
+        align_groups(case)
+        case["text"] = case["text"].replace("4.89", "4.88")
+
+    changed = positioned("guide3", tmp_path, mutate=mismatch)
+    assert not any(t["complete_grid"] for t in changed.metadata["table_evidence"])
 
 
 def test_source_text_and_original_digit_strings_are_not_rewritten(tmp_path):
