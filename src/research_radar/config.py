@@ -8,7 +8,9 @@ from typing import Any
 
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.exceptions import ConfigError
-from research_radar.model_options import CODEX_EFFORTS, validate_model_effort
+from research_radar.model_options import CODEX_EFFORTS, MODEL_OPTIONS, validate_model_effort
+
+DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions"
 
 
 @dataclass(frozen=True)
@@ -431,6 +433,15 @@ def _model_provider_configs(data: dict[str, Any]) -> dict[str, ModelProviderConf
             stream=stream,
             reader_contexts=_reader_contexts(item.get("reader_contexts", {})),
         )
+    for option in MODEL_OPTIONS:
+        provider = configs[option.provider_id]
+        if option.provider_id == "codex":
+            matches = provider.kind == "codex_cli" and Path(provider.command or "").name == "codex"
+        else:
+            matches = (option.provider_id == "deepseek" and provider.kind == "openai_compatible"
+                       and provider.base_url == DEEPSEEK_ENDPOINT)
+        if matches:
+            provider.reader_contexts.setdefault(option.model, option.budget)
     return configs
 
 
@@ -458,7 +469,7 @@ def _default_model_providers() -> dict[str, ModelProviderConfig]:
         "local": ModelProviderConfig(kind="local"),
         "deepseek": ModelProviderConfig(
             kind="openai_compatible",
-            base_url="https://api.deepseek.com/chat/completions",
+            base_url=DEEPSEEK_ENDPOINT,
             api_key_secret="deepseek.api_key",
             thinking="enabled",
             reasoning_effort="high",

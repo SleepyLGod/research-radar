@@ -60,7 +60,7 @@ The existing Verifier still receives the complete source: selecting a real block
 provenance, not the truth of an assertion or the semantic role of a named material.
 
 Every Reader request, including the existing JSON-repair attempt, is checked before the
-cache/provider boundary. `model_providers.<provider>.reader_contexts.<exact-model>` must
+cache/provider boundary. Overrides in `model_providers.<provider>.reader_contexts.<exact-model>` must
 declare positive integer `context_window_tokens`, `output_reserve_tokens` and
 `overhead_reserve_tokens`. Reserves must leave room for input; an explicit provider
 `max_tokens` cannot exceed the output reserve. Switching model does not inherit the old
@@ -74,10 +74,28 @@ accept the request. Reserves cover framing, provider/CLI-added instructions and 
 reasoning budget; declared capacities must come from the actual endpoint/model, not from
 a successful short prompt. Underestimation of hidden overhead remains possible.
 
-Old configurations without these declarations stop explicitly at Reader. The subsequent
-[Chinese publication integration](chinese-publication.md) adds optional App JSON declarations
-and Settings controls for exact-model budgets, without editing real configurations.
-No model capacities are guessed or prepopulated; absence is still unknown.
+### Built-in planning budgets (2026-12-13, unreleased)
+
+| Provider and exact model | Context | Output reserve | Overhead reserve |
+| --- | ---: | ---: | ---: |
+| codex: gpt-6-luna, gpt-6.3-astra | 258,400 | 65,536 | 8,192 |
+| codex: gpt-6.1-terra, gpt-6.2-sol | 475,000 | 65,536 | 8,192 |
+| deepseek: deepseek-flash | 1,000,000 | 131,072 | 8,192 |
+
+Codex: local CLI 0.177.1 model catalog snapshot (2026-12-13), default context
+272,000 or 500,000 times 95% effective allocation. Not the maximum selectable
+window or a measurement of a particular account. Applies to the built-in
+`codex` provider, kind `codex_cli`, executable named `codex`.
+DeepSeek: [previously recorded model table](chinese-publication-history.md)
+for the hosted alias at `https://api.deepseek.com/chat/completions` only
+(`deepseek`, `openai_compatible`); not refreshed by this offline change.
+Reserves are project planning choices, not output caps. Use an explicit
+override for a smaller deployment or a different output setting.
+
+The CLI and App engine resolve presets in memory; the offline model catalog
+also supplies them to the App. An explicit pair wins, including on upgrade.
+Unknown routes without declarations still stop. No configuration is rewritten.
+
 Codex receives UTF-8 input through `codex exec -` stdin, not a large command argument;
 its configured executable/arguments, sandbox, timeout and process-group behavior remain.
 Full-input messages naturally have different cache keys from old excerpt messages;

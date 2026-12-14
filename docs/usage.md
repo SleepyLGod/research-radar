@@ -29,10 +29,10 @@ See the [release notes](releases/v0.3.0b1.md) for the published package and know
 local `config.yaml`. `config.yaml`, `.env`, `runs/`, `data/`, `cache/`, and scheduler outputs are
 local-only runtime state. Do not commit them.
 
-In the **unreleased source checkout**, before running a daily deep read, add an exact-model
-declaration under the Reader provider's `reader_contexts` in `config.yaml`.
-See [the configuration fields](#complete-reader-input-unreleased-source); do not copy the
-illustrative limits as defaults. A missing Reader declaration stops the daily CLI before
+In the **unreleased source checkout**, the built-in model routes have
+[planning presets](reader-input-evidence.md#built-in-planning-budgets-2026-12-13-unreleased).
+For custom routes or overrides see [the configuration fields](#complete-reader-input-unreleased-source).
+A Reader with neither a preset nor a declaration stops the daily CLI before
 credentials or discovery. Use `--deep-limit 0` if you only want to skip deep reading.
 
 If an older local config still contains `cadence`, `publishing`, or
@@ -184,7 +184,7 @@ Auxiliary routes that already differ from the Reader stay independent and are li
 custom. Knowledge organization uses the Reader directly. Switching verification to DeepSeek
 requires confirmation. All-GPT routes need Codex sign-in, not a DeepSeek key; a custom
 DeepSeek route or Tavily search still needs its own credentials. In **Full-paper reading
-limits**, declare capacity for each exact provider/model pair. Roles using the same pair
+limits**, override a preset or declare capacity for a custom pair. Roles using the same pair
 share a declaration; changing model never copies a different model's limits.
 
 CLI YAML is separate. Set `reasoning_effort` on an individual entry under
@@ -368,7 +368,7 @@ Deep reading no longer selects a fixed 24,000-character excerpt. It sends the co
 available extracted text in one request, or stops explicitly. References, appendices and
 page markers remain; this does not repair PDF extraction or prove visual/table understanding.
 
-Declare the Reader model's capacity and reserves under its provider, using the **exact**
+For routes without a preset, declare capacity and reserves under the provider using the **exact**
 model name. This example shows syntax only: the numbers are illustrative, not verified
 limits for any service. Use the actual endpoint/model capacity and suitable reserves.
 
@@ -423,7 +423,7 @@ Use the same two flags on `run paper --language zh` or `run daily --language zh`
 a model name alone does not select a provider. To use `high` for writing while retaining
 `xhigh` for verification, set each task's `reasoning_effort` on its configured provider/model
 pair. Switching pairs uses the selected provider's default. Declare `reader_contexts` for
-the exact model on that provider. A route preview is not a capacity or login check.
+models without a preset. A route preview is not a capacity or login check.
 No default route has changed.
 
 ### Reader Output (Unreleased Source)
@@ -440,7 +440,7 @@ records, never promoted to public claims.
 The Reader marks source-backed data construction, available inputs and outcome measurement on
 the facts themselves. These roles guide review and prose coverage, not automatic approval. The existing
 Verifier call now receives full extracted paper text and exact paragraphs as well as eligible
-claims. Its exact model therefore needs a sufficient `reader_contexts` declaration too; missing
+claims. Its exact model therefore needs a sufficient preset or override too; missing
 capacity stops rather than truncating. Larger complete inputs can increase request cost.
 
 Single-paper JSON Schema preparation is opt-in on a dedicated OpenAI-compatible Reader instance;

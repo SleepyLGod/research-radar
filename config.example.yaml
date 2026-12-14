@@ -33,9 +33,8 @@ discovery:
     search_depth: basic
     timeout_seconds: 30
 
-# For daily deep reads, declare reader_contexts under the selected Reader provider,
-# keyed by its exact model. Verifier and Chinese composition also need declarations
-# when used. See docs/usage.md for the fields; use limits confirmed for your route.
+# These built-in routes use planning presets. For other routes or overrides, set
+# reader_contexts under the provider, keyed by exact model. See docs/usage.md.
 model_providers:
   deepseek:
     kind: openai_compatible

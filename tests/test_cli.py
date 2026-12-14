@@ -675,7 +675,6 @@ def test_schedule_daily_draft_fails_when_uv_is_missing(
 @pytest.mark.parametrize(
     ("route_args", "provider", "model"),
     [
-        ([], "deepseek", "deepseek-flash"),
         (["--reader-model", "custom-reader"], "deepseek", "custom-reader"),
         (["--deepseek-provider", "xiaomi"], "xiaomi", "mimo-v2.5-pro"),
     ],
