@@ -20,6 +20,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(autouse=True)
 def _script_import_path(monkeypatch) -> None:
     """Support both pytest console entrypoint and python -m pytest."""
+    if engine := os.getenv("RESEARCH_RADAR_OFFLINE_ENGINE"):
+        assert Path(engine).resolve().name == "research-radar-offline-test"
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
 
 
@@ -160,3 +162,47 @@ def test_frozen_pipeline_and_delivery(tmp_path: Path) -> None:
     )
     assert evidence["report"]["figure_count"] > 0
     (tmp_path / "verification.json").write_text(json.dumps(evidence, indent=2))
+
+
+@pytest.mark.skipif(not os.getenv("RESEARCH_RADAR_OFFLINE_ENGINE"), reason="opt-in frozen E2E")
+def test_single_paper_to_ledger(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    from script.verify_offline_frozen import invoke, write_json
+
+    root = tmp_path / "ResearchRadar"
+    config = json.loads(
+        (FIXTURES / "offline_frozen/swift-app-config-omitted-optionals.json").read_text()
+    )
+    config["workspace_root"] = str(root / "workspace")
+    path = root / "config/app-config.json"
+    write_json(path, config)
+
+    def call(command: str, expected_code: int = 0, **payload: object) -> dict:
+        result, _ = invoke(
+            [os.environ["RESEARCH_RADAR_OFFLINE_ENGINE"]], root, command,
+            {"topic_id": "memory", **payload}, config=path, expected_code=expected_code,
+            helper=Path(os.environ["RESEARCH_RADAR_OFFLINE_PDF_HELPER"]),
+        )
+        return result
+
+    invalid = call("read_paper_ledger", expected_code=1, reports=[],
+                   paper_url="https://example.org/file.pdf?token=sensitive")
+    assert "paper_url_invalid" in json.dumps(invalid)
+    assert "sensitive" not in json.dumps(invalid)
+    report = call("run_paper", url="https://arxiv.org/abs/2401.12345v2",
+                  report_date="2026-12-14", model_cache=False,
+                  model_cache_limit_bytes=None)["report"]
+    draft = json.loads(Path(report["article_draft_path"]).read_text())
+    assert draft["metadata"]["draft_type"] == "paper"
+    entry = draft["sections"][0]["metadata"]["deep_reads"][0]
+    assert entry["reader_citations"]["opening_context"] == [[0]]
+    assert "Memory benchmarks" in Path(report["report_html_path"]).read_text()
+    ledger = call("read_paper_ledger", reports=[{
+        "report_id": str(uuid4()), "report_date": report["report_date"],
+        "run_dir": report["run_dir"],
+    }], paper_url="https://arxiv.org/pdf/2401.12345v2.pdf")["paper_ledger"]
+    assert ledger["lookup"]["paper_id"] == ledger["papers"][0]["paper_id"]
+    occurrence = ledger["papers"][0]["occurrences"][0]
+    assert occurrence["version"] == ledger["lookup"]["version"] == "v2"
+    assert occurrence["paper_index"] == 0

@@ -6,11 +6,11 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from research_radar.discovery.base import DiscoveryContext
-from research_radar.discovery.dedupe import priority_score
+from research_radar.discovery.dedupe import openreview_id, priority_score
 from research_radar.exceptions import DiscoveryError
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.redaction import redact_text
@@ -288,17 +288,14 @@ def _canonical_web_source(url: str) -> dict[str, object]:
             "rule": "acl_anthology",
         }
 
-    if _host_matches(host, "openreview.net") and path in {"forum", "pdf"}:
-        paper_id = parse_qs(parsed.query).get("id", [""])[0]
-        if paper_id:
-            forum_url = f"https://openreview.net/forum?id={paper_id}"
-            return {
-                "source_type": SourceType.PAPER,
-                "url": forum_url,
-                "canonical_id": f"OpenReview:{paper_id}",
-                "pdf_url": f"https://openreview.net/pdf?id={paper_id}",
-                "rule": f"openreview_{path}",
-            }
+    if paper_id := openreview_id(url):
+        return {
+            "source_type": SourceType.PAPER,
+            "url": f"https://openreview.net/forum?id={paper_id}",
+            "canonical_id": f"OpenReview:{paper_id}",
+            "pdf_url": f"https://openreview.net/pdf?id={paper_id}",
+            "rule": f"openreview_{path}",
+        }
 
     github_repo = _github_repo(host, path)
     if github_repo is not None:

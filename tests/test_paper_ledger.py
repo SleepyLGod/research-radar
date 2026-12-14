@@ -16,12 +16,13 @@ def saved_report(
     topic: str = "memory",
     version: str = "v1",
     deep: bool = False,
+    url: str | None = None,
 ) -> LedgerReport:
     run = root / "runs" / name
     run.mkdir(parents=True)
     source = {
         "title": "Memory evidence",
-        "url": f"https://arxiv.org/abs/2601.01234{version}",
+        "url": url or f"https://arxiv.org/abs/2601.01234{version}",
         "version": version or None,
         "source_type": "paper",
     }
@@ -217,3 +218,18 @@ def test_report_paths_cannot_escape_the_workspace(tmp_path: Path, kind: str) -> 
     ledger = build_paper_ledger(workspace, "memory", [reference])
     assert ledger["papers"] == []
     assert ledger["unavailable_reports"] == ["private"]
+
+
+def test_local_imports_group_only_identical_bytes_in_same_topic(tmp_path: Path) -> None:
+    def imported(name: str, digest: str, topic: str = "memory") -> LedgerReport:
+        return saved_report(tmp_path, name, "2026-10-26", version="", deep=True,
+                            url="urn:sha256:" + digest, topic=topic)
+
+    entries = [
+        imported("one", "a" * 64), imported("renamed", "a" * 64),
+        imported("changed", "b" * 64), imported("other", "a" * 64, "database"),
+    ]
+    ledger = build_paper_ledger(tmp_path, "memory", entries)
+    assert ledger["unavailable_reports"] == ["other"]
+    assert sorted(len(p["occurrences"]) for p in ledger["papers"]) == [1, 2]
+    assert all(o["version"] is None for p in ledger["papers"] for o in p["occurrences"])

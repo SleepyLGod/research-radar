@@ -2138,7 +2138,7 @@ def test_run_paper_can_use_deepseek_from_env(
 
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.setattr(cli, "load_config", lambda path: config)
-    monkeypatch.setattr(cli, "run_paper", fake_run_paper)
+    monkeypatch.setattr("research_radar.application.paper.run_paper", fake_run_paper)
 
     cli.handle_run_paper(
         Namespace(

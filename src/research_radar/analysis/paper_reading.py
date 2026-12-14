@@ -348,8 +348,14 @@ def paper_reading_prompt(
         "\nPOSITIONED TABLE SOURCES (literal cells, not approved findings):\n"
         + json.dumps(_reader_table_projection(artifact.metadata["table_evidence"]),
                      ensure_ascii=False)
-        + "\nKeep row/model groups, column paths and units distinct. Do not split glued numbers "
-          "or infer cells from unresolved grids. Continue selecting original source_id blocks.\n"
+        + """
+For each positioned table comparison, use one experimental_results record per measured column.
+Copy label into source_label and physical_page into physical_page. For metric, join the exact
+column_headers with single spaces, including group headers. For each compared row, join its
+row_headers the same way into subject and copy value verbatim. Keep abbreviations; explain
+the metric and units in the evaluation facts, not in the header. Select the original source_id
+blocks. Do not split glued numbers or infer cells from unresolved grids.
+"""
         if artifact.metadata.get("table_evidence") else ""
     )
     explanation_contract = (

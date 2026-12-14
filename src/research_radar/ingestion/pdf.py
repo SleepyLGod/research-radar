@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
+from research_radar.discovery.dedupe import openreview_id
 from research_radar.exceptions import IngestionError
 from research_radar.models import Artifact, SourceCandidate
 from research_radar.storage.files import ensure_dir
@@ -103,11 +103,4 @@ def _openreview_pdf_id(source: SourceCandidate) -> str | None:
     canonical_id = source.canonical_id or ""
     if canonical_id.startswith("OpenReview:"):
         return canonical_id.removeprefix("OpenReview:")
-    parsed = urlparse(source.url)
-    host = parsed.netloc.casefold()
-    if host != "openreview.net" and not host.endswith(".openreview.net"):
-        return None
-    if parsed.path.strip("/") not in {"forum", "pdf"}:
-        return None
-    paper_id = parse_qs(parsed.query).get("id", [""])[0]
-    return paper_id or None
+    return openreview_id(source.url)

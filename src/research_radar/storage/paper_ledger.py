@@ -12,6 +12,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from research_radar.discovery.dedupe import (
+    arxiv_paper_id,
+    canonicalize_url,
+    local_pdf_digest,
+    openreview_id,
+)
 from research_radar.exceptions import OperationCancelled
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.redaction import redact_text
@@ -42,7 +48,8 @@ def build_paper_ledger(
     cancelled: Callable[[], bool] = lambda: False,
 ) -> dict[str, Any]:
     """Read only saved public drafts; never resolve secrets or infer paper relations."""
-    root = workspace.resolve(strict=True)
+    # A first lookup has no saved reports and may precede workspace creation.
+    root = workspace.resolve(strict=bool(reports))
     references: dict[str, LedgerReport] = {}
     for report in reports:
         previous = references.get(report.report_id)
@@ -104,10 +111,11 @@ def build_paper_ledger(
     # Legacy seen entries omit source_type; reuse explicit paper identity from any report.
     known_papers = set(papers)
     for _, source in source_records:
-        if _is_paper(source) and (url := _safe_url(source.get("url"))):
+        if _is_paper(source) and (url := paper_source_reference(source.get("url"))):
             known_papers.add(paper_id_for_url(url))
     for report, source in source_records:
-        if (url := _safe_url(source.get("url"))) and paper_id_for_url(url) in known_papers:
+        url = paper_source_reference(source.get("url"))
+        if url and paper_id_for_url(url) in known_papers:
             _include(papers, report, source, None)
     result = []
     for paper in papers.values():
@@ -152,9 +160,12 @@ def read_saved_draft(root: Path, run: Path) -> tuple[dict[str, Any], str]:
     return value, hashlib.sha256(data).hexdigest()
 
 
-def _safe_url(value: object) -> str | None:
+def paper_source_reference(value: object) -> str | None:
+    """Accept public web sources and local content addresses, never file URLs."""
     if not isinstance(value, str):
         return None
+    if local_pdf_digest(value):
+        return value
     try:
         url = urlsplit(value)
         if (
@@ -172,7 +183,7 @@ def _safe_url(value: object) -> str | None:
 def _is_paper(source: dict[str, Any]) -> bool:
     if source.get("source_type") == "paper" or source.get("source_group") == "research_papers":
         return True
-    url = _safe_url(source.get("url"))
+    url = paper_source_reference(source.get("url"))
     if url is None:
         return False
     key = source_family_key(
@@ -194,20 +205,14 @@ def _include(
     *,
     title: object = None,
 ) -> None:
-    url = _safe_url(source.get("url"))
+    url = paper_source_reference(source.get("url"))
     raw_title = title or source.get("title")
     if url is None or not isinstance(raw_title, str) or not raw_title.strip():
         return
-    candidate = SourceCandidate(
-        url=url,
-        title=raw_title,
-        source_name="saved_report",
-        source_type=SourceType.PAPER,
-    )
-    paper_id = paper_id_for_url(url)
+    paper_id, inferred = paper_identity(url)
     explicit = source.get("version")
     version = (
-        explicit if isinstance(explicit, str) and explicit.strip() else source_version(candidate)
+        explicit if isinstance(explicit, str) and explicit.strip() else inferred
     )
     title_text = redact_text(re.sub(r"https?://[^\s<>\"]+", "[SOURCE_URL]", raw_title))[
         :500
@@ -232,16 +237,26 @@ def _include(
 
 def paper_id_for_url(url: str) -> str:
     """Return the ledger family identity without collapsing generic query IDs."""
-    candidate = SourceCandidate(
-        url=url,
-        title="",
-        source_name="saved_report",
-        source_type=SourceType.PAPER,
-    )
-    key = source_family_key(candidate)
-    # Generic URL normalization drops all queries, but OpenReview's paper ID lives there.
-    # Preserve query identity conservatively rather than merging unrelated papers.
-    query = urlsplit(url).query
-    if key and key.startswith("url:") and query:
-        key += "?" + query
-    return hashlib.sha256(f"paper-ledger:1:{key}".encode()).hexdigest()
+    return paper_identity(url)[0]
+
+
+def paper_identity(url: str) -> tuple[str, str | None]:
+    """Keep paper versions separate from the broader discovery source family."""
+    if review_id := openreview_id(url):
+        url = f"https://openreview.net/forum?id={review_id}"
+    parts = urlsplit(url)
+    version = None
+    if identifier := arxiv_paper_id(parts.hostname, parts.path):
+        suffix = re.search(r"v\d+$", identifier)
+        version = suffix[0] if suffix else None
+        key = "arxiv:" + identifier.removesuffix(version or "")
+    elif parts.path.lower().endswith(".pdf"):
+        key = f"url:{canonicalize_url(url)}"
+    else:
+        candidate = SourceCandidate(url=url, title="", source_name="saved_report",
+                                    source_type=SourceType.PAPER)
+        key = source_family_key(candidate)
+        version = source_version(candidate)
+    if key and key.startswith("url:") and parts.query:
+        key += "?" + parts.query
+    return hashlib.sha256(f"paper-ledger:1:{key}".encode()).hexdigest(), version

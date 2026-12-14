@@ -13,13 +13,21 @@ from typing import cast
 
 from research_radar import __version__
 from research_radar.analysis.research_outcome import parse_research_outcome
-from research_radar.analysis.routing import resolve_task_route, resolve_task_route_preview
+from research_radar.analysis.routing import (
+    TaskModelRoute,
+    resolve_task_route,
+    resolve_task_route_preview,
+)
 from research_radar.app_bridge.configuration import LoadedAppConfigurationV1
 from research_radar.app_bridge.events import EventWriter, PaperProgressV1
 from research_radar.app_bridge.knowledge_projection import (
     project_knowledge as _knowledge_projection,
 )
-from research_radar.app_bridge.pdf_helper import PDFHelperClient, app_figure_extractor
+from research_radar.app_bridge.pdf_helper import (
+    PDFHelperClient,
+    app_figure_extractor,
+    app_table_reader,
+)
 from research_radar.app_bridge.protocol import (
     BootstrapTopicPayloadV1,
     EngineRequestV1,
@@ -29,24 +37,29 @@ from research_radar.app_bridge.protocol import (
     ReadTopicKnowledgePayloadV1,
     RetryDeliveryPayloadV1,
     RunDailyPayloadV1,
+    RunPaperPayloadV1,
     UploadWeChatCoverPayloadV1,
 )
+from research_radar.app_bridge.runner import BridgeExecutionError
 from research_radar.application.daily import DailyRunOptions, run_daily_application
 from research_radar.application.email import EmailDeliveryOptions, publish_email_application
 from research_radar.application.knowledge_coverage import knowledge_coverage
+from research_radar.application.paper import run_paper_application
 from research_radar.application.provider_probe import probe_excerpt, probe_provider
 from research_radar.application.search_probe import probe_web_search
 from research_radar.application.topic_knowledge import load_current_knowledge, organize_topic
 from research_radar.application.wechat import WeChatDraftOptions, publish_wechat_draft
 from research_radar.application.wechat_cover import upload_wechat_cover
 from research_radar.compose.draft_io import load_article_draft
-from research_radar.exceptions import ResearchRadarError
+from research_radar.discovery.dedupe import local_pdf_digest
+from research_radar.exceptions import IngestionError, ResearchRadarError
+from research_radar.ingestion.public_pdf import public_paper_url
 from research_radar.model_options import MODEL_OPTIONS
 from research_radar.pipeline.progress import ProgressListener
 from research_radar.publishers.wechat.client import WeChatDraftClient
 from research_radar.security.secrets import SecretBackend, SecretManager
 from research_radar.storage.files import read_json
-from research_radar.storage.paper_ledger import build_paper_ledger
+from research_radar.storage.paper_ledger import build_paper_ledger, paper_identity
 from research_radar.topic_bootstrap import bootstrap_topic_draft, lint_topic_draft
 
 
@@ -108,10 +121,24 @@ def handle_read_paper_ledger(
     payload = cast(ReadPaperLedgerPayloadV1, request.payload)
     if payload.topic_id not in {topic.id for topic in config.research.topics}:
         raise ValueError("Paper ledger topic is not configured.")
-    return build_paper_ledger(
+    ledger = build_paper_ledger(
         config.workspace_root, payload.topic_id, payload.reports,
         cancelled=cancellation_event.is_set if cancellation_event else lambda: False,
     )
+    if payload.paper_url:
+        url = _paper_url(payload.paper_url)
+        paper_id, version = paper_identity(url)
+        ledger["lookup"] = {"url": url, "paper_id": paper_id, "version": version}
+    return ledger
+
+
+def _paper_url(url: str) -> str:
+    if local_pdf_digest(url):
+        return url
+    try:
+        return public_paper_url(url)
+    except IngestionError as exc:
+        raise BridgeExecutionError("paper_url_invalid", "preflight", str(exc)) from exc
 
 
 def handle_preflight(
@@ -226,28 +253,9 @@ def handle_bootstrap_topic(
     }
 
 
-def handle_run_daily(
-    request: EngineRequestV1,
-    *,
-    config: LoadedAppConfigurationV1 | None,
-    secrets: object,
-    events: EventWriter,
-    pdf_helper_path: Path | None,
-    cancellation_event: Event | None = None,
-    daily_runner: Callable[..., Path] = run_daily_application,
-) -> dict[str, object]:
-    """Run the existing daily application service and summarize its public result."""
-
-    if config is None:
-        raise ValueError("run_daily requires App configuration.")
-    # Reject unavailable CLI configuration before discovery or any provider call.
-    from research_radar.app_bridge.runner import BridgeExecutionError
-
-    payload = cast(RunDailyPayloadV1, request.payload)
+def _check_codex(config: LoadedAppConfigurationV1, tasks: set[str]) -> None:
     for task, route in config.research.models.task_routes.items():
-        if task == "topic_bootstrap" or (
-            task == "report_localization" and payload.language != "zh"
-        ):
+        if task not in tasks:
             continue
         provider = config.research.model_providers[route.provider]
         if provider.kind != "codex_cli":
@@ -268,12 +276,72 @@ def handle_run_daily(
                 stage="preflight",
                 message="Configure an available Codex executable in Settings before research.",
             )
+
+
+def handle_run_paper(
+    request: EngineRequestV1, *, config: LoadedAppConfigurationV1 | None,
+    secrets: object, events: EventWriter, pdf_helper_path: Path | None,
+    cancellation_event: Event | None = None, task_routes: dict[str, TaskModelRoute] | None = None,
+) -> dict[str, object]:
+    """Read a public paper without discovery or delivery."""
+    if config is None:
+        raise ValueError("run_paper requires App configuration.")
+    payload = cast(RunPaperPayloadV1, request.payload)
+    url = _paper_url(payload.url)
+    language = config.research.topic(payload.topic_id).report_language
+    if task_routes is None:
+        tasks = {"deep_reading", "anchor_repair", "verifier"}
+        if language == "zh":
+            tasks.add("report_localization")
+        _check_codex(config, tasks)
+        task_routes = {
+            task: resolve_task_route(
+                config.research, cast(SecretManager, secrets), task, default_local=False,
+                cancellation_event=cancellation_event,
+            ) for task in tasks
+        }
+    try:
+        run_dir = run_paper_application(
+            config.workspace_root, config.research, payload.topic_id, url,
+            routes=task_routes, language=language, app_report=True,
+            page_reader=app_table_reader(PDFHelperClient(pdf_helper_path),
+                                         allowed_root=config.workspace_root)
+            if pdf_helper_path else None,
+            model_cache=payload.model_cache,
+            model_cache_limit_bytes=payload.model_cache_limit_bytes,
+            progress_listener=_progress_listener(events),
+        )
+    except IngestionError as exc:
+        raise BridgeExecutionError("paper_pdf_unavailable", "acquisition", str(exc)) from exc
+    return _report_summary(run_dir, payload.report_date)
+
+
+def handle_run_daily(
+    request: EngineRequestV1,
+    *,
+    config: LoadedAppConfigurationV1 | None,
+    secrets: object,
+    events: EventWriter,
+    pdf_helper_path: Path | None,
+    cancellation_event: Event | None = None,
+    daily_runner: Callable[..., Path] = run_daily_application,
+) -> dict[str, object]:
+    """Run the existing daily application service and summarize its public result."""
+
+    if config is None:
+        raise ValueError("run_daily requires App configuration.")
+    payload = cast(RunDailyPayloadV1, request.payload)
+    tasks = set(config.research.models.task_routes) - {"topic_bootstrap"}
+    if payload.language != "zh":
+        tasks.discard("report_localization")
+    _check_codex(config, tasks)
     if (
         pdf_helper_path is None
         or not pdf_helper_path.is_file()
         or not pdf_helper_path.stat().st_mode & 0o111
     ):
         raise ValueError("run_daily requires an executable PDF helper.")
+    helper = PDFHelperClient(pdf_helper_path)
     run_dir = daily_runner(
         DailyRunOptions(
             root=config.workspace_root,
@@ -288,28 +356,33 @@ def handle_run_daily(
         cast(SecretManager, secrets),
         progress_listener=_progress_listener(events),
         cancellation_event=cancellation_event,
-        figure_extractor=app_figure_extractor(
-            PDFHelperClient(pdf_helper_path),
-            allowed_root=config.workspace_root,
-        ),
+        figure_extractor=app_figure_extractor(helper, allowed_root=config.workspace_root),
+        page_reader=app_table_reader(helper, allowed_root=config.workspace_root),
     )
+    return _report_summary(run_dir, payload.report_date)
+
+
+def _report_summary(run_dir: Path, report_date: str) -> dict[str, object]:
     draft = load_article_draft(run_dir / "article_draft.json")
     summary = _optional_json(run_dir / "summary.json")
     outcome_fields = {}
+    if draft.metadata.get("partial"):
+        outcome_fields["partial"] = True
     if "research_outcome" in draft.metadata:
         outcome_fields["research_outcome"] = parse_research_outcome(
             draft.metadata["research_outcome"],
         )
     return {
         "run_dir": str(run_dir),
-        "report_date": payload.report_date,
+        "report_date": report_date,
         "article_draft_path": str(run_dir / "article_draft.json"),
         "report_html_path": str(run_dir / "wechat.html"),
         "title": draft.title,
         "summary": draft.lede,
         "source_count": _metadata_count(draft.metadata, "source_count"),
         "deep_read_count": _metadata_count(draft.metadata, "deep_read_count"),
-        "publishable_claim_count": _metadata_count(summary, "publishable_claim_count"),
+        "publishable_claim_count": (len(draft.claims) if draft.metadata.get("draft_type") == "paper"
+                                    else _metadata_count(summary, "publishable_claim_count")),
         **outcome_fields,
     }
 

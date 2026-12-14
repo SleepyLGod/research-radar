@@ -36,6 +36,29 @@ def test_reader_budget_error_reaches_app_without_generic_failure_or_retry(
     assert not result.exists()
 
 
+def test_invalid_review_references_reach_app_without_private_detail(tmp_path: Path) -> None:
+    from research_radar.analysis.review_targets import ReviewContractError
+
+    request, events, result, error, _ = _job(
+        tmp_path, command="run_paper", payload={
+            "topic_id": "llm-inference", "report_date": "2026-08-30",
+            "url": "https://example.org/paper.pdf", "model_cache": True,
+            "model_cache_limit_bytes": None,
+        },
+    )
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise ReviewContractError("review_invalid_evidence_refs", detail="PRIVATE_REVIEW")
+
+    assert run_bridge(request_path=request, events_path=events, result_path=result,
+                      error_path=error, establish_session=False, watch_parent=False,
+                      dependencies=replace(BridgeDependencies.testing(), run_paper=fail)) == 1
+    terminal = json.loads(error.read_text())
+    assert terminal["code"] == "review_invalid_evidence_refs"
+    assert not terminal["retryable"] and not result.exists()
+    assert "PRIVATE_REVIEW" not in events.read_text() + error.read_text()
+
+
 def test_codex_failure_keeps_terminal_reason_across_pipeline_and_bridge(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
@@ -266,6 +289,7 @@ def test_runner_dispatches_only_selected_handler(tmp_path: Path) -> None:
         preflight=unexpected,
         bootstrap_topic=selected,
         run_daily=unexpected,
+        run_paper=unexpected,
         retry_delivery=unexpected,
         upload_wechat_cover=unexpected,
         read_paper_ledger=unexpected,

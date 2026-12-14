@@ -16,7 +16,7 @@ from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
 _CAPTION = re.compile(r"^Table\s+(\d+)[.:]\s", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 3
+_TABLE_EVIDENCE_VERSION = 4
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -220,14 +220,31 @@ def _bind_grid(
     groups = [lines[i] for i in range(block[0], block[-1] + 1)
               if i not in block and max(w.x_max for w in lines[i]) < label_left]
     group_centers = [(_box(g)[1] + _box(g)[3]) / 2 for g in groups]
+    # PDFKit can put a spanning label on the first row of its group. Only split
+    # at an explicit second stub column shared by the header and every row.
+    split = None
+    if not groups and header_indices:
+        starts = {round(labels[0].x_min) for labels, _ in rows}
+        header = {round(w.x_min) for w in lines[header_indices[-1]]}
+        if (len(starts) == 2 and starts <= header
+                and all(max(starts) in {round(w.x_min) for w in labels} for labels, _ in rows)):
+            split = max(starts)
+    group = []
     cells = []
     for row_index, (labels, values) in zip(block, rows, strict=True):
+        if split is not None:
+            left = [w for w in labels if round(w.x_min) < split]
+            group = left or group
+            if not group:
+                return {**record, "reason": "missing row group"}
+            labels = labels[len(left):]
         row_headers = [_text(labels)]
         row_boxes = [{"text": _text(labels), "box": _box(labels)}]
         if groups:
             middle = (_box(lines[row_index])[1] + _box(lines[row_index])[3]) / 2
             nearest = min(range(len(groups)), key=lambda n: abs(middle - group_centers[n]))
             group = groups[nearest]
+        if group:
             row_headers.insert(0, _text(group))
             row_boxes.insert(0, {"text": _text(group), "box": _box(group)})
         for c, word in enumerate(values):

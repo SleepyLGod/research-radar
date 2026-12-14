@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 from publication_fixtures import URL, Composer, candidates
 
-from research_radar.analysis.experimental_results import ExperimentalResult
+from research_radar.analysis.experimental_results import ExperimentalObservation, ExperimentalResult
 from research_radar.analysis.localization import compose_reading
 from research_radar.analysis.paper_reading import (
     ParagraphReview,
@@ -15,7 +15,7 @@ from research_radar.analysis.paper_reading import (
 )
 from research_radar.analysis.reading_review import paragraph_binding
 from research_radar.analysis.review import _fact_binding
-from research_radar.compose.draft import build_daily_draft
+from research_radar.compose.draft import build_daily_draft, build_paper_draft
 from research_radar.compose.markdown import render_markdown
 from research_radar.compose.paper import render_paper_brief
 from research_radar.compose.wechat import (
@@ -23,6 +23,7 @@ from research_radar.compose.wechat import (
     render_wechat_publish_html,
     wechat_publish_html_issues,
 )
+from research_radar.exceptions import AnalysisError
 from research_radar.models import EvidenceAnchor, SourceCandidate, SourceType
 
 SOURCE = SourceCandidate("Same title", URL, SourceType.PAPER, "fixture")
@@ -85,6 +86,18 @@ def test_writer_sees_only_columns_that_can_accompany_its_paragraph(partial: bool
     assert ("DTE" in md) == (not partial)
 
 
+def test_local_paper_keeps_reviewed_table_and_gaps_but_requires_verified_text() -> None:
+    reading, claim = comparison()
+    note = "部分完成。尚缺方法证据。"
+    draft = build_paper_draft("test", SOURCE, reading, [claim], language="zh", gap_note=note)
+    assert draft.metadata["partial"] and draft.lede == note
+    html = render_wechat_html(draft)
+    assert note in html and "JGA: 0.64" in html
+    empty = replace(reading, reader_explanation=ReaderExplanation())
+    with pytest.raises(AnalysisError, match="No verified"):
+        build_paper_draft("test", SOURCE, empty, [claim], language="zh", gap_note=note)
+
+
 def test_bound_rows_keep_identity_in_all_outputs() -> None:
     reading, claim = comparison()
     draft = article(reading, claim)
@@ -145,6 +158,37 @@ def test_literal_source_pointer_does_not_assert_cell_binding(change: dict) -> No
                    render_wechat_publish_html(draft)):
         assert ("Table 3 · p. 9" in output) == (not change)
         assert "原表摘录" not in output and "都下降" in output
+
+
+def test_qualified_excerpt_needs_literal_column_rows_and_surviving_conditions() -> None:
+    from research_radar.compose.reading import reader_attachments
+
+    reading, claim = comparison()
+    setup = replace(claim, text="Confirmation sessions only.",
+                    metadata={"paper_reading": {"claim_id": "setup"}})
+    setup.metadata["fact_review"] = dict(status="supported", requested_status="supported",
+                                         binding_sha256=_fact_binding(setup))
+    baseline = ExperimentalObservation("A FCP", "5.37")
+    method = ExperimentalObservation("A MemGuide", "3.46")
+    result = replace(reading.experimental_results[1], observations=[method, baseline],
+                     uncertainty=["How failed episodes count is unclear."],
+                     supporting_claim_ids=["setup", "c1"])
+
+    def tables(proposal: ExperimentalResult, groups: list[list[int]]) -> list[dict]:
+        blocks = reader_attachments([proposal], [setup, claim],
+                                    {"experiment_interpretation": groups}, [])
+        return [t for b in blocks.get("experiment_interpretation", []) for t in b.get("tables", [])]
+
+    groups = [[0], [1]]
+    table, = tables(result, groups)
+    assert table["claim_indices"] == [1] and table["columns"] == ["DTE"]
+    assert not tables(result, [[1]])
+    assert not tables(result, [[0]])
+    assert not tables(replace(result, observations=[method]), groups)
+    assert not tables(replace(result, observations=[method, replace(baseline, value="3.46")]),
+                      groups)
+    assert not tables(replace(result, metric="Dialogue turn efficiency"), groups)
+    assert not tables(replace(result, binding_status="source_conflict"), groups)
 
 
 def test_changed_source_grid_cannot_reuse_fact_decision() -> None:

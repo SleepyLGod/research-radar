@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from pathlib import Path
 from threading import Event
 
 from research_radar.analysis.anthropic import AnthropicMessagesProvider
 from research_radar.analysis.cli_providers import ClaudeCodeCliProvider, CodexCliProvider
+from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
 from research_radar.analysis.providers import LLMProvider, StaticProvider
 from research_radar.config import AppConfig, ModelProviderConfig
@@ -22,6 +24,15 @@ class TaskModelRoute:
     provider: LLMProvider | None
     model: str | None
     provider_name: str
+
+    def cached(self, root: Path, task: str, limit: int | None = None) -> TaskModelRoute:
+        """Wrap this task's remote provider in the workspace cache."""
+        if self.provider is None:
+            return self
+        return replace(self, provider=CachedLLMProvider(
+            self.provider, cache_dir=root / "cache" / "model_calls",
+            task_name=task, cache_limit_bytes=limit,
+        ))
 
 
 @dataclass(frozen=True)

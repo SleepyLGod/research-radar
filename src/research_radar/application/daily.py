@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 
-from research_radar.analysis.figures import FigureExtractor
-from research_radar.analysis.model_cache import CachedLLMProvider
+from research_radar.analysis.figures import FigureExtractor, PdfPageBboxReader
 from research_radar.analysis.routing import TaskModelRoute, resolve_task_route
 from research_radar.config import AppConfig
 from research_radar.discovery.arxiv import ArxivConnector
@@ -69,6 +68,7 @@ def run_daily_application(
     warning_listener: Callable[[str], None] | None = None,
     pipeline_runner: Callable[..., Path] = run_daily,
     figure_extractor: FigureExtractor | None = None,
+    page_reader: PdfPageBboxReader | None = None,
     connectors: list[DiscoveryConnector] | None = None,
     task_routes: Mapping[str, TaskModelRoute] | None = None,
     cancellation_event: Event | None = None,
@@ -135,6 +135,8 @@ def run_daily_application(
     }
     if figure_extractor is not None:
         pipeline_options["figure_extractor"] = figure_extractor
+    if page_reader is not None:
+        pipeline_options["page_reader"] = page_reader
     return pipeline_runner(
         options.root,
         config,
@@ -223,18 +225,9 @@ def _provider_replacements(routes: ProviderOverrides) -> dict[str, str] | None:
 
 
 def _cached(route: TaskModelRoute, options: DailyRunOptions, task: str) -> TaskModelRoute:
-    if not options.model_cache or route.provider is None:
+    if not options.model_cache:
         return route
-    return TaskModelRoute(
-        provider=CachedLLMProvider(
-            route.provider,
-            cache_dir=options.root / "cache" / "model_calls",
-            task_name=task,
-            cache_limit_bytes=options.model_cache_limit_bytes,
-        ),
-        model=route.model,
-        provider_name=route.provider_name,
-    )
+    return route.cached(options.root, task, options.model_cache_limit_bytes)
 
 
 def build_daily_connectors(
