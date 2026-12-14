@@ -22,7 +22,7 @@ struct CompactTodayView: View {
             Divider()
             TodayContentView(store: store, localization: localization, compact: true, configure: {
                 if store.performAction({ try store.setWindowMode(.full) }) {
-                    presentation.requestedSection = .settings
+                    presentation.openSettings(.models)
                 }
             }) { report in
                 if store.performAction({ try store.setWindowMode(.full) }) {

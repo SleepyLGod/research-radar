@@ -28,6 +28,56 @@ private final class ScheduleFailureSwitch: @unchecked Sendable {
 }
 
 @Suite struct ScheduleCoordinatorTests {
+    @MainActor @Test(arguments: [false, true])
+    func timeEditKeepsTopicChannelsAndAdmissionUsesCurrentAvailability(emailEnabled: Bool) async throws {
+        let root = try task3Root()
+        defer { task3Trash(root) }
+        var config = ReaderBudgetTestConfiguration.declaringBudgets(AppConfigurationDefaults.make(
+            workspaceRoot: root.appending(path: "workspace"), codexExecutable: URL(fileURLWithPath: "/usr/bin/true")))
+        config.topics = ["memory", "queries"].map {
+            TopicRecordV1(id: $0, displayName: $0, researchFocus: $0,
+                queries: [$0], paperQueries: [$0], reportLanguage: .english)
+        }
+        config.delivery.wechat.enabled = true
+        config.delivery.email.smtpHost = "smtp.example.test"
+        config.delivery.email.fromAddress = "sender@example.test"
+        config.delivery.email.toAddress = "reader@example.test"
+        let schedules = ScheduleSnapshotV1(schedules: [
+            DailyScheduleV1(topicID: "memory", hour: 8, minute: 30, deliveryChannels: [.wechat]),
+            DailyScheduleV1(topicID: "queries", hour: 0, minute: 0, deliveryChannels: [.email]),
+        ])
+        let editor = AppStore(configuration: config, scheduleSnapshot: schedules,
+            runtime: .init(schedulesPaused: true, updatedAt: Date()), appSupportRoot: root, secretStore: AdmissionSecrets())
+        config.delivery.email.enabled = true
+        let email = config.delivery.email
+        try editor.configureEmail(enabled: true, host: email.smtpHost, port: email.smtpPort, security: email.security,
+            username: email.username, password: "", from: email.fromAddress, to: email.toAddress)
+        let fresh = editor.scheduleDraft(for: "new")
+        #expect(!fresh.isEnabled && fresh.deliveryChannels.isEmpty)
+        let draft = editor.scheduleDraft(for: "memory")
+        try editor.setDailySchedule(topicID: draft.topicID, hour: 0, minute: 0, enabled: draft.isEnabled,
+                                    deliveryChannels: draft.deliveryChannels)
+        await editor.shutdown()
+
+        let saved = try AtomicJSONStore(root: root).read(ScheduleSnapshotV1.self, from: "state/schedules.json")
+        #expect(saved.schedules.map(\.deliveryChannels) == [[.wechat], [.email]])
+        #expect(saved.schedules[1] == schedules.schedules[1])
+        let store = AppStore(configuration: config, scheduleSnapshot: saved, runtime: .init(updatedAt: Date()),
+            appSupportRoot: root, secretStore: AdmissionSecrets())
+        for enabled in emailEnabled ? [false, true] : [false] {
+            try store.configureEmail(enabled: enabled, host: email.smtpHost, port: email.smtpPort,
+                security: email.security, username: email.username, password: "", from: email.fromAddress, to: email.toAddress)
+        }
+        await store.startScheduling()
+        #expect(store.jobs.first { $0.topicID == "memory" }?.requestedDeliveryChannels == [.wechat])
+        #expect(store.jobs.first { $0.topicID == "queries" }?.requestedDeliveryChannels == (emailEnabled ? [.email] : []))
+        #expect(store.schedules == saved.schedules)
+        await store.enqueueRunNow(topicID: "queries", reportDate: "2020-01-01")
+        let manual = try #require(store.jobs.first { $0.trigger == .runNow })
+        #expect(manual.requestedDeliveryChannels == (emailEnabled ? [.wechat, .email] : [.wechat]))
+        await store.shutdown()
+    }
+
     @Test func overlappingRefreshCannotLoseWakeupForPersistedWork() async throws {
         let root = try scheduleRoot(); defer { try? trashScheduleRoot(root) }
         let now = Date(timeIntervalSince1970: 1_800_000_000)

@@ -227,12 +227,28 @@ import Testing
         let output = URL(fileURLWithPath: path, isDirectory: true)
         let runner = SettingsProbeRunner(data: try Data(contentsOf: output.appending(path: "preflight.json")))
         let root = try task3Root(); defer { task3Trash(root) }
-        let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: nil)
+        let executable = root.appending(path: "codex")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: executable)
+        let config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: executable)
         let store = AppStore(configuration: config, runtime: .init(updatedAt: Date()), appSupportRoot: root,
-            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: runner, secretStore: ViewTestSecrets())
+            engineURL: URL(fileURLWithPath: "/fake/engine"), runner: runner, secretStore: AdmissionSecrets())
         await store.loadModelOptionsIfNeeded()
         let options = try #require(store.modelOptions)
         #expect(options.count == 5)
+        let chinese = LocalizationStore(preference: .simplifiedChinese)
+        let size = NSSize(width: 800, height: 740)
+        try await capture(TopicOnboardingView(store: store, localization: chinese).background(Color(nsColor: .windowBackgroundColor)),
+            size: size, to: output.appending(path: "setup.png"))
+        try await capture(TopicEditorView(store: store, localization: chinese).background(Color(nsColor: .windowBackgroundColor)),
+            size: NSSize(width: 600, height: 540), to: output.appending(path: "create.png"))
+        let topic = TopicRecordV1(id: "memory", displayName: "智能体记忆", researchFocus: "跨会话记忆的检索与评估",
+            queries: ["agent memory", "long-term memory"], paperQueries: ["agent memory evaluation"], reportLanguage: .chinese)
+        try store.saveTopic(topic, creating: true)
+        #expect(store.researchConfigurationErrorCode == nil)
+        try await capture(TopicEditorView(store: store, localization: chinese, topic: topic)
+            .background(Color(nsColor: .windowBackgroundColor)), size: size, to: output.appending(path: "queries.png"))
+        try await capture(TopicOnboardingView(store: store, localization: chinese).background(Color(nsColor: .windowBackgroundColor)),
+            size: size, to: output.appending(path: "ready.png"))
         for (task, slug, level) in [("deep_reading", "gpt-6.2-sol", "medium"),
                                     ("report_localization", "gpt-6.3-astra", "high"),
                                     ("verifier", "gpt-6-luna", "xhigh")] {
@@ -258,7 +274,8 @@ import Testing
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         for language in [AppLanguagePreference.english, .simplifiedChinese] {
             let chinese = language == .simplifiedChinese
-            let root = FileManager.default.temporaryDirectory.appending(path: "native-layout-\(UUID().uuidString)")
+            let root = try task3Root()
+            defer { task3Trash(root) }
             var config = AppConfigurationDefaults.make(workspaceRoot: root, codexExecutable: nil)
             config.uiLanguage = language
             let topic = TopicRecordV1(
@@ -273,21 +290,19 @@ import Testing
                 appSupportRoot: root, secretStore: ViewTestSecrets())
             let localization = LocalizationStore(preference: language)
             try await capture(
-                TopicEditorView(store: store, localization: localization, topic: topic),
+                TopicEditorView(store: store, localization: localization, topic: topic)
+                    .background(Color(nsColor: .windowBackgroundColor)),
                 size: NSSize(width: 760, height: 1100),
-                to: output.appending(path: "topic-\(language.rawValue).png")
+                to: output.appending(path: "topic-\(language.rawValue).png"), dark: !chinese
             )
-            try await capture(
-                Form {
-                    AppLanguagePicker(store: store, localization: localization)
-                    ProviderSettingsView(store: store, localization: localization)
-                    Section(localization.text("setting.storage")) {
-                        CacheLimitView(store: store, localization: localization)
-                    }
-                }.formStyle(.grouped),
-                size: NSSize(width: 760, height: 720),
-                to: output.appending(path: "settings-\(language.rawValue).png")
-            )
+            for pane in SettingsPane.allCases {
+                try await capture(
+                    WorkspaceSettingsView(store: store, localization: localization, pane: .constant(pane))
+                        .background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: 760, height: 720),
+                    to: output.appending(path: "\(pane.rawValue)-\(language.rawValue).png"), dark: !chinese
+                )
+            }
             store.performAction { throw AppStoreError.invalidTopic }
             try await capture(
                 AppActionErrorView(store: store, localization: localization).padding(24),

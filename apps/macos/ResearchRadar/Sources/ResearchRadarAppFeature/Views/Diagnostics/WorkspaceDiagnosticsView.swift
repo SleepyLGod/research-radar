@@ -9,20 +9,18 @@ struct WorkspaceDiagnosticsView: View {
     @State private var copyFeedback: String?
 
     var body: some View {
-        Form {
-            Section {
-                Button(localization.text("diagnostics.copy"), systemImage: "doc.on.doc") {
-                    do {
-                        try DiagnosticsClipboard.copy(from: store, to: pasteboard)
-                        copyFeedback = "diagnostics.copied"
-                    } catch { copyFeedback = "diagnostics.copy_failed" }
-                }
-                .accessibilityIdentifier("diagnostics.copy")
-                .help(localization.text("diagnostics.copy_detail"))
-                if let copyFeedback {
-                    Text(localization.text(copyFeedback)).font(.radar(12)).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("diagnostics.copy_feedback")
-                }
+        Section(localization.text("nav.diagnostics")) {
+            Button(localization.text("diagnostics.copy"), systemImage: "doc.on.doc") {
+                do {
+                    try DiagnosticsClipboard.copy(from: store, to: pasteboard)
+                    copyFeedback = "diagnostics.copied"
+                } catch { copyFeedback = "diagnostics.copy_failed" }
+            }
+            .accessibilityIdentifier("diagnostics.copy")
+            .help(localization.text("diagnostics.copy_detail"))
+            if let copyFeedback {
+                Text(localization.text(copyFeedback)).font(.radar(12)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("diagnostics.copy_feedback")
             }
             LabeledContent(localization.text("label.jobs"), value: "\(store.jobs.count)")
             LabeledContent(localization.text("label.reports"), value: "\(store.reports.count)")
@@ -39,6 +37,6 @@ struct WorkspaceDiagnosticsView: View {
             } else {
                 Label(localization.text("diagnostics.none"), systemImage: "checkmark.circle")
             }
-        }.formStyle(.grouped).scrollContentBackground(.hidden)
+        }
     }
 }

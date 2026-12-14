@@ -79,7 +79,8 @@ Look for the icon in the menu bar at the top of your screen:
 - Left-click to open or close the panel below the icon.
 - Right-click for the native menu, including running the selected topic, pausing schedules, and quitting.
 - Use the upper-right control to switch between compact and expanded views.
-  The expanded view includes Topics, Reports, Settings, and Diagnostics.
+  The expanded view includes Topics, Reports and Settings. In the unreleased source,
+  diagnostics are under **Settings > Storage & Diagnostics**, also reachable from errors.
 - Click outside the panel or press Escape to close it without cancelling research.
   If a confirmation dialog is open, deal with that first.
 
@@ -93,8 +94,16 @@ Even if you already use the CLI, check the topic, providers, recipient, and sche
 
 ## 2. Set Up Your First Topic
 
-**Unreleased source only:** full-input Reader, Verifier and Chinese writer limits can be declared under
-**Settings > Full-paper reading limits**, separately for each exact model. Use documented
+**Unreleased source only:** setup now starts with language, models and the accounts
+needed for those choices. Appearance follows the system unless changed in Settings.
+English reports skip the Chinese writer. Next, describe a topic and generate a draft
+(uses your configured provider), or enter it manually. Review both sets of queries and
+save. The last screen offers **Finish without running** or **Start first research**.
+**Topics > New topic** uses the same editor; saving a second topic does not start research.
+
+Built-in models have [planning presets](reader-input-evidence.md). Custom Reader,
+Verifier and Chinese writer limits and explicit overrides can be declared under
+**Settings > Models & Services > Full-paper reading limits**, separately for each exact model. Use documented
 context capacity and output/thinking/overhead reserves; unknown or insufficient capacity
 stops rather than shortening papers. A connection check does not establish these limits.
 The source App passes declarations through to the same CLI research configuration; it does
@@ -104,7 +113,7 @@ require a capacity declaration for an unused Chinese writer; local routes remain
 This is not included in the downloadable
 v0.3.0b1 package. [Publication integration and limitations](chinese-publication.md).
 
-Setup has four steps, and you can go back to change your choices.
+The published v0.3.0b1 setup below has four steps, and you can go back to change your choices.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
 not stored as form drafts.
 
@@ -152,7 +161,7 @@ The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enable
 On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
 the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged. This
 source change does not update an already installed App or the existing beta download.
-The App offers `high` and `xhigh`. These settings do not change your global Codex configuration
+The source App offers the effort levels listed for the chosen model. These settings do not change your global Codex configuration
 or guarantee that your account can use a particular model.
 
 If Codex is unavailable, you can explicitly choose DeepSeek verification and confirm the warning.
@@ -273,20 +282,23 @@ These changes are source candidates, not an update to the existing beta download
 
 ## 4. Optional: WeChat Drafts and Private Email
 
-Settings has two switches: **Create a WeChat draft after research** and **Send email after research**.
+In the source App, open **Settings > Delivery**. Use **Configure** to save credentials
+without turning on automatic delivery. Channel changes require an explicit save.
 **Once enabled and saved, future manual research runs automatically queue delivery of eligible reports.
 There is no additional confirmation for each automatic delivery.**
-WeChat and email run as separate jobs. Scheduled research uses the channels captured when you save its schedule.
+WeChat and email run as separate jobs. A scheduled run requests only the channels
+selected for its topic and enabled globally when the job is queued.
 
 To read before sending, leave both switches off during research. Once a report exists, configure
 and enable the channel you want, then use the report's delivery button and confirm.
 Saving delivery settings alone does not send old reports.
-To stop future automatic delivery, turn the channel off. If you have a daily schedule,
-save that schedule again and check its channels too.
+Turning a channel off and saving pauses it for all future runs but keeps topic selections.
+Re-enabling it resumes those selections for future runs only. To remove a selection,
+uncheck the channel in the topic's schedule and save the schedule.
 
 ### Create a WeChat draft
 
-1. In **Settings > WeChat draft**, enter your Official Account's `AppID`, `AppSecret`, and author,
+1. In **Settings > Delivery > WeChat draft**, enter your Official Account's `AppID`, `AppSecret`, and author,
    then click **Save WeChat settings**. You can save credentials without enabling automatic delivery.
 2. Click **Choose cover…** to preview a PNG or JPEG, limited to 2 MiB and 40 megapixels.
    **Choosing does not upload it.** **Upload cover** requires confirmation and uploads it to the
@@ -305,9 +317,9 @@ another request may create a duplicate.
 
 ### Send private email
 
-In **Settings > Private email**, enter the SMTP host, port, username, app password,
+In **Settings > Delivery > Private email**, enter the SMTP host, port, username, app password,
 sender, and one recipient. Click **Save email settings**.
-**The current App form saves implicit TLS; it has no STARTTLS selector.**
+**New configurations default to implicit TLS; the App preserves the saved mode and has no STARTTLS selector.**
 The CLI supports more SMTP options. Do not copy a STARTTLS/587 example into this App form.
 
 For a first Gmail test, send to yourself:
@@ -338,9 +350,13 @@ The App does not automatically resend an unknown delivery.
 
 ## 5. Optional: Daily Scheduling
 
-1. Select the topic in Settings and open **Daily schedule**.
+In the unreleased source, a new schedule starts off with no channels selected. Existing
+selections are preserved, including when you only edit the time. The published v0.3.0b1
+uses the older Settings layout and captures globally enabled channels on schedule save.
+
+1. Open **Topics**, select a saved topic, and scroll to **Daily schedule**.
 2. Choose a time, select **Enable for selected topic**, check delivery choices, and click **Save schedule**.
-3. Check that neither **Pause all schedules** nor the topic's pause switch is enabled.
+3. Check that neither **Settings > General > Pause all schedules** nor the topic's pause switch is enabled.
    Saving a schedule does not clear a global pause.
 4. If you want the App to start when you sign in to your Mac, explicitly enable **Start at Login**
    and confirm approval in System Settings. The App switch records your preference; it does not prove

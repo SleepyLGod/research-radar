@@ -33,7 +33,18 @@ public struct ResearchRadarRootView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            AppActionErrorView(store: store, localization: localization).padding(.horizontal, 16)
+            if store.lastErrorCode != nil {
+                HStack {
+                    AppActionErrorView(store: store, localization: localization)
+                    if !store.requiresOnboarding {
+                        Button(localization.text("nav.diagnostics"), systemImage: "stethoscope") {
+                            if mode == .compact { presentation.notificationFallbackExpanded = true }
+                            presentation.openSettings(.maintenance)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
         }
         .font(.radar(13))
         .controlSize(.regular)

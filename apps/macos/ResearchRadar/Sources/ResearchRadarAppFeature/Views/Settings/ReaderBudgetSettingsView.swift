@@ -5,15 +5,19 @@ struct ReaderBudgetSettingsView: View {
     let store: AppStore
     let localization: LocalizationStore
 
+    var language: ReportLanguageV1?
+
+    private var routes: [RouteRecordV1] { store.reportRoutes(language: language) }
+
     private var models: [RouteRecordV1] {
         var seen = Set<[String]>()
-        return store.readerBudgetRoutes.filter { seen.insert([$0.providerID, $0.model]).inserted }
+        return routes.filter { seen.insert([$0.providerID, $0.model]).inserted }
     }
 
     var body: some View {
         DisclosureGroup {
             ForEach(models, id: \.task) { route in
-                ReaderBudgetEditor(store: store, localization: localization, route: route)
+                ReaderBudgetEditor(store: store, localization: localization, route: route, routes: routes)
                     .id("\(route.providerID):\(route.model):\(route.task)")
             }
             Text(localization.text("setting.reader_budget_help"))
@@ -21,27 +25,31 @@ struct ReaderBudgetSettingsView: View {
         } label: {
             HStack {
                 Text(localization.text("setting.reader_budget"))
-                if store.readerBudgetRoutes.contains(where: { route in
-                    if route.task == "report_localization" && !store.configuration.topics.contains(where: { $0.reportLanguage == .chinese }) {
+                if routes.contains(where: { route in
+                    if language == nil && route.task == "report_localization" && !store.configuration.topics.contains(where: { $0.reportLanguage == .chinese }) {
                         return false
                     }
                     guard let provider = store.configuration.providers.first(where: { $0.id == route.providerID })
                     else { return false }
-                    return provider.kind != "local" && provider.readerContexts?[route.model] == nil
+                    return provider.kind != "local" && store.readerBudget(for: route) == nil
                 }) {
                     Label(localization.text("status.not_configured"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary).font(.radar(12))
+                } else if !models.isEmpty && models.allSatisfy({ route in
+                    store.budgetPreset(for: route) != nil && store.budgetOverride(for: route) == nil
+                }) {
+                    Text(localization.text("setting.budget_preset")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
         }
     }
-
 }
 
 private struct ReaderBudgetEditor: View {
     let store: AppStore
     let localization: LocalizationStore
     let route: RouteRecordV1
+    let routes: [RouteRecordV1]
     @State private var context = ""
     @State private var output = ""
     @State private var overhead = ""
@@ -49,8 +57,19 @@ private struct ReaderBudgetEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent(route.model) {
-                Text(store.readerBudgetRoutes.filter { $0.providerID == route.providerID && $0.model == route.model }
+                Text(routes.filter { $0.providerID == route.providerID && $0.model == route.model }
                     .map { localization.text("model.\($0.task)") }.joined(separator: " · ")).font(.radar(12))
+            }
+            if store.budgetPreset(for: route) != nil {
+                if store.budgetOverride(for: route) != nil {
+                    Button(localization.text("setting.restore_budget")) {
+                        store.performAction {
+                            try store.setReaderContextBudget(providerID: route.providerID, model: route.model, budget: nil)
+                        }
+                    }
+                } else {
+                    Text(localization.text("setting.budget_preset")).font(.radar(12)).foregroundStyle(.secondary)
+                }
             }
             TextField(localization.text("setting.context_window"), text: $context)
             TextField(localization.text("setting.output_reserve"), text: $output)
@@ -69,12 +88,10 @@ private struct ReaderBudgetEditor: View {
             }
         }
         .disabled(store.behaviorChangesBlocked)
-        .onAppear {
-            if let budget = store.configuration.providers.first(where: { $0.id == route.providerID })?.readerContexts?[route.model] {
-                context = String(budget.contextWindowTokens)
-                output = String(budget.outputReserveTokens)
-                overhead = String(budget.overheadReserveTokens)
-            }
+        .onChange(of: store.readerBudget(for: route), initial: true) { _, budget in
+            context = budget.map { String($0.contextWindowTokens) } ?? ""
+            output = budget.map { String($0.outputReserveTokens) } ?? ""
+            overhead = budget.map { String($0.overheadReserveTokens) } ?? ""
         }
     }
 }

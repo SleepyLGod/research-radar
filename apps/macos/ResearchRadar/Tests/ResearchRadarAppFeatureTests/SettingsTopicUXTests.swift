@@ -44,8 +44,9 @@ import Testing
         #expect(!input.hasInvalidAdvancedFields)
         input.topic.displayName = ""
         #expect(!input.hasInvalidAdvancedFields)
+        input.topic.displayName = "Memory"
         input.queries = " \n"
-        #expect(input.hasInvalidAdvancedFields)
+        #expect(!input.hasInvalidAdvancedFields)
         #expect(throws: AppStoreError.invalidTopic) { try input.candidate() }
         #expect(input.queries == " \n")
         input.queries = "memory"
@@ -57,7 +58,7 @@ import Testing
         #expect(input.hasInvalidAdvancedFields)
     }
 
-    @Test func reviewCountsAndCandidatePreserveAdvancedCapabilities() throws {
+    @Test func candidatePreservesAdvancedCapabilities() throws {
         var original = topic()
         original.webQueries = ["web"]
         original.requiredPhrases = ["required"]
@@ -65,8 +66,9 @@ import Testing
         var input = TopicEditorInput(topic: original)
         input.queries = "one\n\ntwo"
         input.exclusions = "exclude\nspam"
-        #expect(input.advancedCounts == [2, 1, 0, 2, 1])
         let saved = try input.candidate()
+        #expect(saved.queries == ["one", "two"])
+        #expect(saved.exclusionTerms == ["exclude", "spam"])
         #expect(saved.webQueries == original.webQueries)
         #expect(saved.requiredPhrases == original.requiredPhrases)
         #expect(saved.negativePhrases == original.negativePhrases)

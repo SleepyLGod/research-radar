@@ -42,43 +42,64 @@ struct AppActionErrorView: View {
 struct ProviderSettingsView: View {
     let store: AppStore
     let localization: LocalizationStore
-    var onboarding = false
+    var onboardingLanguage: ReportLanguageV1?
+    private var onboarding: Bool { onboardingLanguage != nil }
+    private var providers: Set<String>? {
+        onboardingLanguage.map { store.setupProviderIDs(language: $0) }
+    }
     @State private var credentials = ProviderCredentialDraft()
     @State private var detectedCodex: URL?
 
     var body: some View {
-        ModelRouteSettingsView(store: store, localization: localization)
+        ModelRouteSettingsView(store: store, localization: localization, language: onboardingLanguage)
         Section(localization.text("onboarding.providers")) {
-            secretStatus("DeepSeek", name: "deepseek.api_key")
-            if onboarding { deepSeekHelp }
-            else { DisclosureGroup(localization.text("setting.deepseek_help")) { deepSeekHelp } }
-            SecureField(localization.text(store.secretPresence["deepseek.api_key"] == true
-                ? "setting.replace_key" : "setting.deepseek_key"), text: $credentials.deepSeekKey)
-            Button(localization.text("action.save_deepseek")) {
-                store.performAction { try credentials.saveDeepSeek { try store.saveSecret(name: $0, value: $1) } }
-            }.disabled(credentials.deepSeekKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
-            secretStatus("Tavily", name: "web_search.api_key")
-            if onboarding { tavilyHelp }
-            else { DisclosureGroup(localization.text("setting.tavily_help")) { tavilyHelp } }
-            SecureField(localization.text(store.secretPresence["web_search.api_key"] == true
-                ? "setting.replace_key" : "setting.tavily_key"), text: $credentials.searchKey)
-            Button(localization.text("action.save_tavily")) {
-                store.performAction { try credentials.saveSearch { try store.saveSecret(name: $0, value: $1) } }
-            }.disabled(credentials.searchKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
-            if onboarding {
+            if providers?.contains("deepseek") != false { deepSeekFields }
+            if !onboarding || store.configuration.discovery.webSearchProvider == "tavily" { searchFields }
+            if providers?.contains("codex") != false { codexFields }
+            DisclosureGroup(localization.text("setting.keychain_help")) {
                 Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
-            } else {
-                DisclosureGroup(localization.text("setting.keychain_help")) {
-                    Text(localization.text("status.saved_not_verified")).font(.radar(12)).foregroundStyle(.secondary)
-                }
             }
             Button(localization.text("action.refresh_credentials"), systemImage: "arrow.clockwise") {
                 store.refreshSecretPresence()
             }
             .disabled(store.behaviorChangesBlocked)
-            LabeledContent("Codex", value: localization.text(SettingsPresentation.codexStatusKey(
-                isExecutable: store.codexExecutableAvailable
-            )))
+            if !onboarding { ConnectionChecksView(store: store, localization: localization) }
+        }
+        .onAppear {
+            store.loadSecretPresenceIfNeeded()
+            detectedCodex = store.detectedCodexExecutable()
+        }
+    }
+
+    @ViewBuilder private var deepSeekFields: some View {
+        secretStatus("DeepSeek", name: "deepseek.api_key")
+        if !onboarding || store.secretPresence["deepseek.api_key"] != true {
+            DisclosureGroup(localization.text("setting.deepseek_help")) { deepSeekHelp }
+            SecureField(localization.text(store.secretPresence["deepseek.api_key"] == true
+                ? "setting.replace_key" : "setting.deepseek_key"), text: $credentials.deepSeekKey)
+            Button(localization.text("action.save_deepseek")) {
+                store.performAction { try credentials.saveDeepSeek { try store.saveSecret(name: $0, value: $1) } }
+            }.disabled(credentials.deepSeekKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
+        }
+    }
+
+    @ViewBuilder private var searchFields: some View {
+        secretStatus("Tavily", name: "web_search.api_key")
+        if !onboarding || store.secretPresence["web_search.api_key"] != true {
+            DisclosureGroup(localization.text("setting.tavily_help")) { tavilyHelp }
+            SecureField(localization.text(store.secretPresence["web_search.api_key"] == true
+                ? "setting.replace_key" : "setting.tavily_key"), text: $credentials.searchKey)
+            Button(localization.text("action.save_tavily")) {
+                store.performAction { try credentials.saveSearch { try store.saveSecret(name: $0, value: $1) } }
+            }.disabled(credentials.searchKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
+        }
+    }
+
+    @ViewBuilder private var codexFields: some View {
+        LabeledContent("Codex", value: localization.text(SettingsPresentation.codexStatusKey(
+            isExecutable: store.codexExecutableAvailable
+        )))
+        if !onboarding || !store.codexExecutableAvailable {
             HStack {
                 if let detectedCodex {
                     Button(localization.text("action.use_detected_codex")) {
@@ -100,18 +121,9 @@ struct ProviderSettingsView: View {
                 }
             }
             .disabled(store.behaviorChangesBlocked)
-            if onboarding {
-                Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
-            } else {
-                DisclosureGroup(localization.text("setting.codex_help")) {
-                    Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
-                }
-            }
-            if !onboarding { ConnectionChecksView(store: store, localization: localization) }
         }
-        .onAppear {
-            store.loadSecretPresenceIfNeeded()
-            detectedCodex = store.detectedCodexExecutable()
+        DisclosureGroup(localization.text("setting.codex_help")) {
+            Text(localization.text("setting.codex_connection_detail")).font(.radar(12)).foregroundStyle(.secondary)
         }
     }
 
