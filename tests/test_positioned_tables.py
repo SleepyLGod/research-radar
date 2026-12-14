@@ -5,11 +5,13 @@ import json
 from pathlib import Path
 
 import pytest
+from review_fixtures import SchemaReviewer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.experimental_results import table_comparison_unit
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
 from research_radar.analysis.paper_reading import paper_reading_prompt
+from research_radar.analysis.review import fact_is_reviewed, review_publication_facts
 from research_radar.evidence.pdf_tables import attach_table_evidence
 from research_radar.models import (
     Artifact,
@@ -188,6 +190,29 @@ def test_model_group_and_setting_identify_one_row_not_two_competing_methods(
                   evidence=evidence)
     checked, _, _ = apply_anchor_resolution([claim], artifact)
     assert checked[0].is_publishable() is eligible
+
+
+@pytest.mark.parametrize(("metric", "baseline", "target", "gain"), [
+    ("DTE", "6.03", "3.19", "a reduction of 2.84 turns"),
+    ("S.R.", "0.88", "0.99", "an increase of 11 percentage points"),
+])
+def test_table_supports_reported_pair_but_not_unprinted_gain(
+    tmp_path: Path, metric: str, baseline: str, target: str, gain: str,
+) -> None:
+    artifact = positioned("guide3", tmp_path)
+    quote = artifact.text[artifact.text.index("GPT-4o-mini FCP"):]
+    pair = f"Under GPT-4o-mini, {metric} is {baseline} with FCP versus {target} with MemGuide"
+    claims = [
+        Claim(text, ClaimStatus.SUPPORTED, [EvidenceAnchor(artifact.source.url, quote)],
+              metadata={"paper_reading": {"claim_id": cid, "source": "claim_units"}})
+        for cid, text in (("raw", f"{pair}."), ("mixed", f"{pair}, {gain}."))
+    ]
+    checked, _, _ = apply_anchor_resolution(claims, artifact)
+    facts = review_publication_facts(
+        checked, SchemaReviewer(), model="offline", readings=[], artifacts=[artifact],
+    )
+    assert [fact_is_reviewed(c) for c in facts.claims] == [True, False]
+    assert facts.claims[1].status == ClaimStatus.UNSUPPORTED
 
 
 def test_unrecognized_glued_row_cannot_disappear_from_comparison_scope(tmp_path):

@@ -274,8 +274,10 @@ def _reading_response_example(
         "experimental_results": [{
             "result_id": "r1", "question": "<tested research question>",
             "conditions": ["<task, setup and outcome stage>"], "metric": "<metric name>",
-            "observations": [{"subject": "<method under the stated condition>",
-                              "value": "<exact reported value or observation>"}],
+            "observations": [
+                {"subject": "<baseline>", "value": "<reported baseline value>"},
+                {"subject": "<target>", "value": "<reported target value>"},
+            ],
             "comparison_scope": ["<compared method and setting>"],
             "uncertainty": [], "supporting_claim_ids": ["c2"], "evidence": evidence,
             "source_kind": "text", "source_label": "<table/figure/section label>",
@@ -304,7 +306,8 @@ def _reading_response_example(
             "method": {"kind": "operation", "from_claim_id": None, "to_claim_id": None},
         }, {
             "claim_id": "c2", "section": "experiment", "claim_kind": "fact",
-            "text": "<one scoped experimental observation>", "evidence": evidence,
+            "text": "<metric under the same setting: baseline value vs target value>",
+            "evidence": evidence,
             "publishable_default": True, "evaluation_roles": [],
             "method": None,
         }, {
@@ -425,7 +428,9 @@ Rules:
   Report coverage gaps as input limitations, not as proof the authors omitted an experiment
   or discussion. Keep evaluation units, aggregation, outcome stage and conditions explicit.
 - Table comparisons need the metric and model/group headers plus baseline and target rows.
-  Cite both sides. When a caption or footnote qualifies a baseline or metric, name that
+  Cite both reported values in one comparison claim. Do not calculate a gain. If the paper
+  states a difference, cite that passage in a separate claim, preserving the authors' units.
+  When a caption or footnote qualifies a baseline or metric, name that
   qualification in the fact and select its source block too, even for a prose comparison.
   A number alone does not identify a method/metric pairing. Do not reconstruct unreadable cells.
 - Cross-check results against supplied tables, figures and prose. When they conflict,
@@ -439,7 +444,8 @@ Rules:
   comparison_scope (list), uncertainty (list), supporting_claim_ids (list), evidence (exact
   source-block objects), source_kind (text/table/figure), source_label, physical_page (1-based
   PDF page or null), binding_status (text_bound/unresolved/source_conflict). No invented cells
-  or values. State preprocessing/selection and pre/post-clarification or correction conditions.
+  or values. Bind the raw comparison to its own claims and required conditions, not a
+  separate gain. State preprocessing/selection and pre/post-clarification or correction conditions.
   Do not infer a ranking from a single cell or flattened chart labels. A visual value not
   independently bound to a method/legend remains unresolved. Cite conflicting source statements
   separately and mark source_conflict; do not silently choose one. These records propose context;
