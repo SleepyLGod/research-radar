@@ -173,7 +173,7 @@ def _object(properties: dict) -> dict:
     }
 
 
-def validate_review_response(raw: str, schema: dict, *, isolate_paragraphs: bool = False) -> dict:
+def validate_review_response(raw: str, schema: dict, *, targets: dict | None = None) -> dict:
     """Validate our finite response shape locally, including duplicate JSON keys."""
 
     def unique(pairs: list[tuple[str, object]]) -> dict:
@@ -262,12 +262,13 @@ def validate_review_response(raw: str, schema: dict, *, isolate_paragraphs: bool
                 issue = "missing_reference"
             else:
                 continue
-            if not isolate_paragraphs or "covered_claim_ids" not in shape:
+            kind = targets[key]["kind"] if targets is not None else None
+            if kind not in ("fact", "paragraph"):
                 code = ("review_invalid_evidence_refs" if refs
                         else "review_supported_without_evidence")
                 raise ReviewContractError(code, target_id=key, issue=issue)
             # Keep the raw decision for receipt replay, never as approval or coverage.
-            payload.setdefault("invalid_paragraphs", {})[key] = issue
+            payload.setdefault(f"invalid_{kind}s", {})[key] = issue
     return payload
 
 
@@ -471,12 +472,12 @@ class ReviewTargets:
 
     def validate(self, raw: str) -> dict:
         """Validate target decisions. Coverage is assessed on the surviving report."""
-        return validate_review_response(raw, self.schema, isolate_paragraphs=True)
+        return validate_review_response(raw, self.schema, targets=self.targets)
 
     def cacheable(self, raw: str) -> bool:
         """Require explicit coverage within this batch, not repetition in every paragraph."""
         payload = self.validate(raw)
-        if payload.get("invalid_paragraphs"):
+        if payload.get("invalid_paragraphs") or payload.get("invalid_facts"):
             return False
         decisions = payload["decisions"]
         required, confirmed = set(), set()
@@ -650,8 +651,10 @@ class ReviewTargets:
         """Reuse only exact original approvals; callers must also pin original source bytes."""
         prior, decisions = self._read_receipt(receipt)
         reusable = {}
+        audit = receipt["structured_review"]
         for identity in self.targets.keys() & prior.targets.keys():
-            if (identity in receipt["structured_review"].get("invalid_paragraphs", {})
+            if (identity in audit.get("invalid_paragraphs", {})
+                    or identity in audit.get("invalid_facts", {})
                     or decisions[identity]["status"] != "supported"
                     or self._canonical_target(identity) != prior._canonical_target(identity)):
                 continue
@@ -708,9 +711,11 @@ class ReviewTargets:
                 "method_flow_decisions",
             )
         }
-        invalid = payload.get("invalid_paragraphs", {})
+        invalid = {name: payload[name] for name in ("invalid_facts", "invalid_paragraphs")
+                   if name in payload}
+        rejected = {key for group in invalid.values() for key in group}
         for identity, target in self.targets.items():
-            if identity in invalid:
+            if identity in rejected:
                 continue
             # Keep source citations in the exact raw envelope; existing consumers stay strict.
             decision = {k: v for k, v in payload["decisions"][identity].items()
@@ -749,12 +754,11 @@ class ReviewTargets:
                 json.dumps(schema, sort_keys=True).encode()
             ).hexdigest(),
         }
-        if invalid:
-            result["structured_review"]["invalid_paragraphs"] = invalid
+        result["structured_review"].update(invalid)
         if self.evidence_bindings:
             selected_evidence = {}
             for key, bindings in self.evidence_bindings.items():
-                if key in invalid:
+                if key in rejected:
                     continue
                 decision = payload["decisions"][key]
                 references = [*decision["evidence_refs"],
@@ -817,6 +821,10 @@ def build_review_targets(
     for index, claim in enumerate(claims, 1):
         experiments = []
         proofs = _direct_evidence(claim)
+        # The table ID binds the document and grid. Keep the claim's original choice
+        # when a result points to the same cell; its full binding stays in experiments.
+        anchored_cells = {(p["table_id"], p["cell_id"]) for p in proofs.values()
+                          if "cell_id" in p}
         comparisons = []
         grouped_tables = set()
         for source in context.get("experimental_result_proposals", []):
@@ -846,6 +854,8 @@ def build_review_targets(
                         comparisons.append(reference)
                         grouped_tables.update(t["table_id"] for t in unit["tables"])
                     for cell in binding.get("cells", []):
+                        if (cell["table_id"], cell["cell_id"]) in anchored_cells:
+                            continue
                         encoded = json.dumps({"assertion": binding["assertion_sha256"],
                             "cell": cell}, sort_keys=True, ensure_ascii=False).encode()
                         proofs["e" + hashlib.sha256(encoded).hexdigest()] = cell

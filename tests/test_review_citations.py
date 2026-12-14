@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from review_fixtures import mixed_claim, selection_reply
 
+from research_radar.analysis.experimental_results import experimental_assertion_identity
 from research_radar.analysis.review_targets import (
     ReviewContractError,
     ReviewTargets,
@@ -72,7 +73,7 @@ def test_invalid_citations_cannot_authorize_a_target(refs: object, code: str) ->
     else:
         row["evidence_refs"] = refs
     with pytest.raises(ReviewContractError, match=code):
-        contract.normalize(json.dumps(reply))
+        validate_review_response(json.dumps(reply), contract.schema)
 
 
 @pytest.mark.parametrize("bad", ["duplicate", "foreign", "missing"])
@@ -101,13 +102,19 @@ def test_bad_paragraph_refs_never_approve_cache_or_poison_another_batch(bad: str
     assert set(contract.reuse_supported(merged)) == {fact}
 
 
-def test_duplicate_citations_are_not_deduplicated() -> None:
+def test_duplicate_fact_citations_are_not_deduplicated_or_reusable() -> None:
     contract = build_review_targets([mixed_claim()], "")
     reply = selection_reply(contract)
-    row, = reply["decisions"].values()
+    (key, row), = reply["decisions"].items()
     row["evidence_refs"] = [row["evidence_refs"][0]] * 2
-    with pytest.raises(ReviewContractError, match="review_invalid_evidence_refs"):
-        contract.normalize(json.dumps(reply))
+    raw = json.dumps(reply)
+    assert not contract.cacheable(raw)
+    receipt = json.loads(contract.normalize(raw))
+    assert not receipt["decisions"] and not contract.reuse_supported(receipt)
+    audit = receipt["structured_review"]
+    assert audit["raw_response"] == raw
+    assert audit["invalid_facts"] == {key: "duplicate_reference"}
+    assert not audit["selected_evidence"]
 
 
 @pytest.mark.parametrize("status", ["needs_review", "unsupported", "speculative"])
@@ -120,7 +127,8 @@ def test_nonpublic_status_can_abstain_without_fabricating_a_citation(status: str
     assert not any(result["structured_review"]["selected_evidence"].values())
 
 
-def test_another_target_or_registry_identifier_is_not_a_valid_citation() -> None:
+@pytest.mark.parametrize("status", ["supported", "needs_review"])
+def test_another_target_or_registry_identifier_is_not_a_valid_citation(status: str) -> None:
     left = mixed_claim()
     right = replace(copy.deepcopy(left), text="Another exact assertion.")
     right.metadata["paper_reading"]["claim_id"] = "c48"
@@ -128,9 +136,35 @@ def test_another_target_or_registry_identifier_is_not_a_valid_citation() -> None
     first, other = contract.targets
     for foreign in [next(iter(contract.targets[other]["direct_evidence"])), "s1"]:
         reply = selection_reply(contract)
+        reply["decisions"][first]["status"] = status
         reply["decisions"][first]["evidence_refs"] = [foreign]
-        with pytest.raises(ReviewContractError, match="review_invalid_evidence_refs"):
-            contract.normalize(json.dumps(reply))
+        receipt = json.loads(contract.normalize(json.dumps(reply)))
+        assert receipt["structured_review"]["invalid_facts"] == {first: "foreign_reference"}
+        assert set(contract.reuse_supported(receipt)) == {other}
+
+
+def test_positioned_and_experimental_cell_share_one_choice_not_a_whole_row() -> None:
+    claim = mixed_claim()
+    source = claim.evidence[0].source_url
+    positioned = claim.metadata["anchor_resolution"]["evidence_contexts"][0]["positioned"]
+    table = positioned["table"]
+    cell = {**table["cells"][0], "table_id": table["table_id"], "source_url": source,
+            "physical_page": 1, "anchor_indexes": [0]}
+    cells = [cell, {**cell, "table_id": "other-table"},
+             {**cell, "cell_id": "cell2", "column_headers": ["Other metric"]}]
+    assertion = {"claim_id": "c47", "assertion_sha256": experimental_assertion_identity(claim),
+                 "cells": cells}
+    context = {"experimental_result_proposals": [{"source_url": source, "bindings": [
+        {"result_id": "r1", "binding_sha256": "fixture", "assertions": [assertion]}]}],
+        "paragraphs": [{"paragraph_id": "p1.experiment_interpretation.1",
+                        "source_url": source, "text": claim.text, "supporting_claim_ids": ["c47"]}]}
+    fact, paragraph = build_review_targets([claim], json.dumps(context)).targets.values()
+    assert fact["experimental_results"][0]["assertion"] == assertion
+    assert paragraph["direct_evidence"] == fact["direct_evidence"]
+    choices = list(fact["direct_evidence"].values())
+    assert len(choices) == 4  # Prose plus three distinct cells, all with the same value.
+    assert {(p["table_id"], p["cell_id"]) for p in choices if "cell_id" in p} == {
+        (c["table_id"], c["cell_id"]) for c in cells}
 
 
 def test_target_order_does_not_route_reasons_or_claims_by_position() -> None:
@@ -253,7 +287,7 @@ def test_invalid_current_and_legacy_reviews_never_enter_cache(tmp_path: Path, le
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])
 @pytest.mark.parametrize("bad", ["empty", "duplicate", "foreign"])
-def test_invalid_fact_citations_keep_candidate_but_never_publish_or_retry(
+def test_invalid_final_fact_citations_withhold_only_dependent_prose(
     name: str, bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from method_contract_controls import Reading, Reviewing, Writing
@@ -270,7 +304,9 @@ def test_invalid_fact_citations_keep_candidate_but_never_publish_or_retry(
             answer = super().complete_with_schema(*args, **kwargs)
             if len(self.requests) == 2:
                 payload = json.loads(answer.content)
-                row = next(iter(payload["decisions"].values()))
+                key, = [k for k, t in self.requests[-1][2].items()
+                        if t["kind"] == "fact" and t["claim_id"] == "e1"]
+                row = payload["decisions"][key]
                 row["evidence_refs"] = ([] if bad == "empty" else ["s1"] if bad == "foreign"
                                         else [row["evidence_refs"][0]] * 2)
                 return replace(answer, content=json.dumps(payload))
@@ -278,16 +314,19 @@ def test_invalid_fact_citations_keep_candidate_but_never_publish_or_retry(
 
     reviewer = Reviewer(order)
     monkeypatch.setattr(paper, "ingest_source", lambda *_: artifact)
-    with pytest.raises(ReviewContractError):
-        paper.run_paper(tmp_path, parse_config({"topics": [{"id": "memory",
-            "queries": ["agent memory"]}]}), "memory", artifact.source.url,
-            Reading(response, order), model="offline", verifier=reviewer, verifier_model="offline",
-            localizer=Writing(chinese, order), localization_model="offline", language="zh")
+    run = paper.run_paper(tmp_path, parse_config({"topics": [{"id": "memory",
+        "queries": ["agent memory"]}]}), "memory", artifact.source.url,
+        Reading(response, order), model="offline", verifier=reviewer, verifier_model="offline",
+        localizer=Writing(chinese, order), localization_model="offline", language="zh")
     assert order == ["reader", "review", "writer", "review"]
     assert len(reviewer.requests) == 2
-    assert list(tmp_path.rglob("publication_candidates.jsonl"))
-    assert not list(tmp_path.rglob("paper.md"))
-    assert not list(tmp_path.rglob("wechat.html"))
+    assert (run / "publication_candidates.jsonl").is_file()
+    prose = (run / "paper.md").read_text().split("## 证据链")[0]
+    assert "部分完成" in prose
+    assert chinese["reader_explanation"]["limitations_discussion"][0]["text"] in prose
+    assert ("0.80" if name == "memguide" else "宏平均") not in prose
+    gaps = json.loads((run / "publication_gaps.json").read_text())[artifact.source.url]
+    assert "experiment_interpretation" in gaps["final_prose_sections"]
 
 
 def test_invalid_experiment_citation_keeps_independent_reviewed_prose(

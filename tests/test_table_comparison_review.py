@@ -79,8 +79,10 @@ def test_old_flat_references_are_not_comparison_evidence(case: dict) -> None:
     targets.normalize(json.dumps(reply))
     decision, = reply["decisions"].values()
     decision["evidence_refs"] = case["original_decision"]["evidence_refs"]
-    with pytest.raises(AnalysisError, match="review_invalid_evidence_refs"):
-        targets.normalize(json.dumps(reply))
+    rejected = json.loads(targets.normalize(json.dumps(reply)))
+    assert not rejected["decisions"]
+    assert not rejected["structured_review"]["selected_evidence"]
+    assert rejected["structured_review"]["invalid_facts"]
 
 
 @pytest.mark.parametrize(("defect", "error"), [

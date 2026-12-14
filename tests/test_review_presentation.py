@@ -59,8 +59,9 @@ def test_shared_record_does_not_make_another_targets_choice_valid(scoped: bool) 
     reply = selection_reply(contract)
     key = next(iter(reply["decisions"]))
     reply["decisions"][key]["evidence_refs"] = list(right["direct_evidence"])
-    with pytest.raises(AnalysisError):
-        contract.normalize(json.dumps(reply))
+    receipt = json.loads(contract.normalize(json.dumps(reply)))
+    assert receipt["structured_review"]["invalid_facts"] == {key: "foreign_reference"}
+    assert set(receipt["structured_review"]["selected_evidence"]) == contract.targets.keys() - {key}
 
 
 def test_nested_experiment_records_are_shared_without_changing_choices_or_coverage() -> None:
@@ -284,9 +285,9 @@ def test_presentation_does_not_sanitize_a_bad_positive_into_an_approval() -> Non
     row["evidence_refs"] = []
     before = json.dumps(raw)
     contract.presentation("")
-    with pytest.raises(AnalysisError, match="supported_without_evidence"):
-        contract.normalize(before)
-    assert json.dumps(raw) == before
+    receipt = json.loads(contract.normalize(before))
+    assert not receipt["decisions"]
+    assert receipt["structured_review"]["raw_response"] == before
 
 
 def test_shared_production_review_sends_compact_payload_but_saves_canonical_audit() -> None:

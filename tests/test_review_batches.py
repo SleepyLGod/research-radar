@@ -238,6 +238,33 @@ def test_merge_requires_an_exact_disjoint_cover(defect: str) -> None:
         contract.assemble_batches(receipts)
 
 
+def test_bad_fact_citation_does_not_discard_another_papers_review() -> None:
+    class Reviewer(SchemaReviewer):
+        def complete_with_schema(self, *args, **kwargs):
+            reply = super().complete_with_schema(*args, **kwargs)
+            if len(self.requests) == 1:
+                return reply
+            payload = json.loads(reply.content)
+            row, = payload["decisions"].values()
+            row["evidence_refs"] *= 2
+            return replace(reply, content=json.dumps(payload))
+
+    reading, claim = candidates()
+    url = reading.source_url + "/other"
+    other = replace(claim, evidence=[replace(claim.evidence[0], source_url=url)])
+    artifacts = [Artifact(SourceCandidate("Paper", u, SourceType.PAPER, "offline"),
+                          claim.evidence[0].quote) for u in (reading.source_url, url)]
+    provider = Reviewer()
+    facts = review.review_publication_facts([claim, other], provider, model="offline",
+        readings=[reading, replace(reading, source_url=url)], artifacts=artifacts)
+    assert len(provider.requests) == 2 and facts.reviewed_count == 1
+    assert review.fact_is_reviewed(facts.claims[0])
+    rejected = facts.claims[1]
+    assert not rejected.is_publishable() and "fact_review" not in rejected.metadata
+    assert rejected.metadata["model_review"]["citation_issue"] == "duplicate_reference"
+    assert "requested_status" not in rejected.metadata["model_review"]
+
+
 @pytest.mark.parametrize("bad", ["missing", "unknown", "duplicate", "evidence"])
 def test_invalid_second_batch_never_produces_merged_decisions(bad: str) -> None:
     class Reviewer(LimitedReviewer):
@@ -247,7 +274,7 @@ def test_invalid_second_batch_never_produces_merged_decisions(bad: str) -> None:
             reply = super().complete_with_schema(*args, **kwargs)
             if self.bad == "evidence":
                 payload = json.loads(reply.content)
-                next(iter(payload["decisions"].values()))["evidence_refs"] = ["foreign"]
+                next(iter(payload["decisions"].values()))["evidence_refs"] = [1]
                 return replace(reply, content=json.dumps(payload))
             return reply
 
