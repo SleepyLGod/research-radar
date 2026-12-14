@@ -75,6 +75,32 @@ def test_invalid_citations_cannot_authorize_a_target(refs: object, code: str) ->
         contract.normalize(json.dumps(reply))
 
 
+@pytest.mark.parametrize("bad", ["duplicate", "foreign", "missing"])
+def test_bad_paragraph_refs_never_approve_cache_or_poison_another_batch(bad: str) -> None:
+    claim = mixed_claim()
+    paragraph = {"paragraph_id": "p1.experiment_interpretation.10",
+                 "source_url": claim.evidence[0].source_url, "text": "One comparison.",
+                 "supporting_claim_ids": ["c47"]}
+    contract = build_review_targets([claim], json.dumps({"paragraphs": [paragraph]}))
+    fact, prose = contract.targets
+    first, last = contract.select({fact}), contract.select({prose})
+    answer = selection_reply(last)
+    row = answer["decisions"][prose]
+    row["covered_claim_ids"] = ["c47"]
+    row["evidence_refs"] = {"duplicate": row["evidence_refs"][:1] * 2,
+                            "foreign": ["s1"], "missing": []}[bad]
+    raw = json.dumps(answer)
+    assert not last.cacheable(raw)
+    rejected = json.loads(last.normalize(raw))
+    assert rejected["structured_review"]["raw_response"] == raw
+    merged = contract.assemble_batches([
+        json.loads(first.normalize(json.dumps(selection_reply(first)))), rejected])
+    assert merged["structured_review"]["invalid_paragraphs"] == {prose: bad + "_reference"}
+    assert prose not in merged["structured_review"]["selected_evidence"]
+    assert not merged["explanation_decisions"]
+    assert set(contract.reuse_supported(merged)) == {fact}
+
+
 def test_duplicate_citations_are_not_deduplicated() -> None:
     contract = build_review_targets([mixed_claim()], "")
     reply = selection_reply(contract)
@@ -227,7 +253,7 @@ def test_invalid_current_and_legacy_reviews_never_enter_cache(tmp_path: Path, le
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])
 @pytest.mark.parametrize("bad", ["empty", "duplicate", "foreign"])
-def test_invalid_final_citations_keep_candidate_but_never_publish_or_retry(
+def test_invalid_fact_citations_keep_candidate_but_never_publish_or_retry(
     name: str, bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from method_contract_controls import Reading, Reviewing, Writing
@@ -262,3 +288,38 @@ def test_invalid_final_citations_keep_candidate_but_never_publish_or_retry(
     assert list(tmp_path.rglob("publication_candidates.jsonl"))
     assert not list(tmp_path.rglob("paper.md"))
     assert not list(tmp_path.rglob("wechat.html"))
+
+
+def test_invalid_experiment_citation_keeps_independent_reviewed_prose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from method_contract_controls import Reading, Reviewing, Writing
+    from test_evaluation_fact_index import paper_control
+
+    from research_radar.config import parse_config
+    from research_radar.pipeline import paper
+
+    artifact, response, chinese, _ = paper_control("memguide")
+    order: list[str] = []
+
+    class Reviewer(Reviewing):
+        def complete_with_schema(self, *args, **kwargs):
+            answer = super().complete_with_schema(*args, **kwargs)
+            payload = json.loads(answer.content)
+            for key, target in self.requests[-1][2].items():
+                if target.get("paragraph_id") == "p1.experiment_interpretation.1":
+                    payload["decisions"][key]["evidence_refs"] = ["not-offered"]
+            return replace(answer, content=json.dumps(payload))
+
+    monkeypatch.setattr(paper, "ingest_source", lambda *_: artifact)
+    run = paper.run_paper(tmp_path, parse_config({"topics": [{"id": "memory",
+        "queries": ["agent memory"]}]}), "memory", artifact.source.url,
+        Reading(response, order), model="offline", verifier=Reviewer(order),
+        verifier_model="offline",
+        localizer=Writing(chinese, order), localization_model="offline", language="zh")
+    assert order == ["reader", "review", "writer", "review"]
+    prose = (run / "paper.md").read_text().split("## 证据链")[0]
+    assert "部分完成" in prose and "识别当前任务还缺哪些槽位" in prose
+    assert "0.73" not in prose and "0.80" not in prose
+    gap = json.loads((run / "publication_gaps.json").read_text())[artifact.source.url]
+    assert gap["final_prose_sections"] == ["experiment_interpretation"]
