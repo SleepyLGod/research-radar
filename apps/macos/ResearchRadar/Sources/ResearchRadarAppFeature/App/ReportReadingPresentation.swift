@@ -10,6 +10,21 @@ enum ReportHeading {
     }
 }
 
+extension ReportRecordV1 {
+    var previewTitles: [String] {
+        if isPaper { return [title] }
+        return isEffectiveDeepReport ? Array((paperTitles ?? []).prefix(2)) : []
+    }
+
+    var previewStatus: String? {
+        switch researchOutcome?.status {
+        case .noNewContent: "preview.noNew"
+        case .incomplete: "preview.incomplete"
+        default: partial == true ? "preview.partial" : nil
+        }
+    }
+}
+
 struct PaperReadingSection: Identifiable {
     enum ID: Hashable { case paragraph(String), figures }
     let id: ID

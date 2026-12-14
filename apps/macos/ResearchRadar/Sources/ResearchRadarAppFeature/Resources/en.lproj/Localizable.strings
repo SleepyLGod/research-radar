@@ -11,7 +11,6 @@
 "error.delivery_failed" = "Delivery did not complete. Check its recorded outcome before retrying to avoid duplicate delivery.";
 "action.configure" = "Configure";
 "action.refresh_credentials" = "Refresh credential status";
-"action.toggle_sidebar" = "Toggle sidebar";
 "action.manage_api_key" = "Manage API keys on the official site";
 "action.use_detected_codex" = "Use detected Codex installation";
 "setting.replace_key" = "Replacement API key";
@@ -303,6 +302,15 @@
 "topic.review" = "Review queries (one per line)";
 "topic.required" = "This field is required";
 "topic.manual" = "Enter manually";
+"topic.edit" = "Edit current topic";
+"topic.discard" = "Discard unsaved changes?";
+"topic.discard_action" = "Discard changes";
+"preview.daily" = "Daily";
+"preview.paper" = "Paper";
+"preview.partial" = "Partial";
+"preview.noNew" = "No new papers";
+"preview.incomplete" = "Incomplete";
+"preview.more" = "%@ more";
 "topic.save" = "Save topic";
 "check.name.engine" = "Local engine";
 "check.name.topic_bootstrap" = "Topic setup";

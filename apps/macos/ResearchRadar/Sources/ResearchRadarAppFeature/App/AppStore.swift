@@ -1077,6 +1077,7 @@ public final class AppStore {
         var candidate = runtime
         candidate.selectedTopicID = id
         try persistRuntime(candidate)
+        if selectedReport == nil { selectedReportID = nil }
     }
 
     public func selectReport(_ id: UUID?) {

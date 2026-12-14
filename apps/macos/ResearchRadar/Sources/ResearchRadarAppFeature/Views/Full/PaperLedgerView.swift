@@ -34,7 +34,6 @@ struct PaperLedgerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TopicSelectionView(store: store, localization: localization)
                 Spacer()
                 PaperLinkButton(store: store, localization: localization)
                 if organizationControlsVisible {
