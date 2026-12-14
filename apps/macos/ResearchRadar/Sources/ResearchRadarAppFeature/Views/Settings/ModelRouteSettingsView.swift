@@ -4,6 +4,7 @@ import SwiftUI
 struct ModelRouteSettingsView: View {
     let store: AppStore
     let localization: LocalizationStore
+    var language: ReportLanguageV1?
     @State private var confirmFallback = false
 
     private var options: [ModelOptionV1] {
@@ -14,10 +15,8 @@ struct ModelRouteSettingsView: View {
 
     var body: some View {
         Section(localization.text("model.title")) {
-            ForEach(["deep_reading", "report_localization", "verifier"], id: \.self) { task in
-                if let route = store.configuration.routes.first(where: { $0.task == task }) {
-                    row(route)
-                }
+            ForEach(store.reportRoutes(language: language), id: \.task) { route in
+                row(route)
             }
             if options.isEmpty && (store.modelOptions != nil || store.modelOptionsLoadFailed) {
                 HStack {
@@ -34,7 +33,7 @@ struct ModelRouteSettingsView: View {
                                value: description(route))
                     .font(.radar(12)).foregroundStyle(.secondary)
             }
-            ReaderBudgetSettingsView(store: store, localization: localization)
+            ReaderBudgetSettingsView(store: store, localization: localization, language: language)
         }
         .task { await store.loadModelOptionsIfNeeded() }
         .onChange(of: store.behaviorChangesBlocked) { _, busy in

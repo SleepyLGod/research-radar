@@ -3,7 +3,7 @@ import ResearchRadarCore
 import SwiftUI
 
 enum WorkspaceSection: String, CaseIterable, Identifiable {
-    case overview, topics, papers, reports, settings, diagnostics
+    case overview, topics, papers, reports, settings
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -12,7 +12,6 @@ enum WorkspaceSection: String, CaseIterable, Identifiable {
         case .papers: "books.vertical"
         case .reports: "doc.richtext"
         case .settings: "gearshape"
-        case .diagnostics: "stethoscope"
         }
     }
 }
@@ -120,7 +119,7 @@ struct FullWorkspaceView: View {
         switch navigation.section {
         case .overview:
             TodayContentView(store: store, localization: localization, compact: false, configure: {
-                navigation.section = .settings
+                presentation.openSettings(.models)
             }) { report in
                 store.selectReport(report.id)
                 navigation.openReport(report.id)
@@ -140,9 +139,7 @@ struct FullWorkspaceView: View {
         case .reports:
             reports
         case .settings:
-            WorkspaceSettingsView(store: store, localization: localization)
-        case .diagnostics:
-            WorkspaceDiagnosticsView(store: store, localization: localization)
+            WorkspaceSettingsView(store: store, localization: localization, pane: $presentation.settingsPane)
         }
     }
 
@@ -151,7 +148,7 @@ struct FullWorkspaceView: View {
            let report = store.reports.first(where: { $0.id == navigation.reportID && $0.topicID == store.selectedTopic?.id }) {
             ReportBrowserView(store: store, report: report, localization: localization,
                 presentation: presentation, back: { navigation.leaveReport() }, configure: {
-                    navigation.section = .settings
+                    presentation.openSettings(.models)
                 }, ledgerEntry: navigation.ledgerEntry).id(navigation.ledgerEntry?.sourceURL ?? report.id.uuidString)
         } else {
             ReportListView(store: store, localization: localization) { report in

@@ -11,7 +11,7 @@ import Testing
             navigation.section = section
             #expect(navigation.section == section)
         }
-        for section in [WorkspaceSection.overview, .reports, .diagnostics] {
+        for section in [WorkspaceSection.overview, .reports] {
             navigation.section = section
         }
         navigation.openReport(UUID())

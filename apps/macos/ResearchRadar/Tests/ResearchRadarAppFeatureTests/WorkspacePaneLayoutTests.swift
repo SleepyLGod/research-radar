@@ -5,8 +5,8 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor struct WorkspacePaneLayoutTests {
-    @Test(arguments: [false, true], [AppLanguagePreference.english, .simplifiedChinese])
-    func groupedFormsUseTheWholeContentPane(diagnostics: Bool, language: AppLanguagePreference) async throws {
+    @Test(arguments: SettingsPane.allCases, [AppLanguagePreference.english, .simplifiedChinese])
+    func groupedFormsFillSpaceBelowPicker(pane: SettingsPane, language: AppLanguagePreference) async throws {
         _ = NSApplication.shared
         let root = try task3Root()
         defer { task3Trash(root) }
@@ -15,9 +15,8 @@ import Testing
             runtime: .init(onboardingStep: .complete, updatedAt: Date()),
             appSupportRoot: root, secretStore: AdmissionSecrets())
         let localization = LocalizationStore(preference: language)
-        let content = diagnostics
-            ? AnyView(WorkspaceDiagnosticsView(store: store, localization: localization))
-            : AnyView(WorkspaceSettingsView(store: store, localization: localization))
+        if pane == .maintenance { store.performAction { throw AppStoreError.invalidTopic } }
+        let content = WorkspaceSettingsView(store: store, localization: localization, pane: .constant(pane))
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 520),
@@ -28,12 +27,13 @@ import Testing
         defer { window.orderOut(nil); window.close() }
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
+        if pane == .maintenance { #expect(store.lastErrorCode == "topic_invalid") }
         let scroll = try #require(reportViewDescendants(host).compactMap { $0 as? NSScrollView }
             .max(by: { $0.bounds.width < $1.bounds.width }))
         let frame = scroll.convert(scroll.bounds, to: host)
         #expect(abs(frame.minX) <= 1)
         #expect(abs(frame.maxX - host.bounds.maxX) <= 1)
-        #expect(abs(frame.minY) <= 1)
-        #expect(abs(frame.maxY - host.bounds.maxY) <= 1)
+        #expect(frame.height >= host.bounds.height - 60)
+        #expect(abs(host.isFlipped ? frame.maxY - host.bounds.maxY : frame.minY) <= 1)
     }
 }

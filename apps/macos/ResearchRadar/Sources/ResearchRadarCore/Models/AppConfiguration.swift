@@ -335,3 +335,17 @@ public struct AppConfigurationV1: Codable, Equatable, Sendable, ValidatableDurab
         }
     }
 }
+
+extension TopicRecordV1 {
+    public init(draft: TopicDraftV1) {
+        self.init(
+            id: draft.id, displayName: draft.displayName,
+            researchFocus: draft.researchFocus, queries: draft.queries,
+            paperQueries: draft.paperQueries, webQueries: draft.webQueries,
+            exclusionTerms: draft.exclusionTerms, requiredPhrases: draft.requiredPhrases,
+            conceptGroups: draft.conceptGroups, negativePhrases: draft.negativePhrases,
+            prioritySources: draft.prioritySources, sourceIntent: draft.sourceIntent,
+            reportLanguage: draft.reportLanguage
+        )
+    }
+}

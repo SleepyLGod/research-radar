@@ -105,6 +105,9 @@ private actor BootstrapRunner: EngineProcessRunning {
         let flash = try #require(choices.first { $0.model == "deepseek-flash" })
         store.refreshSecretPresence()
         try store.selectModel(sol, for: "deep_reading", effort: "medium")
+        #expect(store.setupProviderIDs(language: .english) == ["codex"])
+        #expect(store.setupProviderIDs(language: .chinese) == ["codex", "deepseek"])
+        #expect(store.reportRoutes(language: .english).map(\.task) == ["deep_reading", "verifier"])
         #expect(store.researchConfigurationErrorCode == "credentials_missing")
         try store.selectModel(astra, for: "report_localization")
         #expect(store.configuration.providers == config.providers)
@@ -395,11 +398,11 @@ private actor BootstrapRunner: EngineProcessRunning {
             runner: BootstrapRunner(), secretStore: AdmissionSecrets()
         )
 
-        await store.bootstrapTopic(description: "robot foundation models", language: .english)
+        let generated = await store.bootstrapTopic(description: "robot foundation models", language: .english)
 
-        #expect(store.topicDraft?.id == "robotics")
+        #expect(generated?.id == "robotics")
         #expect(store.configuration.topics.isEmpty)
-        try store.approveTopic(try #require(store.topicDraft))
+        try store.approveTopic(try #require(generated))
         #expect(store.configuration.topics.first?.id == "robotics")
     }
 

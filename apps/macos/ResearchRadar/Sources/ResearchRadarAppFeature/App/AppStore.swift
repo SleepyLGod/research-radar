@@ -21,8 +21,6 @@ public final class AppStore {
     public private(set) var reports: [ReportRecordV1]
     public private(set) var runtime: AppRuntimeStateV1
     public private(set) var lastErrorCode: String?
-    public private(set) var topicDraft: TopicDraftV1?
-    public private(set) var topicDraftRevision = 0
     public private(set) var secretPresence: [String: Bool] = [:]
     @ObservationIgnored private var secretPresenceLoaded = false
     @ObservationIgnored private var failedSecretLookups: Set<String> = []
@@ -60,7 +58,7 @@ public final class AppStore {
 
     public var onboardingPage: OnboardingStep {
         switch runtime.onboardingStep {
-        case .storage, .providers: return runtime.onboardingStep
+        case .storage, .providers: return .providers
         case .topicDescription, .topicReview: return .topicDescription
         default: return configuration.topics.isEmpty ? .topicDescription : .preflight
         }
@@ -123,9 +121,17 @@ public final class AppStore {
     }
 
     private func researchTasks(for topicID: String?) -> [String] {
-        let chinese = configuration.topics.first { $0.id == topicID }?.reportLanguage == .chinese
-        return ["source_gist", "deep_reading", "anchor_repair", "verifier"]
-            + (chinese ? ["report_localization"] : [])
+        researchTasks(language: configuration.topics.first { $0.id == topicID }?.reportLanguage ?? .english)
+    }
+
+    private func researchTasks(language: ReportLanguageV1) -> [String] {
+        ["source_gist", "deep_reading", "anchor_repair", "verifier"]
+            + (language == .chinese ? ["report_localization"] : [])
+    }
+
+    func setupProviderIDs(language: ReportLanguageV1) -> Set<String> {
+        let tasks = researchTasks(language: language) + ["topic_bootstrap"]
+        return Set(configuration.routes.filter { tasks.contains($0.task) }.map(\.providerID))
     }
 
     private func researchConfigurationErrorCode(for topicID: String?) -> String? {
@@ -159,7 +165,7 @@ public final class AppStore {
             guard let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
                 return "invalid_configuration"
             }
-            if provider.kind != "local", provider.readerContexts?[route.model] == nil {
+            if provider.kind != "local", readerBudget(for: route) == nil {
                 return "reader_context_unknown"
             }
         }
@@ -167,7 +173,33 @@ public final class AppStore {
     }
 
     var readerBudgetRoutes: [RouteRecordV1] {
-        configuration.routes.filter { ["deep_reading", "verifier", "report_localization"].contains($0.task) }
+        reportRoutes(language: nil)
+    }
+
+    func reportRoutes(language: ReportLanguageV1?) -> [RouteRecordV1] {
+        let roles = language == .english ? ["deep_reading", "verifier"]
+            : ["deep_reading", "report_localization", "verifier"]
+        return roles.compactMap { task in configuration.routes.first { $0.task == task } }
+    }
+
+    func budgetPreset(for route: RouteRecordV1) -> ReaderContextBudgetV1? {
+        guard let provider = configuration.providers.first(where: { $0.id == route.providerID }) else { return nil }
+        switch (provider.id, provider.kind) {
+        case ("codex", "codex_cli"):
+            guard provider.commandPath.map({ URL(fileURLWithPath: $0).lastPathComponent }) == "codex" else { return nil }
+        case ("deepseek", "openai_compatible"):
+            guard provider.baseURL == AppConfigurationDefaults.deepSeekEndpoint else { return nil }
+        default: return nil
+        }
+        return modelOptions?.first { $0.providerID == route.providerID && $0.model == route.model }?.budgetPreset
+    }
+
+    func budgetOverride(for route: RouteRecordV1) -> ReaderContextBudgetV1? {
+        configuration.providers.first { $0.id == route.providerID }?.readerContexts?[route.model]
+    }
+
+    func readerBudget(for route: RouteRecordV1) -> ReaderContextBudgetV1? {
+        budgetOverride(for: route) ?? budgetPreset(for: route)
     }
 
     private func researchSecretNames(for tasks: [String]) -> Set<String> {
@@ -219,6 +251,11 @@ public final class AppStore {
         schedules.first { $0.topicID == selectedTopic?.id }
     }
 
+    func scheduleDraft(for topicID: String) -> DailyScheduleV1 {
+        schedules.first { $0.topicID == topicID }
+            ?? DailyScheduleV1(topicID: topicID, hour: 9, minute: 0, isEnabled: false)
+    }
+
     public var latestReport: ReportRecordV1? { selectedTopicReports.first }
 
     public var selectedReport: ReportRecordV1? {
@@ -255,7 +292,18 @@ public final class AppStore {
     @ObservationIgnored private lazy var scheduleCoordinator = ScheduleCoordinator(
         queue: queue,
         timer: OneShotTimerDriver(),
-        inputs: { [scheduleSource] in await scheduleSource.current() },
+        inputs: { [weak self, scheduleSource] in
+            let snapshot = await scheduleSource.current()
+            let enabled = await self?.enabledDeliveryChannels ?? []
+            // Apply availability at timer fire, without changing the topic's saved choices.
+            let effective = snapshot.schedules.map { schedule in
+                var copy = schedule
+                copy.deliveryChannels = schedule.deliveryChannels.filter(enabled.contains)
+                return copy
+            }
+            return ScheduleInputs(schedules: effective, topics: snapshot.topics,
+                                  reports: snapshot.reports, paused: snapshot.paused)
+        },
         onJobsEnqueued: { [weak self] in await self?.executePendingJobs() },
         onFailure: { [weak self] in await self?.recordScheduleFailure() },
         onAdmissionChange: { [weak self] active in await self?.scheduleAdmissionChanged(active) }
@@ -316,20 +364,7 @@ public final class AppStore {
     }
 
     public func approveTopic(_ draft: TopicDraftV1) throws {
-        let topic = TopicRecordV1(
-            id: draft.id, displayName: draft.displayName,
-            researchFocus: draft.researchFocus, queries: draft.queries,
-            paperQueries: draft.paperQueries, webQueries: draft.webQueries,
-            exclusionTerms: draft.exclusionTerms, requiredPhrases: draft.requiredPhrases,
-            conceptGroups: draft.conceptGroups, negativePhrases: draft.negativePhrases,
-            prioritySources: draft.prioritySources, sourceIntent: draft.sourceIntent,
-            reportLanguage: draft.reportLanguage
-        )
-        guard !configuration.topics.contains(where: { $0.id == topic.id }) else {
-            throw AppStoreError.invalidTopic
-        }
-        try saveTopic(topic, creating: true)
-        topicDraft = nil
+        try saveTopic(TopicRecordV1(draft: draft), creating: true)
     }
 
     public func readPaperLedger(topicID: String, reports: [LedgerReportReferenceV1]) async throws -> TopicPaperLedgerV1 {
@@ -385,21 +420,20 @@ public final class AppStore {
         return try await commandClient.readTopicKnowledge(topicID: topicID, reports: scope)
     }
 
-    public func bootstrapTopic(description: String, language: ReportLanguageV1) async {
-        guard !behaviorChangesBlocked else { lastErrorCode = "engine_busy"; return }
+    public func bootstrapTopic(description: String, language: ReportLanguageV1) async -> TopicDraftV1? {
+        guard !behaviorChangesBlocked else { lastErrorCode = "engine_busy"; return nil }
         guard let commandClient, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            lastErrorCode = "topic_description_required"; return
+            lastErrorCode = "topic_description_required"; return nil
         }
         commandActive = true; isEngineRunning = true; cancellationRequested = false
         defer { finishCommand() }
         do {
-            topicDraft = try await commandClient.bootstrapTopic(
-                description: description, language: language
-            )
-            topicDraftRevision += 1
+            let draft = try await commandClient.bootstrapTopic(description: description, language: language)
             lastErrorCode = nil
+            return draft
         } catch {
             lastErrorCode = "topic_bootstrap_failed"
+            return nil
         }
     }
 
@@ -1014,10 +1048,10 @@ public final class AppStore {
     }
 
     public func setReaderContextBudget(
-        providerID: String, model: String, budget: ReaderContextBudgetV1
+        providerID: String, model: String, budget: ReaderContextBudgetV1?
     ) throws {
         try requireBehaviorChange()
-        try budget.validate()
+        try budget?.validate()
         guard let index = configuration.providers.firstIndex(where: { $0.id == providerID }),
               readerBudgetRoutes.contains(where: {
                   $0.providerID == providerID && $0.model == model
@@ -1025,7 +1059,7 @@ public final class AppStore {
         var candidate = configuration
         var budgets = candidate.providers[index].readerContexts ?? [:]
         budgets[model] = budget
-        candidate.providers[index].readerContexts = budgets
+        candidate.providers[index].readerContexts = budgets.isEmpty ? nil : budgets
         try persistConfiguration(candidate)
     }
 
@@ -1044,7 +1078,6 @@ public final class AppStore {
         // Persist the marker first so a crash between writes cannot skip the ready page.
         if onboarding { try setOnboardingStep(.topicDescription) }
         try persistConfiguration(candidate)
-        if creating { topicDraft = nil }
         if onboarding { try setOnboardingStep(.preflight) }
         Task { await startScheduling() }
     }

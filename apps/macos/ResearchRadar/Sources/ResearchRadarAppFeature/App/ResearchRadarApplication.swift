@@ -74,6 +74,7 @@ private final class AppContainer {
             scheduleEventObserver?.start()
             Task {
                 await store.reconcileAfterLaunch()
+                await store.loadModelOptionsIfNeeded()
                 await store.startScheduling()
             }
         }

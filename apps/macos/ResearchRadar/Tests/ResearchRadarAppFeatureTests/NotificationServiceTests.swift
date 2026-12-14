@@ -144,7 +144,8 @@ import Testing
         #expect(try store.openReportNotification(jobID: job.id) == nil)
         let presentation = WindowPresentationState()
         presentation.openReportNotification(jobID: job.id, store: store)
-        #expect(presentation.requestedSection == .diagnostics)
+        #expect(presentation.requestedSection == .settings)
+        #expect(presentation.settingsPane == .maintenance)
         #expect(store.lastErrorCode == "model_transport_failed")
     }
 
@@ -202,7 +203,8 @@ import Testing
         let presentation = WindowPresentationState()
         presentation.openReportNotification(jobID: job.id, store: store)
         #expect(presentation.windowMode(saved: store.runtime.windowMode) == .full)
-        #expect(presentation.requestedSection == .diagnostics)
+        #expect(presentation.requestedSection == .settings)
+        #expect(presentation.settingsPane == .maintenance)
         #expect(store.runtime.windowMode == .compact && store.lastErrorCode == "configuration_write_failed")
     }
 

@@ -7,6 +7,7 @@ import Observation
 public final class WindowPresentationState {
     public var isVisible = true
     var requestedSection: WorkspaceSection?
+    var settingsPane: SettingsPane = .general
     var requestedReportID: UUID?
     var notificationFallbackExpanded = false
     public init() {}
@@ -18,8 +19,18 @@ public final class WindowPresentationState {
         let saved = store.performAction { reportID = try store.openReportNotification(jobID: jobID) }
         if saved { store.showNotifiedResearchFailure(jobID: jobID) }
         notificationFallbackExpanded = !saved
-        requestedReportID = saved ? reportID : nil
-        requestedSection = saved && reportID != nil ? .reports : .diagnostics
+        if saved, let reportID {
+            requestedReportID = reportID
+            requestedSection = .reports
+        } else {
+            openSettings(.maintenance)
+        }
+    }
+
+    func openSettings(_ pane: SettingsPane) {
+        requestedReportID = nil
+        settingsPane = pane
+        requestedSection = .settings
     }
 }
 
