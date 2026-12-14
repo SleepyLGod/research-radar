@@ -1,6 +1,7 @@
 import Foundation
 
 public enum AppConfigurationDefaults {
+    public static let deepSeekEndpoint = "https://api.deepseek.com/chat/completions"
     /// Updates former built-in Codex verifiers without changing custom routes.
     public static func updatingLegacyCodexDefaults(_ configuration: AppConfigurationV1) -> AppConfigurationV1 {
         guard let route = configuration.routes.firstIndex(where: {
@@ -38,7 +39,7 @@ public enum AppConfigurationDefaults {
     public static func make(workspaceRoot: URL, codexExecutable: URL?) -> AppConfigurationV1 {
         let deepSeek = ProviderRecordV1(
             id: "deepseek", kind: "openai_compatible",
-            baseURL: "https://api.deepseek.com/chat/completions",
+            baseURL: deepSeekEndpoint,
             apiKeySecret: "deepseek.api_key", timeoutSeconds: 900,
             thinking: "enabled", reasoningEffort: "high"
         )

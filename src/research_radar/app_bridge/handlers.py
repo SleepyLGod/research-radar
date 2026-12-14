@@ -7,7 +7,6 @@ import os
 import shlex
 import sys
 from collections.abc import Callable
-from dataclasses import asdict
 from pathlib import Path
 from threading import Event
 from typing import cast
@@ -171,7 +170,15 @@ def handle_preflight(
     return {
         "ready": all(item["status"] in {"ready", "optional"} for item in checks),
         "checks": checks,
-        "model_options": [asdict(option) for option in MODEL_OPTIONS],
+        "model_options": [{
+            "provider_id": option.provider_id, "model": option.model, "title": option.title,
+            "efforts": option.efforts, "default_effort": option.default_effort,
+            "budget_preset": {
+                "contextWindowTokens": option.budget.context_window_tokens,
+                "outputReserveTokens": option.budget.output_reserve_tokens,
+                "overheadReserveTokens": option.budget.overhead_reserve_tokens,
+            },
+        } for option in MODEL_OPTIONS],
     }
 
 

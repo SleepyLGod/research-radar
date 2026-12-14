@@ -358,8 +358,10 @@ public enum EngineProtocolCodec {
                              ? preflightKeys : preflightKeys.union(["model_options"]))
         if let options = object["model_options"] as? [Any] {
             for option in options {
-                try requireExactKeys(try requireObject(option),
-                                     ["provider_id", "model", "title", "efforts", "default_effort"])
+                let fields = try requireObject(option)
+                var keys: Set<String> = ["provider_id", "model", "title", "efforts", "default_effort"]
+                if fields["budget_preset"] != nil { keys.insert("budget_preset") }
+                try requireExactKeys(fields, keys)
             }
         }
         guard let checks = object["checks"] as? [Any] else {

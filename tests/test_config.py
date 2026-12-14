@@ -3,6 +3,37 @@ import pytest
 from research_radar.config import ConfigError, parse_config
 
 
+def test_catalog_budgets_apply_only_to_builtin_routes() -> None:
+    providers = parse_config({"topics": []}, require_topics=False).model_providers
+    codex = providers["codex"].reader_contexts
+    assert {model: budget.context_window_tokens for model, budget in codex.items()} == {
+        "gpt-6-luna": 258_400, "gpt-6.1-terra": 475_000,
+        "gpt-6.2-sol": 475_000, "gpt-6.3-astra": 258_400,
+    }
+    flash = providers["deepseek"].reader_contexts["deepseek-flash"]
+    assert flash.context_window_tokens == 1_000_000
+    assert not any(b.soft_limit for b in [flash, *codex.values()])
+    custom = parse_config({"topics": [], "model_providers": {
+        "deepseek": {"kind": "openai_compatible", "base_url": "https://example.org/custom"},
+        "codex": {"kind": "codex_cli", "command": "/opt/wrapper"},
+    }}, require_topics=False).model_providers
+    assert not custom["deepseek"].reader_contexts
+    assert not custom["codex"].reader_contexts
+
+
+def test_explicit_budget_overrides_only_that_model() -> None:
+    providers = parse_config({"topics": [], "model_providers": {"codex": {
+        "kind": "codex_cli", "command": "/opt/bin/codex",
+        "reader_contexts": {"gpt-6-luna": {
+            "context_window_tokens": 5000, "output_reserve_tokens": 900,
+            "overhead_reserve_tokens": 100,
+        }},
+    }}}, require_topics=False).model_providers
+    budgets = providers["codex"].reader_contexts
+    assert budgets["gpt-6-luna"].context_window_tokens == 5000
+    assert budgets["gpt-6.2-sol"].context_window_tokens == 475_000
+
+
 @pytest.mark.parametrize("budget", [None, 1, 32768])
 def test_openai_output_budget_is_optional(budget: int | None) -> None:
     config = parse_config({

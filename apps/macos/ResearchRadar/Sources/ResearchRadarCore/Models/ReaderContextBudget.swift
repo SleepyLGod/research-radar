@@ -32,6 +32,7 @@ public struct ReaderContextBudgetV1: Codable, Equatable, Sendable {
         contextWindowTokens = try values.decode(Int.self, forKey: .contextWindowTokens)
         outputReserveTokens = try values.decode(Int.self, forKey: .outputReserveTokens)
         overheadReserveTokens = try values.decode(Int.self, forKey: .overheadReserveTokens)
+        try validate()
     }
 
     public func validate() throws {

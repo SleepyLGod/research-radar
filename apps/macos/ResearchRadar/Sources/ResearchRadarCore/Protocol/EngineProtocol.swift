@@ -452,9 +452,11 @@ public struct ModelOptionV1: Codable, Equatable, Sendable {
     public let title: String
     public let efforts: [String]
     public let defaultEffort: String
+    public let budgetPreset: ReaderContextBudgetV1?
 
     enum CodingKeys: String, CodingKey {
         case providerID = "provider_id", model, title, efforts, defaultEffort = "default_effort"
+        case budgetPreset = "budget_preset"
     }
 }
 

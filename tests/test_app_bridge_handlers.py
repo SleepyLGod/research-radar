@@ -178,6 +178,10 @@ def test_preflight_search_is_explicit_separate_and_affects_readiness(
     assert len(calls) == int(live)
     catalog = {option["model"]: option for option in result["model_options"]}
     assert "medium" in catalog["gpt-6.2-sol"]["efforts"]
+    assert catalog["gpt-6.2-sol"]["budget_preset"] == {
+        "contextWindowTokens": 475_000, "outputReserveTokens": 65_536,
+        "overheadReserveTokens": 8_192,
+    }
     assert "medium" not in catalog["deepseek-flash"]["efforts"]
     assert "persistent" not in catalog["gpt-6-luna"]["efforts"]
     assert result["ready"] is (not live or not search_fails)

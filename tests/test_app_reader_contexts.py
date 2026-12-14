@@ -28,6 +28,7 @@ def test_preflight_rejects_missing_exact_model_budget(
         provider = next(p for p in value["providers"] if p["id"] == route["provider_id"])
         provider["reader_contexts"] = {route["model"]: limits}
         if route["task"] == task:
+            route["model"] = "uncatalogued"
             provider["reader_contexts"] = {"another-model": limits} if wrong_model else {}
     value["discovery"]["web_search_provider"] = None
     loaded = load_app_configuration(_write_config(tmp_path, value), require_topics=False)
@@ -128,8 +129,9 @@ def test_app_exact_model_budget_reaches_the_shared_provider(tmp_path: Path) -> N
     value["providers"][0]["reader_contexts"] = {"offline-model": limits}
     loaded = load_app_configuration(_write_config(tmp_path, value), require_topics=False)
     provider = build_provider(loaded.research, SecretManager(InMemorySecretBackend()), "deepseek")
-    assert provider.reader_contexts == {"offline-model": ReaderContextBudget(**limits)}
-    assert "deepseek-flash" not in provider.reader_contexts
+    assert provider.reader_contexts["offline-model"] == ReaderContextBudget(**limits)
+    assert provider.reader_contexts["deepseek-flash"].context_window_tokens == 1_000_000
+    assert "unknown" not in provider.reader_contexts
 
 
 @pytest.mark.parametrize("value", [[], False, 42, "auto"])

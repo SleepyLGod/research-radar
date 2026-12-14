@@ -207,9 +207,9 @@ the budget editor; English topics do not require that unused writer budget. Sche
 the scheduled topic, not whichever topic happens to be selected. Metadata-only preflight checks
 the writer declaration when Chinese topics are configured, without constructing a provider.
 
-Declarations are operator-supplied planning limits, not measured counts or discovered capacities.
-Old configurations without declarations stop before complete-input work; they are not silently
-migrated. A connection check does not establish sufficient reading capacity.
+Explicit declarations take precedence over [built-in presets](reader-input-evidence.md).
+Both are planning limits. A route with neither stops before complete-input work.
+No migration or connection probe is used to infer capacity.
 The published v0.3.0b1 App/DMG is unchanged. The local development App was updated and
 signature-checked; its bundled engine passed offline preflight. This does not establish
 live App end-to-end acceptance.
