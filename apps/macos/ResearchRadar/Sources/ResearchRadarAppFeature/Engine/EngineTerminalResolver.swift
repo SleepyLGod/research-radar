@@ -12,7 +12,7 @@ enum EngineTerminalResolver {
         directory: URL, requestID: UUID, command: EngineCommand,
         runDirectory: String? = nil, channel: DeliveryChannel? = nil,
         reportDate: String? = nil, topicID: String? = nil, appSupportRoot: URL? = nil,
-        organization: OrganizeTopicPayloadV1? = nil,
+        organization: OrganizeTopicPayloadV1? = nil, paperURL: String? = nil,
         launched: Bool = true
     ) throws -> EngineTerminalResolution {
         let resultURL = directory.appending(path: "result.json")
@@ -25,6 +25,10 @@ enum EngineTerminalResolver {
                 throw EngineJobCoordinatorError.requestMismatch
             }
             switch request.payload {
+            case .runPaper(let payload):
+                guard payload.topicID == topicID, payload.reportDate == reportDate, payload.url == paperURL else {
+                    throw EngineJobCoordinatorError.requestMismatch
+                }
             case .runDaily(let payload):
                 guard payload.topicID == topicID, payload.reportDate == reportDate else {
                     throw EngineJobCoordinatorError.requestMismatch
@@ -50,11 +54,8 @@ enum EngineTerminalResolver {
                 throw EngineJobCoordinatorError.requestMismatch
             }
             switch command {
-            case .runDaily:
-                guard let report = result.report,
-                      case .runDaily(let payload) = request.payload,
-                      payload.topicID == topicID, payload.reportDate == reportDate,
-                      report.reportDate == payload.reportDate,
+            case .runDaily, .runPaper:
+                guard let report = result.report, report.reportDate == reportDate,
                       let appSupportRoot else {
                     throw EngineJobCoordinatorError.invalidTerminalArtifact
                 }
@@ -65,7 +66,7 @@ enum EngineTerminalResolver {
                     throw EngineJobCoordinatorError.invalidTerminalArtifact
                 }
                 let identity = try JSONDecoder().decode(ReportIdentity.self, from: Data(contentsOf: draft))
-                guard identity.topicID == payload.topicID else { throw EngineJobCoordinatorError.requestMismatch }
+                guard identity.topicID == topicID, (command == .runPaper) == (identity.metadata?.draftType == "paper") else { throw EngineJobCoordinatorError.requestMismatch }
             case .retryDelivery:
                 guard let delivery = result.delivery,
                       case .retryDelivery(let payload) = request.payload,
@@ -128,6 +129,11 @@ enum EngineTerminalResolver {
 
     private struct ReportIdentity: Decodable {
         let topicID: String
-        enum CodingKeys: String, CodingKey { case topicID = "topic_id" }
+        let metadata: Metadata?
+        struct Metadata: Decodable {
+            let draftType: String?
+            enum CodingKeys: String, CodingKey { case draftType = "draft_type" }
+        }
+        enum CodingKeys: String, CodingKey { case topicID = "topic_id", metadata }
     }
 }

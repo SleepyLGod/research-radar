@@ -36,6 +36,7 @@ struct PaperLedgerView: View {
             HStack {
                 TopicSelectionView(store: store, localization: localization)
                 Spacer()
+                PaperLinkButton(store: store, localization: localization)
                 if organizationControlsVisible {
                     TopicKnowledgeView(store: store, model: knowledge, localization: localization,
                         openPaper: { model.select($0) })
@@ -202,7 +203,7 @@ struct PaperLedgerView: View {
                                     Button(localization.text("paper.open")) { open(occurrence, false, true) }
                                     Button(localization.text("ledger.evidence")) { open(occurrence, true, true) }
                                 }
-                                if let url = URL(string: occurrence.sourceURL) {
+                                if let url = ReportContents.safeURL(occurrence.sourceURL) {
                                     Link(destination: url) { Image(systemName: "arrow.up.right") }
                                         .help(localization.text("paper.original"))
                                         .accessibilityLabel(localization.text("paper.original"))

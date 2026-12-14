@@ -11,6 +11,8 @@ public struct UserFacingErrorCatalog {
             "invalid_request", "engine_missing", "engine_busy", "engine_crashed",
             "preflight_not_ready", "cancelled", "parent_lost",
             "codex_not_configured", "codex_path_invalid", "credentials_missing", "credentials_unchecked",
+            "paper_url_invalid", "paper_pdf_unavailable",
+            "review_invalid_evidence_refs", "review_invalid_response", "publication_review_failed",
             "keychain_lookup_failed", "invalid_configuration", "research_failed", "delivery_failed",
             "engine_failed", "configuration_write_failed",
             "knowledge_failed", "knowledge_no_material", "knowledge_confirmation_changed",

@@ -4,7 +4,10 @@
 "error.credentials_missing" = "Required research credentials are not saved. Open Settings to add the missing API keys.";
 "error.credentials_unchecked" = "Credential status has not been checked. Open Settings before starting research.";
 "error.invalid_configuration" = "Research configuration is incomplete or invalid. Check provider routes and settings before starting research.";
-"error.research_failed" = "Research stopped. Check Diagnostics and provider settings before retrying.";
+"error.research_failed" = "Research could not be completed. Existing reports are unchanged.";
+"error.review_invalid_evidence_refs" = "Verification stopped because the reviewer returned invalid citations. No new report was created.";
+"error.review_invalid_response" = "The verification response could not be validated. No new report was created.";
+"error.publication_review_failed" = "The draft did not pass final review. Existing reports are unchanged.";
 "error.delivery_failed" = "Delivery did not complete. Check its recorded outcome before retrying to avoid duplicate delivery.";
 "action.configure" = "Configure";
 "action.refresh_credentials" = "Refresh credential status";
@@ -408,6 +411,7 @@
 "paper.preview_summary" = "Overview";
 "paper.report_info" = "Report information";
 "paper.claims_hint" = "Passed the current evidence checks. This count is not a quality ranking or independent replication.";
+"paper.full_reading" = "Full reading";
 "paper.full_report" = "Full daily report";
 "paper.deep_reads" = "Papers in this report";
 "paper.deep_read" = "Deep read";
@@ -557,3 +561,23 @@
 "error.reader_context_exceeded" = "The complete paper or review exceeds this model's declared capacity. Use a model with sufficient documented capacity; the input was not shortened.";
 "error.reader_output_reserve_insufficient" = "The output reserve is smaller than the configured output limit. Check Full-paper reading limits in Settings.";
 "error.reader_context_invalid" = "Enter positive whole-number limits. Output and overhead reserves together must be smaller than the context capacity.";
+
+"paper.link" = "Read Paper";
+"paper.background" = "Keep in Background";
+"paper.stop" = "Stop Reading";
+"paper.ready" = "Reading ready";
+"paper.start" = "Start Reading";
+"paper.open_existing" = "Open Reading";
+"paper.reread" = "Read Again";
+"paper.fetch" = "Fetching full text";
+"paper.anchors" = "Checking citations";
+"paper.write" = "Writing in Chinese";
+"paper.placeholder" = "arXiv, OpenReview or public PDF";
+"paper.choose_pdf" = "Choose PDF…";
+"paper.import_note" = "A copy stays in your workspace. The configured models receive paper content, not the file path. Fees may apply. No delivery.";
+"error.paper_file_invalid" = "Choose a readable PDF up to 64 MiB and check workspace permissions.";
+"paper.local" = "Uses your configured models. Fees may apply. No delivery.";
+"paper.unspecified" = "Version unspecified. Related reading:";
+"paper.other_version" = "Another version is available:";
+"error.paper_url_invalid" = "Use an arXiv link, OpenReview link with just its paper ID, or a public .pdf link without credentials or extra parameters.";
+"error.paper_pdf_unavailable" = "Could not obtain readable PDF full text. Check that the PDF is publicly accessible and contains text.";

@@ -12,6 +12,7 @@ public enum EngineProtocolError: Error, Equatable, Sendable {
 public enum EngineCommand: String, Codable, Equatable, Sendable {
     case preflight
     case bootstrapTopic = "bootstrap_topic"
+    case runPaper = "run_paper"
     case runDaily = "run_daily"
     case retryDelivery = "retry_delivery"
     case uploadWeChatCover = "upload_wechat_cover"
@@ -49,6 +50,45 @@ public struct BootstrapTopicPayloadV1: Codable, Equatable, Sendable {
     public init(description: String, language: ReportLanguageV1) {
         self.description = description
         self.language = language
+    }
+}
+
+public struct RunPaperPayloadV1: Codable, Equatable, Sendable {
+    public let topicID: String
+    public let reportDate: String
+    public let url: String
+    public let modelCache: Bool
+    public let modelCacheLimitBytes: Int?
+
+    public init(
+        topicID: String,
+        reportDate: String,
+        url: String,
+        modelCache: Bool,
+        modelCacheLimitBytes: Int?
+    ) {
+        self.topicID = topicID
+        self.reportDate = reportDate
+        self.url = url
+        self.modelCache = modelCache
+        self.modelCacheLimitBytes = modelCacheLimitBytes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case topicID = "topic_id"
+        case reportDate = "report_date"
+        case url
+        case modelCache = "model_cache"
+        case modelCacheLimitBytes = "model_cache_limit_bytes"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(topicID, forKey: .topicID)
+        try container.encode(reportDate, forKey: .reportDate)
+        try container.encode(url, forKey: .url)
+        try container.encode(modelCache, forKey: .modelCache)
+        try container.encode(modelCacheLimitBytes, forKey: .modelCacheLimitBytes)
     }
 }
 
@@ -130,6 +170,7 @@ public struct RetryDeliveryPayloadV1: Codable, Equatable, Sendable {
 public enum EnginePayloadV1: Equatable, Sendable {
     case preflight(PreflightPayloadV1)
     case bootstrapTopic(BootstrapTopicPayloadV1)
+    case runPaper(RunPaperPayloadV1)
     case runDaily(RunDailyPayloadV1)
     case retryDelivery(RetryDeliveryPayloadV1)
     case uploadWeChatCover(UploadWeChatCoverPayloadV1)
@@ -141,6 +182,7 @@ public enum EnginePayloadV1: Equatable, Sendable {
         switch self {
         case .preflight: .preflight
         case .bootstrapTopic: .bootstrapTopic
+        case .runPaper: .runPaper
         case .runDaily: .runDaily
         case .retryDelivery: .retryDelivery
         case .uploadWeChatCover: .uploadWeChatCover
@@ -234,6 +276,8 @@ public struct EngineRequestV1: Codable, Equatable, Sendable {
             .bootstrapTopic(
                 try container.decode(BootstrapTopicPayloadV1.self, forKey: .payload)
             )
+        case .runPaper:
+            .runPaper(try container.decode(RunPaperPayloadV1.self, forKey: .payload))
         case .runDaily:
             .runDaily(try container.decode(RunDailyPayloadV1.self, forKey: .payload))
         case .retryDelivery:
@@ -275,6 +319,8 @@ public struct EngineRequestV1: Codable, Equatable, Sendable {
         case let .preflight(value):
             try container.encode(value, forKey: .payload)
         case let .bootstrapTopic(value):
+            try container.encode(value, forKey: .payload)
+        case let .runPaper(value):
             try container.encode(value, forKey: .payload)
         case let .runDaily(value):
             try container.encode(value, forKey: .payload)

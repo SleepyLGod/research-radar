@@ -208,11 +208,17 @@ public actor EngineJobCoordinator {
     }
 
     private func resolve(job: JobRecordV1) async throws -> EngineTerminalResolution {
+        let command: EngineCommand = switch job.kind {
+            case .research: .runDaily
+            case .paper: .runPaper
+            case .delivery: .retryDelivery
+            case .organization: .organizeTopic
+        }
         let resolution = try EngineTerminalResolver.resolve(
             directory: URL(fileURLWithPath: job.jobDirectory), requestID: job.id,
-            command: job.kind == .research ? .runDaily : job.kind == .delivery ? .retryDelivery : .organizeTopic,
+            command: command,
             runDirectory: job.runDirectory, channel: job.deliveryChannel, reportDate: job.reportDate,
-            topicID: job.topicID, appSupportRoot: appSupportRoot, organization: job.organization?.payload
+            topicID: job.topicID, appSupportRoot: appSupportRoot, organization: job.organization?.payload, paperURL: job.paperURL
         )
         if case .success(let result) = resolution, let summary = result.report {
             let run = try containedDirectory(summary.runDirectory)
@@ -241,9 +247,18 @@ public actor EngineJobCoordinator {
         let payload: EnginePayloadV1
         let command: EngineCommand
         switch job.kind {
-        case .research:
+        case .research, .paper:
             guard let topic = configuration.topics.first(where: { $0.id == job.topicID }) else {
                 throw EngineJobCoordinatorError.unknownTopic(job.topicID)
+            }
+            if let url = job.paperURL {
+                command = .runPaper
+                payload = .runPaper(.init(
+                    topicID: job.topicID, reportDate: job.reportDate, url: url,
+                    modelCache: topic.modelCacheEnabled,
+                    modelCacheLimitBytes: configuration.storage.modelCacheLimitBytes.flatMap(Int.init(exactly:))
+                ))
+                break
             }
             command = .runDaily
             payload = .runDaily(RunDailyPayloadV1(
@@ -279,7 +294,7 @@ public actor EngineJobCoordinator {
         guard job.kind == .delivery else { return }
         try await ensureManualDeliveryRecord(for: job)
         guard let report = await reports.reports().first(where: { $0.runDirectory == job.runDirectory }),
-              report.isEffectiveDeepReport,
+              report.canDeliver,
               report.topicID == job.topicID, report.reportDate == job.reportDate else {
             throw EngineJobCoordinatorError.requestMismatch
         }
@@ -298,7 +313,7 @@ public actor EngineJobCoordinator {
         guard job.kind == .delivery, let channel = job.deliveryChannel, job.trigger == .retry,
               var report = await reports.reports().first(where: { $0.runDirectory == job.runDirectory }),
               !report.deliveries.contains(where: { $0.channel == channel }) else { return }
-        guard report.isEffectiveDeepReport, report.topicID == job.topicID, report.reportDate == job.reportDate else {
+        guard report.canDeliver, report.topicID == job.topicID, report.reportDate == job.reportDate else {
             throw EngineJobCoordinatorError.requestMismatch
         }
         // Idempotent on admission and recovery if the App stopped between the queue/index writes.
@@ -347,7 +362,7 @@ public actor EngineJobCoordinator {
 
     private func restoreMissingDeliveryJobs() async throws {
         let existingJobs = await queue.jobs()
-        for report in await reports.reports() where report.isEffectiveDeepReport {
+        for report in await reports.reports() where report.canDeliver {
             for delivery in report.deliveries where delivery.state == .pending {
                 let alreadyRecorded = existingJobs.contains {
                     $0.kind == .delivery
@@ -371,7 +386,7 @@ public actor EngineJobCoordinator {
         job: JobRecordV1,
         result: EngineResultV1
     ) async throws {
-        if job.kind == .research {
+        if job.kind == .research || job.kind == .paper {
             guard let summary = result.report else {
                 throw EngineJobCoordinatorError.invalidTerminalArtifact
             }
@@ -389,14 +404,14 @@ public actor EngineJobCoordinator {
                 deepReadCount: summary.deepReadCount,
                 publishableClaimCount: summary.publishableClaimCount,
                 deliveries: deliveryRecords, createdAt: result.completedAt,
-                researchOutcome: summary.researchOutcome
+                researchOutcome: summary.researchOutcome, kind: job.kind == .paper ? .paper : .daily
             )
             try await reports.upsert(report)
             try await queue.transition(
                 jobID: job.id, to: result.status == .partialSuccess ? .partialSuccess : .succeeded,
                 stage: .complete
             )
-            try await restoreMissingDeliveryJobs()
+            if job.kind == .research { try await restoreMissingDeliveryJobs() }
         } else if job.kind == .organization {
             guard result.knowledge?.current != nil else { throw EngineJobCoordinatorError.invalidTerminalArtifact }
             try await queue.transition(jobID: job.id, to: .succeeded, stage: .complete)

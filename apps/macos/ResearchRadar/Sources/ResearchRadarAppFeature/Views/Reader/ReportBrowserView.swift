@@ -88,7 +88,7 @@ struct ReportBrowserView: View {
             VStack(spacing: 0) {
                 navigationHeader { proxy.scrollTo($0, anchor: .top) }
                 Divider()
-                if browser.showsDelivery {
+                if !report.isPaper && browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
                         configure: configure, disclosure: $deliveryDisclosure)
                     Divider()
@@ -101,6 +101,10 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             if let paper = browser.selectedPaper {
+                                if report.isPaper, store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess {
+                                    Label(report.summary, systemImage: "exclamationmark.circle")
+                                        .font(.radar(13)).foregroundStyle(.secondary)
+                                }
                                 PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
                                                 focus: $evidenceFocus, showCitation: browser.revealCitation,
                                                 selectedCitation: browser.evidence?.citation?.number)
@@ -127,12 +131,14 @@ struct ReportBrowserView: View {
 
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
         let isPaper = browser.selectedPaper != nil
-        let backTitle = localization.text(browser.page == .overview
+        let backTitle = localization.text(browser.page == .overview || (isPaper && report.isPaper)
             ? (ledgerEntry == nil ? "action.back_reports" : "ledger.back") : "paper.back")
-        let fullReportTitle = localization.text("paper.full_report")
+        let fullReportTitle = localization.text(report.isPaper ? "paper.full_reading" : "paper.full_report")
         return HStack(spacing: 10) {
             Button {
-                if browser.page == .overview { back() } else { browser.back() }
+                if browser.page == .overview || (isPaper && report.isPaper) { back() }
+                else if report.isPaper { browser.openPaper(0) }
+                else { browser.back() }
             } label: {
                 if isPaper { Image(systemName: "chevron.left") }
                 else { Label(backTitle, systemImage: "chevron.left") }
@@ -198,7 +204,9 @@ struct ReportBrowserView: View {
                     let source = contents.sources[index]
                     VStack(alignment: .leading, spacing: 6) {
                         if let url = source.sourceURL {
-                            Link(source.title ?? "", destination: url)
+                            Link(destination: url) {
+                                Text(source.title ?? "").multilineTextAlignment(.leading)
+                            }
                         } else { Text(source.title ?? "") }
                         if let gist = source.gist, !gist.isEmpty {
                             Text(gist).font(.radar(13)).foregroundStyle(.secondary)

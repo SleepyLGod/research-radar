@@ -314,8 +314,57 @@ import Testing
         }
     }
 
+    func captureSinglePaper(store: AppStore, root: URL, ledger: TopicPaperLedgerV1,
+                            browser: ReportBrowserModel, output: URL, pdf: LocalPaperPDF? = nil) async throws {
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let report = try #require(store.reports.first)
+        let model = PaperLedgerModel()
+        await model.load(topicID: report.topicID, reports: [.init(reportID: report.id,
+            reportDate: report.reportDate, runDirectory: report.runDirectory)]) { _, _ in ledger }
+        var job = try #require(store.jobs.first)
+        let events = try EngineProtocolCodec.decodeEvents(
+            Data(contentsOf: URL(fileURLWithPath: job.jobDirectory).appending(path: "events.jsonl")))
+        job.state = .running
+        job.stage = try #require(events.first { $0.stage == .deepReading }?.stage)
+        let running = AppStore(configuration: store.configuration, queueSnapshot: .init(jobs: [job]),
+            runtime: store.runtime, appSupportRoot: root, secretStore: ViewTestSecrets())
+        let presentation = WindowPresentationState()
+        let citation = try #require(browser.evidence?.citation)
+        for dark in [false, true] {
+            let l = LocalizationStore(preference: dark ? .english : .simplifiedChinese)
+            let suffix = dark ? "-en.png" : "-zh.png"
+            func render<V: View>(_ view: V, _ name: String, _ w: CGFloat, _ h: CGFloat) async throws {
+                try await capture(view.background(Color(nsColor: .windowBackgroundColor)),
+                    size: NSSize(width: w, height: h), to: output.appending(path: name + suffix), dark: dark)
+            }
+            try await render(CompactTodayView(store: store, localization: l, presentation: presentation),
+                             "today", 400, 480)
+            try await render(PaperLinkSheet(store: store, localization: l) { _, _ in }, "link", 380, 282)
+            if let pdf {
+                try await render(PaperLinkSheet(store: store, localization: l, pdf: pdf) { _, _ in }, "selected", 380, 268)
+            }
+            try await render(CompactTodayView(store: running, localization: l, presentation: presentation),
+                             "background", 400, 480)
+            try await render(ResearchRadarRootView(store: store, localization: l, presentation: presentation),
+                             "ready", 400, 480)
+            try await render(PaperLinkSheet(store: running, localization: l) { _, _ in }, "progress", 380, 208)
+            try await render(PaperLedgerView(store: store, localization: l, presentation: presentation,
+                                              model: model, open: { _, _, _ in }), "ledger", 640, 440)
+            let reader = ReportBrowserView(store: store, report: report, localization: l,
+                presentation: presentation, back: {}, configure: {}, browser: browser)
+            browser.evidence = nil
+            try await render(reader, "reader", 540, 420)
+            try await capture(reader, size: NSSize(width: 1080, height: 460),
+                              to: output.appending(path: "evidence" + suffix), dark: dark) {
+                browser.revealCitation(citation, from: .citation(citation.number))
+            }
+            #expect(browser.evidence?.claimIndices == [0])
+        }
+    }
+
     // These are rendered view snapshots, not input-event or end-to-end tests.
-    private func capture<Content: View>(_ content: Content, size: NSSize, to url: URL, dark: Bool = false) async throws {
+    private func capture<Content: View>(_ content: Content, size: NSSize, to url: URL, dark: Bool = false,
+                                        afterLoad: (() -> Void)? = nil) async throws {
         _ = NSApplication.shared
         let bounds = NSRect(origin: .zero, size: size)
         let hosting = NSHostingView(rootView: content.environment(\.colorScheme, dark ? .dark : .light))
@@ -328,6 +377,10 @@ import Testing
         defer { window.orderOut(nil); window.close() }
         await Task.yield()
         try await Task.sleep(for: .milliseconds(100))
+        if let afterLoad {
+            afterLoad()
+            try await Task.sleep(for: .milliseconds(100))
+        }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))

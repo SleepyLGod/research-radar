@@ -41,6 +41,23 @@ public actor JobQueue {
         return .enqueued(id)
     }
 
+    public func enqueuePaper(topicID: String, reportDate: String, url: String) throws -> UUID {
+        if let active = snapshot.jobs.first(where: {
+            $0.kind == .paper && $0.topicID == topicID && $0.paperURL == url
+                && [.pending, .running, .cancelling].contains($0.state)
+        }) { return active.id }
+        let id = UUID()
+        var updated = snapshot
+        updated.jobs.append(try JobRecordV1(
+            id: id, kind: .paper, paperURL: url, topicID: topicID, reportDate: reportDate,
+            trigger: .runNow, jobDirectory: jobsRoot.appending(path: id.uuidString.lowercased()).path,
+            createdAt: clock()
+        ))
+        try persist(updated)
+        snapshot = updated
+        return id
+    }
+
     public func enqueueResearch(
         topicID: String,
         reportDate: String,

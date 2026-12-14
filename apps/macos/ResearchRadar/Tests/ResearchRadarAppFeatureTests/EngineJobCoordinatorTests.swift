@@ -375,13 +375,20 @@ private actor FakeEngineRunner: EngineProcessRunning {
         #expect(await runner.cancellations == 1)
     }
 
-    @Test(arguments: ["cancelled", "parent_lost", "engine_crashed"])
-    func researchErrorPreservesCodeAndStage(code: String) async throws {
+    @Test(arguments: ["cancelled", "parent_lost", "engine_crashed"], [JobKind.research, .paper])
+    func researchErrorPreservesCodeAndStage(code: String, kind: JobKind) async throws {
         let fixture = try ReliabilityFixture()
         defer { try? trashCoordinatorRoot(fixture.root) }
-        let id = try enqueuedID(try await fixture.queue.enqueueResearch(
-            topicID: "memory", reportDate: "2026-08-30", trigger: .runNow
-        ))
+        let id: UUID
+        if kind == .paper {
+            id = try await fixture.queue.enqueuePaper(
+                topicID: "memory", reportDate: "2026-08-30", url: "https://example.org/paper.pdf"
+            )
+        } else {
+            id = try enqueuedID(try await fixture.queue.enqueueResearch(
+                topicID: "memory", reportDate: "2026-08-30", trigger: .runNow
+            ))
+        }
         let errorURL = fixture.root.appending(path: "jobs/\(id.uuidString.lowercased())/error.json")
         let runner = FakeEngineRunner(result: nil, exitCode: 1) {
             try terminalError(id: id, code: code, stage: "compose").write(to: errorURL)

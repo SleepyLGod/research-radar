@@ -70,7 +70,6 @@ struct TodayContentView: View {
     var configure: () -> Void = {}
     let openReport: (ReportRecordV1) -> Void
     @State private var showRunAgain = false
-    @State private var showDiagnostics = false
 
     private var today: TodayPresentation { store.todayPresentation }
     private var report: ReportRecordV1? { today.latestReport }
@@ -98,7 +97,10 @@ struct TodayContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 16 : 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    TopicSelectionView(store: store, localization: localization)
+                    HStack {
+                        TopicSelectionView(store: store, localization: localization)
+                        PaperLinkButton(store: store, localization: localization).controlSize(.small)
+                    }
                     if !compact || today.schedule != nil { scheduleLine }
                     if let otherID = today.otherActiveTopicID,
                        let topic = store.configuration.topics.first(where: { $0.id == otherID }) {
@@ -160,7 +162,10 @@ struct TodayContentView: View {
 
     private var attemptDetails: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if showsResearchFailure {
+            if !today.researchProgress.hasAttempt, let job = store.activePaperJob {
+                Label(job.paperLabel, systemImage: "doc.text").lineLimit(1).truncationMode(.middle)
+                    .font(.radar(12)).foregroundStyle(.secondary)
+            } else if showsResearchFailure {
                 researchFailure
             } else {
                 if !isResearchActive && (!today.outcomeReasonKeys.isEmpty || today.automaticDeliveryExplanationKey != nil) {
@@ -201,26 +206,11 @@ struct TodayContentView: View {
                 Text(UserFacingErrorCatalog(localization: localization).message(for: code))
                     .font(.radar(13)).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Button { showRunAgain = true } label: {
-                    Label(localization.text("action.retry_research"), systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.behaviorChangesBlocked || configurationCode != nil || store.selectedTopic?.isPaused == true)
-                Button { showDiagnostics.toggle() } label: {
-                    Label(localization.text("nav.diagnostics"), systemImage: "stethoscope")
-                }.buttonStyle(.bordered)
+            Button { showRunAgain = true } label: {
+                Label(localization.text("action.retry_research"), systemImage: "arrow.clockwise")
             }
-            if showDiagnostics, let job = store.jobs.first(where: { $0.id == today.latestResearchJob?.id }) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("nav.diagnostics")).font(.radar(12, bold: true))
-                    Text(job.id.uuidString)
-                    if let code = job.error?.code { Text(code) }
-                    if let message = job.error?.message { Text(message) }
-                }
-                .font(.radar(12))
-                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            }
+            .buttonStyle(.borderedProminent)
+            .disabled(store.behaviorChangesBlocked || configurationCode != nil || store.selectedTopic?.isPaused == true)
         }
     }
 
@@ -256,10 +246,12 @@ struct TodayContentView: View {
     }
 
     @ViewBuilder private var actionButtons: some View {
-        if store.isEngineRunning {
-            Button { Task { await store.cancelActiveJob() } } label: {
-                Label(localization.text(today.otherActiveTopicID == nil ? "action.cancel" : "action.cancel_active"), systemImage: "stop")
-            }.disabled(store.cancellationRequested).buttonStyle(.bordered)
+        if store.isEngineRunning || store.activePaperJob != nil {
+            if store.activePaperJob == nil {
+                Button { Task { await store.cancelActiveJob() } } label: {
+                    Label(localization.text(today.otherActiveTopicID == nil ? "action.cancel" : "action.cancel_active"), systemImage: "stop")
+                }.disabled(store.cancellationRequested).buttonStyle(.bordered)
+            }
             if today.canQueueResearch {
                 Button { runNow() } label: {
                     Label(localization.text("action.queue_run"), systemImage: "text.badge.plus")
