@@ -78,6 +78,21 @@ import Testing
         }
     }
 
+    @Test func reportPreviewDoesNotInferContentGapsFromJobStatus() throws {
+        var object = try CanonicalFixture.objectDictionary(named: "run-daily-result.json")
+        let old = try EngineProtocolCodec.decodeResult(CanonicalFixture.data(from: object))
+        #expect(old.status == .partialSuccess)
+        #expect(old.report?.partial == nil)
+        #expect(old.report?.paperTitles == nil)
+        var report = try #require(object["report"] as? [String: Any])
+        report["paper_titles"] = ["First", "Second"]
+        report["partial"] = true
+        object["report"] = report
+        let updated = try EngineProtocolCodec.decodeResult(CanonicalFixture.data(from: object))
+        #expect(updated.report?.partial == true)
+        #expect(updated.report?.paperTitles == ["First", "Second"])
+    }
+
     @Test func legacyOutcomeIsUnknownAndMalformedOutcomesAreRejected() throws {
         let legacy = try CanonicalFixture.objectDictionary(named: "run-daily-result.json")
         #expect(try EngineProtocolCodec.decodeResult(CanonicalFixture.data(from: legacy)).report?.researchOutcome == nil)

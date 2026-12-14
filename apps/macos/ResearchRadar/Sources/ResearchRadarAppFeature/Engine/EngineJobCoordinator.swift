@@ -404,7 +404,8 @@ public actor EngineJobCoordinator {
                 deepReadCount: summary.deepReadCount,
                 publishableClaimCount: summary.publishableClaimCount,
                 deliveries: deliveryRecords, createdAt: result.completedAt,
-                researchOutcome: summary.researchOutcome, kind: job.kind == .paper ? .paper : .daily
+                researchOutcome: summary.researchOutcome, kind: job.kind == .paper ? .paper : .daily,
+                paperTitles: summary.paperTitles, partial: summary.partial
             )
             try await reports.upsert(report)
             try await queue.transition(

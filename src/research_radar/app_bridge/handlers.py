@@ -365,7 +365,14 @@ def handle_run_daily(
 def _report_summary(run_dir: Path, report_date: str) -> dict[str, object]:
     draft = load_article_draft(run_dir / "article_draft.json")
     summary = _optional_json(run_dir / "summary.json")
-    outcome_fields = {}
+    outcome_fields: dict[str, object] = {}
+    titles = [
+        entry["title"].strip()
+        for section in draft.sections if section.metadata.get("kind") == "deep_reads"
+        for entry in section.metadata["deep_reads"] if entry.get("title", "").strip()
+    ]
+    if titles:
+        outcome_fields["paper_titles"] = titles
     if draft.metadata.get("partial"):
         outcome_fields["partial"] = True
     if "research_outcome" in draft.metadata:
