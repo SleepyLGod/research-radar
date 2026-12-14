@@ -279,6 +279,7 @@ def test_daily_writes_verified_report_when_optional_pdf_helper_fails(
     findings = [json.loads(line)
                 for line in (run / "review_findings.jsonl").read_text().splitlines()]
     assert result["deep_read_count"] == 1
+    assert result["paper_titles"] == [draft.sections[1].metadata["deep_reads"][0]["title"]]
     assert result["publishable_claim_count"] == 6
     assert result["research_outcome"]["status"] == "ready"
     assert draft.claims and all(claim.is_publishable() for claim in draft.claims)

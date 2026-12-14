@@ -606,6 +606,8 @@ public struct EngineReportSummaryV1: Codable, Equatable, Sendable {
     public let title: String
     public let summary: String
     public let sourceCount: Int
+    public let paperTitles: [String]?
+    public let partial: Bool?
     public let deepReadCount: Int
     public let publishableClaimCount: Int
     public let researchOutcome: ResearchOutcomeV1?
@@ -617,12 +619,14 @@ public struct EngineReportSummaryV1: Codable, Equatable, Sendable {
     public init(
         runDirectory: String, reportDate: String, articleDraftPath: String,
         reportHTMLPath: String, title: String, summary: String, sourceCount: Int,
-        deepReadCount: Int, publishableClaimCount: Int, researchOutcome: ResearchOutcomeV1? = nil
+        deepReadCount: Int, publishableClaimCount: Int, researchOutcome: ResearchOutcomeV1? = nil,
+        paperTitles: [String]? = nil, partial: Bool? = nil
     ) {
         self.runDirectory = runDirectory; self.reportDate = reportDate
         self.articleDraftPath = articleDraftPath; self.reportHTMLPath = reportHTMLPath
         self.title = title; self.summary = summary; self.sourceCount = sourceCount
         self.deepReadCount = deepReadCount; self.publishableClaimCount = publishableClaimCount
+        self.paperTitles = paperTitles; self.partial = partial
         self.researchOutcome = researchOutcome
     }
 
@@ -634,6 +638,8 @@ public struct EngineReportSummaryV1: Codable, Equatable, Sendable {
         case title
         case summary
         case sourceCount = "source_count"
+        case paperTitles = "paper_titles"
+        case partial
         case deepReadCount = "deep_read_count"
         case publishableClaimCount = "publishable_claim_count"
         case researchOutcome = "research_outcome"

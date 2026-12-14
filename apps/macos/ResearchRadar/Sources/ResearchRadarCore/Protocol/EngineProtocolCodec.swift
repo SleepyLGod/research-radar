@@ -166,8 +166,8 @@ public enum EngineProtocolCodec {
             try validateTopicDraft(try requireObject(object[expected]))
         case .runDaily, .runPaper:
             let report = try requireObject(object[expected])
-            try requireExactKeys(report, report["research_outcome"] == nil
-                ? reportKeys : reportKeys.union(["research_outcome"]))
+            let optional = ["research_outcome", "paper_titles", "partial"]
+            try requireExactKeys(report, reportKeys.union(optional.filter { report[$0] != nil }))
             if let value = report["research_outcome"] {
                 let outcome = try requireObject(value)
                 try requireExactKeys(outcome, ["status", "reasons"])

@@ -27,6 +27,8 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
     public let title: String
     public let summary: String
     public let sourceCount: Int
+    public let paperTitles: [String]?
+    public let partial: Bool?
     public let deepReadCount: Int
     public let publishableClaimCount: Int
     public enum Kind: String, Codable, Sendable { case daily, paper }
@@ -46,7 +48,8 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
         runDirectory: String, articleDraftPath: String, reportHTMLPath: String,
         title: String, summary: String, sourceCount: Int, deepReadCount: Int,
         publishableClaimCount: Int, deliveries: [DeliveryRecordV1], createdAt: Date,
-        researchOutcome: ResearchOutcomeV1? = nil, kind: Kind? = nil
+        researchOutcome: ResearchOutcomeV1? = nil, kind: Kind? = nil,
+        paperTitles: [String]? = nil, partial: Bool? = nil
     ) {
         self.schemaVersion = schemaVersion; self.id = id; self.topicID = topicID
         self.reportDate = reportDate; self.runDirectory = runDirectory
@@ -55,6 +58,7 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
         self.deepReadCount = deepReadCount; self.publishableClaimCount = publishableClaimCount
         self.deliveries = deliveries; self.createdAt = createdAt
         self.kind = kind
+        self.paperTitles = paperTitles; self.partial = partial
         self.researchOutcome = researchOutcome
     }
 }
