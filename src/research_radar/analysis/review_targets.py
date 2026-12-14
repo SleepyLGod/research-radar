@@ -173,7 +173,7 @@ def _object(properties: dict) -> dict:
     }
 
 
-def validate_review_response(raw: str, schema: dict) -> dict:
+def validate_review_response(raw: str, schema: dict, *, isolate_paragraphs: bool = False) -> dict:
     """Validate our finite response shape locally, including duplicate JSON keys."""
 
     def unique(pairs: list[tuple[str, object]]) -> dict:
@@ -252,12 +252,22 @@ def validate_review_response(raw: str, schema: dict) -> dict:
         if "evidence_refs" in shape:
             refs = decision["evidence_refs"]
             allowed = shape["evidence_refs"]["items"].get("enum", [])
-            if (not isinstance(refs, list)
-                    or any(not isinstance(ref, str) or ref not in allowed for ref in refs)
-                    or len(refs) != len(set(refs))):
+            if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
                 raise ReviewContractError("review_invalid_evidence_refs", target_id=key)
-            if allowed and decision["status"] == "supported" and not refs:
-                raise ReviewContractError("review_supported_without_evidence", target_id=key)
+            if any(ref not in allowed for ref in refs):
+                issue = "foreign_reference"
+            elif len(refs) != len(set(refs)):
+                issue = "duplicate_reference"
+            elif allowed and decision["status"] == "supported" and not refs:
+                issue = "missing_reference"
+            else:
+                continue
+            if not isolate_paragraphs or "covered_claim_ids" not in shape:
+                code = ("review_invalid_evidence_refs" if refs
+                        else "review_supported_without_evidence")
+                raise ReviewContractError(code, target_id=key, issue=issue)
+            # Keep the raw decision for receipt replay, never as approval or coverage.
+            payload.setdefault("invalid_paragraphs", {})[key] = issue
     return payload
 
 
@@ -461,11 +471,14 @@ class ReviewTargets:
 
     def validate(self, raw: str) -> dict:
         """Validate target decisions. Coverage is assessed on the surviving report."""
-        return validate_review_response(raw, self.schema)
+        return validate_review_response(raw, self.schema, isolate_paragraphs=True)
 
     def cacheable(self, raw: str) -> bool:
         """Require explicit coverage within this batch, not repetition in every paragraph."""
-        decisions = self.validate(raw)["decisions"]
+        payload = self.validate(raw)
+        if payload.get("invalid_paragraphs"):
+            return False
+        decisions = payload["decisions"]
         required, confirmed = set(), set()
         for key, target in self.targets.items():
             if target["kind"] == "paragraph" and decisions[key]["status"] == "supported":
@@ -638,7 +651,8 @@ class ReviewTargets:
         prior, decisions = self._read_receipt(receipt)
         reusable = {}
         for identity in self.targets.keys() & prior.targets.keys():
-            if (decisions[identity]["status"] != "supported"
+            if (identity in receipt["structured_review"].get("invalid_paragraphs", {})
+                    or decisions[identity]["status"] != "supported"
                     or self._canonical_target(identity) != prior._canonical_target(identity)):
                 continue
             decision = deepcopy(decisions[identity])
@@ -694,7 +708,10 @@ class ReviewTargets:
                 "method_flow_decisions",
             )
         }
+        invalid = payload.get("invalid_paragraphs", {})
         for identity, target in self.targets.items():
+            if identity in invalid:
+                continue
             # Keep source citations in the exact raw envelope; existing consumers stay strict.
             decision = {k: v for k, v in payload["decisions"][identity].items()
                         if k not in ("evidence_ids", "evidence_selection", "evidence_refs",
@@ -732,9 +749,13 @@ class ReviewTargets:
                 json.dumps(schema, sort_keys=True).encode()
             ).hexdigest(),
         }
+        if invalid:
+            result["structured_review"]["invalid_paragraphs"] = invalid
         if self.evidence_bindings:
             selected_evidence = {}
             for key, bindings in self.evidence_bindings.items():
+                if key in invalid:
+                    continue
                 decision = payload["decisions"][key]
                 references = [*decision["evidence_refs"],
                     *(ref for ref, checked in decision.get("comparison_checks", {}).items()
