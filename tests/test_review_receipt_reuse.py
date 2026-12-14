@@ -73,7 +73,7 @@ def test_tampered_original_receipt_is_rejected(defect):
         current.reuse_supported(receipt)
 
 
-@pytest.mark.parametrize("defect", ["missing", "old_target", "unoffered_evidence"])
+@pytest.mark.parametrize("defect", ["missing", "old_target"])
 def test_fresh_receipt_must_cover_exactly_the_pending_targets(defect):
     old, current, receipt = contracts()
     reused = current.reuse_supported(receipt)
@@ -82,13 +82,23 @@ def test_fresh_receipt_must_cover_exactly_the_pending_targets(defect):
     key = next(iter(response["decisions"]))
     if defect == "missing":
         response["decisions"].clear()
-    elif defect == "old_target":
+    else:
         response["decisions"][next(k for k in old.targets if k not in current.targets)] = (
             response["decisions"].pop(key))
-    else:
-        response["decisions"][key]["evidence_refs"] = ["not-offered"]
     with pytest.raises(AnalysisError):
         current.assemble(receipt, json.loads(pending.normalize(json.dumps(response))))
+
+
+def test_invalid_fresh_citation_cannot_reuse_the_changed_facts_old_approval():
+    _, current, receipt = contracts()
+    reused = current.reuse_supported(receipt)
+    pending = current.select(current.targets.keys() - reused.keys())
+    response = selection_reply(pending)
+    key, = response["decisions"]
+    response["decisions"][key]["evidence_refs"] = ["not-offered"]
+    combined = current.assemble(receipt, json.loads(pending.normalize(json.dumps(response))))
+    assert combined["structured_review"]["invalid_facts"] == {key: "foreign_reference"}
+    assert current.reuse_supported(combined) == reused
 
 
 def test_changed_source_or_cell_binding_requires_a_new_decision():

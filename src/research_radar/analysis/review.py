@@ -142,7 +142,7 @@ def review_publication_facts(
         readings=[replace(r, reader_explanation=ReaderExplanation()) for r in readings],
         artifacts=artifacts, previous_review=previous_review)
     if any(c.is_publishable() for c in claims) and any(
-        "requested_status" not in c.metadata.get("model_review", {})
+        not {"requested_status", "citation_issue"}.intersection(c.metadata.get("model_review", {}))
         for before, c in zip(claims, result.claims, strict=True) if before.is_publishable()
     ):
         raise AnalysisError("Publication fact review returned incomplete or invalid decisions.")
@@ -312,6 +312,7 @@ def model_review(
         raise AnalysisError("A Reader response schema cannot constrain a Verifier request.")
     if previous_review is not None and not getattr(provider, "supports_response_schema", False):
         raise AnalysisError("Review reuse requires target-bound structured decisions.")
+    contract = None
     if getattr(provider, "supports_response_schema", False):
         contract = build_review_targets(claims, reading_context, method_sources=method_sources,
                                         source_claims=source_claims)
@@ -359,7 +360,8 @@ def model_review(
         validation = ({"validate_response": validate}
                       if isinstance(provider, CachedLLMProvider) else {})
         raw_feedback = provider.complete(messages, model=model, **validation).content
-    reviewed_claims, findings = apply_model_review_decisions(claims, raw_feedback)
+    reviewed_claims, findings = apply_model_review_decisions(
+        claims, raw_feedback, contract=contract)
     actions = extract_verification_actions(raw_feedback, claims)
     return reviewed_claims, findings, raw_feedback, actions
 
@@ -672,12 +674,19 @@ def _paragraph_review_contract() -> str:
 def apply_model_review_decisions(
     claims: list[Claim],
     raw_feedback: str,
+    *,
+    contract: ReviewTargets | None = None,
 ) -> tuple[list[Claim], list[ReviewFinding]]:
     """Apply structured model-review JSON decisions to claims."""
 
-    decisions = _parse_decisions(raw_feedback)
+    payload = _parse_payload(raw_feedback)
+    decisions = payload.get("decisions") if isinstance(payload, dict) else payload
+    invalid = {}
+    if contract is not None:
+        invalid = {contract.targets[key]["claim_index"]: issue
+                   for key, issue in payload["structured_review"].get("invalid_facts", {}).items()}
     findings: list[ReviewFinding] = []
-    if decisions is None:
+    if not isinstance(decisions, list):
         findings.append(
             ReviewFinding(
                 severity="warning",
@@ -686,6 +695,7 @@ def apply_model_review_decisions(
             )
         )
         decisions = []
+    decisions = [decision for decision in decisions if isinstance(decision, dict)]
 
     reviewed = list(claims)
     reviewed_indexes: set[int] = set()
@@ -762,6 +772,9 @@ def apply_model_review_decisions(
         if index in reviewed_indexes:
             continue
         status = _non_promoting_status(claim.status, ClaimStatus.NEEDS_REVIEW)
+        issue = invalid.get(index)
+        reason = (f"Invalid evidence citation: {issue}." if issue
+                  else "Model review omitted this claim.")
         reviewed[index - 1] = replace(
             claim,
             status=status,
@@ -770,17 +783,19 @@ def apply_model_review_decisions(
                 "model_review": {
                     "status": status.value,
                     "risk": "unknown",
-                    "reason": "Model review omitted this claim.",
+                    "reason": reason,
+                    **({"citation_issue": issue} if issue else {}),
                 },
             },
         )
         findings.append(
             ReviewFinding(
                 severity="warning",
-                message=f"Model review omitted this claim; marking it {status.value}.",
+                message=f"{reason} Marking it {status.value}.",
                 claim_text=claim.text,
                 metadata={
-                    "kind": "model_review_missing_decision",
+                    "kind": ("model_review_invalid_citation" if issue
+                             else "model_review_missing_decision"),
                     "status": status.value,
                 },
             )
@@ -846,19 +861,6 @@ def extract_verification_actions(
             )
         )
     return actions
-
-
-def _parse_decisions(raw_feedback: str) -> list[dict[str, object]] | None:
-    payload = _parse_payload(raw_feedback)
-    if payload is None:
-        return None
-    if isinstance(payload, dict):
-        decisions = payload.get("decisions")
-    else:
-        decisions = payload
-    if not isinstance(decisions, list):
-        return None
-    return [decision for decision in decisions if isinstance(decision, dict)]
 
 
 def _parse_payload(raw_feedback: str) -> object | None:

@@ -34,19 +34,18 @@ def test_supported_without_selected_evidence_still_cannot_authorize():
     payload = selection_reply(contract)
     decision = next(iter(payload["decisions"].values()))
     decision["evidence_refs"] = []
-    with pytest.raises(AnalysisError):
-        contract.normalize(json.dumps(payload))
+    rejected = json.loads(contract.normalize(json.dumps(payload)))
+    assert not rejected["decisions"]
+    assert not rejected["structured_review"]["selected_evidence"]
 
 
-@pytest.mark.parametrize("bad", ["missing", "foreign", "nonstring"])
+@pytest.mark.parametrize("bad", ["missing", "nonstring"])
 def test_abstention_does_not_excuse_malformed_evidence_references(bad):
     contract = build_review_targets([mixed_claim()], "")
     payload = selection_reply(contract, status="needs_review")
     decision = next(iter(payload["decisions"].values()))
     if bad == "missing":
         decision.pop("evidence_refs")
-    elif bad == "foreign":
-        decision["evidence_refs"] = ["not-offered"]
     else:
         decision["evidence_refs"] = [False]
     with pytest.raises(AnalysisError):

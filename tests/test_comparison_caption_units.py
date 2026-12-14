@@ -7,7 +7,7 @@ import pytest
 from test_table_comparison_review import DATA, approval
 
 from research_radar.analysis.experimental_results import experimental_assertion_identity
-from research_radar.analysis.review_targets import build_review_targets
+from research_radar.analysis.review_targets import build_review_targets, validate_review_response
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor, dataclass_to_dict
 
@@ -70,7 +70,7 @@ def test_nonidentical_unbundled_or_incomplete_context_keeps_its_own_choice(defec
     decision, = reply["decisions"].values()
     decision["evidence_refs"] = []
     with pytest.raises(AnalysisError):
-        targets.normalize(json.dumps(reply))
+        validate_review_response(json.dumps(reply), targets.schema)
 
 
 def test_a_comparison_confirmation_never_covers_additional_independent_text() -> None:
@@ -81,10 +81,10 @@ def test_a_comparison_confirmation_never_covers_additional_independent_text() ->
     proof = target["direct_evidence"][next(iter(ordinary))]
     assert proof["quote"] == "Scores are measured on held-out sessions."
     reply = approval(targets)
-    assert targets.normalize(json.dumps(reply))
+    assert json.loads(targets.normalize(json.dumps(reply)))["decisions"]
     next(iter(reply["decisions"].values()))["evidence_refs"] = []
-    with pytest.raises(AnalysisError, match="without_evidence"):
-        targets.normalize(json.dumps(reply))
+    rejected = json.loads(targets.normalize(json.dumps(reply)))
+    assert not rejected["decisions"] and not rejected["structured_review"]["selected_evidence"]
 
 
 @pytest.mark.parametrize("checked", [False, "true", None])
