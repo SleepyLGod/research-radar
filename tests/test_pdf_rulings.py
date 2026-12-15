@@ -1,0 +1,83 @@
+"""Reduced layouts from Beyond Recall p.6 and MemoryArena p.7, without saved papers."""
+
+from pathlib import Path
+
+import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, NameObject
+
+from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
+from research_radar.evidence.pdf_tables import attach_table_evidence, table_context_for_match
+from research_radar.evidence.quotes import find_quote
+from research_radar.models import Artifact, SourceCandidate, SourceType
+
+
+def _word(text: str, x: float, y: float, width: float = 16) -> PdfTextWord:
+    return PdfTextWord(text, x - width / 2, y - 4, x + width / 2, y + 4)
+
+
+def _table(tmp_path: Path, drawing: str, words: list[PdfTextWord], text: str) -> Artifact:
+    # Exercise the actual PDF operators. Only the PDFKit/Poppler word boxes are supplied.
+    writer = PdfWriter()
+    page = writer.add_blank_page(320, 200)
+    stream = DecodedStreamObject()
+    stream.set_data(drawing.encode("ascii"))
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    pdf = tmp_path / "table.pdf"
+    writer.write(pdf)
+    source = SourceCandidate("Study", "https://example.org/study", SourceType.PAPER, "offline")
+    artifact = Artifact(source, "[page 1]\n" + text, str(pdf), "application/pdf")
+    return attach_table_evidence(artifact, page_reader=lambda *_: PdfPageBbox(320, 200, words))
+
+
+@pytest.mark.parametrize("joined", [True, False])
+def test_group_rule_not_word_width_defines_the_column_path(tmp_path: Path, joined: bool) -> None:
+    parent = ([_word("MemoryReasoning", 140, 20, 54)] if joined else
+              [_word("Memory", 125, 20, 24), _word("Reasoning", 154, 20, 26)])
+    words = [_word("Method", 40, 20), *parent, _word("All", 220, 20)]
+    for y, row in [(40, ["TSE", "CII", "CMR"]), (60, ["MuRAG", "37.6", "48.8", "37.9", "45.6"]),
+                   (80, ["Mem0-A", "40.0", "32.2", "29.8", "34.1"])]:
+        xs = [100, 140, 180] if y == 40 else [40, 100, 140, 180, 220]
+        words.extend(_word(s, x, y) for s, x in zip(row, xs, strict=True))
+    words.append(_word("Table 2: Accuracy", 100, 100, 160))
+    artifact = _table(tmp_path, "q 1 0 0 1 90 170 cm 0 0 m 100 0 l S Q", words,
+                      "Method Memory Reasoning All\nTSE CII CMR\nMuRAG 37.6 48.8 37.9 45.6\n"
+                      "Mem0-A 40.0 32.2 29.8 34.1\nTable 2: Accuracy")
+    grid, = artifact.metadata["table_evidence"]
+    assert grid["complete_grid"]
+    assert [c["column_headers"] for c in grid["cells"][:4]] == [
+        ["Memory Reasoning", "TSE"], ["Memory Reasoning", "CII"],
+        ["Memory Reasoning", "CMR"], ["All"]]
+
+
+@pytest.mark.parametrize("defect", ["", "shift", "ambiguous", "unpainted", "changed_text"])
+def test_shaded_groups_do_not_fill_or_shift_empty_cells(tmp_path: Path, defect: str) -> None:
+    drawing = "85 170 m 230 170 l S\n"
+    for x in range(0, 280, 40):
+        drawing += f"{x} 144 40 12 re " + ("n\n" if defect == "unpainted" else "f\n")
+    words = [_word("Search", 121 if defect == "ambiguous" else 120, 20, 30),
+             _word("Math", 200, 20), _word("All", 260, 20), _word("RAG", 20, 50),
+             _word("BM25", 20, 65), _word("Avg", 20, 80), _word("Table 3. Main", 100, 100, 160)]
+    for y, row in [(40, ["SR", "PS", "SR", "PS"]), (65, ["0.28", "0.09", "0.23", "0.39", "0.19"]),
+                   (80, ["0.19", "0.11", "0.26", "0.38"])]:
+        for i, value in enumerate(row):
+            x = 100 + i * 40
+            if defect == "shift" and y == 80 and i >= 2:
+                x += 40
+            words.append(_word(value, x, y))
+    text = ("Search Math All\nSR PS SR PS\nRAG\nBM25 0.280.09 0.23 0.39 0.19\n"
+            "Avg 0.19 0.11 0.26 0.38\nTable 3.Main")
+    if defect == "changed_text":
+        text = text.replace("0.28", "0.29")
+    artifact = _table(tmp_path, drawing, words, text)
+    grid, = artifact.metadata["table_evidence"]
+    assert not grid["complete_grid"]
+    if defect:
+        assert not grid["cells"]
+        return
+    assert len(grid["cells"]) == 9
+    assert grid["cells"][0]["row_headers"] == ["RAG", "BM25"]
+    assert [(c["column_headers"], c["value"]) for c in grid["cells"][:2]] == [
+        (["Search", "SR"], "0.28"), (["Search", "PS"], "0.09")]
+    assert grid["cells"][-1]["column_headers"] == ["Math", "PS"]
+    assert table_context_for_match(artifact, find_quote(text, artifact.text), text, 1) is None

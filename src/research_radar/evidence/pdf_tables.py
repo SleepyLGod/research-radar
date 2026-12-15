@@ -11,12 +11,13 @@ from pathlib import Path
 from statistics import median
 
 from research_radar.analysis.figures import PdfPageBbox, PdfPageBboxReader, PdfTextWord
+from research_radar.evidence.pdf_rulings import PageRulings, read_rulings
 from research_radar.evidence.quotes import QuoteMatch
 from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
-_CAPTION = re.compile(r"^Table\s+(\d+)[.:]\s", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 4
+_CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
+_TABLE_EVIDENCE_VERSION = 5
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -74,10 +75,13 @@ def _data(words: list[PdfTextWord]) -> tuple[list[PdfTextWord], list[PdfTextWord
     return words[:first], tail
 
 
-def positioned_tables(page: PdfPageBbox, *, physical_page: int) -> list[dict]:
+def positioned_tables(
+    page: PdfPageBbox, *, physical_page: int, rulings: PageRulings | None = None,
+) -> list[dict]:
     """Resolve regular numeric grids with literal headers, or record an unresolved region."""
     lines = _lines(page)
-    results = _page_tables(lines, physical_page=physical_page)
+    rulings = rulings or PageRulings()
+    results = _page_tables(lines, physical_page=physical_page, rulings=rulings)
     # A line crossing the page gutter is not one table row or one caption.
     regions: dict[tuple[float, float], set[str]] = {}
     for line in lines:
@@ -101,7 +105,7 @@ def positioned_tables(page: PdfPageBbox, *, physical_page: int) -> list[dict]:
     for (left, right), labels in regions.items():
         column = replace(page, words=[w for w in page.words
                                      if left <= w.x_min and w.x_max <= right])
-        for candidate in _page_tables(_lines(column), physical_page=physical_page,
+        for candidate in _page_tables(_lines(column), physical_page=physical_page, rulings=rulings,
                                       caption_labels=labels):
             label = candidate["label"]
             if label not in labels or any(r["label"] == label and r["binding"] == "positioned"
@@ -113,7 +117,7 @@ def positioned_tables(page: PdfPageBbox, *, physical_page: int) -> list[dict]:
 
 
 def _page_tables(
-    lines: list[list[PdfTextWord]], *, physical_page: int,
+    lines: list[list[PdfTextWord]], *, physical_page: int, rulings: PageRulings,
     caption_labels: set[str] | None = None,
 ) -> list[dict]:
     """Detect tables within one original-coordinate region; never join page columns."""
@@ -131,7 +135,9 @@ def _page_tables(
                 current = []
             current.append(i)
         elif current:
-            label, _ = _data(lines[current[-1]])
+            label, values = _data(lines[current[-1]])
+            if _band_label(line, values[0].x_min, rulings):
+                continue
             if max(w.x_max for w in line) < min(w.x_min for w in label):
                 continue  # Vertically merged row-group labels, not a new table.
             blocks.append(current)
@@ -156,12 +162,80 @@ def _page_tables(
             continue
         j = distances[0][1]
         assigned.add(j)
-        results.append(_bind_grid(record, lines, blocks[j], caption_index))
+        results.append(_bind_grid(record, lines, blocks[j], caption_index, rulings))
     return results
+
+
+def _middle(line: list[PdfTextWord]) -> float:
+    return (line[0].y_min + line[0].y_max) / 2
+
+
+def _band_label(line: list[PdfTextWord], data_left: float, rulings: PageRulings) -> bool:
+    return (line[-1].x_max < data_left
+            and any(left < line[0].x_min and line[-1].x_max < right
+                    for left, right in rulings.row(_middle(line))))
+
+
+def _centered_label(
+    rows: list[list[PdfTextWord]], left: float, right: float,
+) -> list[PdfTextWord]:
+    """Require every line to fit and share the printed center, within PDF rounding."""
+    words = []
+    for row in rows:
+        part = [w for w in row if w.x_max > left and w.x_min < right]
+        if not part:
+            continue
+        if (part[0].x_min < left or part[-1].x_max > right
+                or abs((part[0].x_min + part[-1].x_max - left - right) / 2) >= 0.05):
+            return []
+        words.extend(part)
+    return words
+
+
+def _header_spans(
+    headers: list[list[PdfTextWord]], centers: list[float], rulings: PageRulings,
+    bands: list[tuple[float, float]],
+) -> dict[PdfTextWord, range] | None:
+    """A partial underline spans its columns, not just the width of the printed name."""
+    spans = {}
+    if not headers:
+        return spans
+    for left, y, right in sorted(rulings.strokes, key=lambda s: s[1]):
+        if not _middle(headers[0]) < y < _middle(headers[-1]):
+            continue
+        cols = [i for i, x in enumerate(centers) if left < x < right]
+        if not 1 < len(cols) < len(centers):
+            continue
+        rows = [[w for w in line if w not in spans and left < w.x_max and w.x_min < right]
+                for line in headers if _middle(line) < y]
+        if not bands:
+            words = _centered_label(rows, left, right)
+            if not words:
+                return None
+            spans.update(dict.fromkeys(words, range(cols[0], cols[-1] + 1)))
+            continue
+        # A shared rule can cover several names. Require a unique partition
+        # centered on actual cell borders, consistent across all printed lines.
+        start = cols[0]
+        while start <= cols[-1]:
+            matches = []
+            for end in range(start + 1, cols[-1] + 1):
+                words = _centered_label(rows, bands[start][0], bands[end][1])
+                if words:
+                    matches.append((end, words))
+            if len(matches) != 1:
+                return None
+            end, words = matches[0]
+            spans.update(dict.fromkeys(words, range(start, end + 1)))
+            start = end + 1
+        if any(w not in spans for row in rows for w in row):
+            return None
+    return spans
 
 
 def _bind_grid(
     record: dict, lines: list[list[PdfTextWord]], block: list[int], caption: int,
+    rulings: PageRulings,
 ) -> dict:
     multi = [i for i in block if len(_data(lines[i])[1]) > 1]
     if multi:
@@ -170,12 +244,12 @@ def _bind_grid(
         block = [i for i in block if max(w.x_max for w in lines[i]) >= label_left]
     rows = [_data(lines[i]) for i in block]
     counts = {len(values) for _, values in rows}
-    if (len(counts) != 1 or len(rows) < 2
+    if (len(rows) < 2
             or any(not _VALUE.fullmatch(w.text) and w.text != "-"
                    for _, values in rows for w in values)):
         return {**record, "reason": "incomplete or inseparable numeric cells"}
-    count = next(iter(counts))
-    centers = [median((values[c].x_min + values[c].x_max) / 2 for _, values in rows)
+    count = max(counts)
+    centers = [median((v[c].x_min + v[c].x_max) / 2 for _, v in rows if len(v) == count)
                for c in range(count)]
     if any(b <= a for a, b in zip(centers, centers[1:], strict=False)):
         return record
@@ -194,8 +268,28 @@ def _bind_grid(
            for _, values in rows for c, w in enumerate(values)):
         return {**record, "reason": "ambiguous cell columns"}
     first = block[0]
+    titles = {i: lines[i] for i in range(max(0, first - 1), block[-1])
+              if i not in block and _band_label(lines[i], centers[0], rulings)}
+    bands = []
+    if titles:
+        bands = [(lo, hi) for lo, hi in rulings.row(_middle(lines[min(titles)]))
+                 if any(lo < x < hi for x in centers)]
+        if len(bands) != count or any(
+            not bands[c][0] <= w.x_min < w.x_max <= bands[c][1]
+            for _, values in rows for c, w in enumerate(values)
+        ):
+            return {**record, "reason": "ambiguous painted column boundaries"}
+    if len(counts) != 1 and not bands:
+        return {**record, "reason": "incomplete or inseparable numeric cells"}
+    rules = sorted(y for left, y, right in rulings.strokes
+                   if left < centers[0] and centers[-1] < right)
+    above = [y for y in rules if y < _middle(lines[first])]
     header_indices = []
     for i in range(first - 1, -1, -1):
+        if i in titles:
+            continue
+        if len(above) >= 2 and _middle(lines[i]) < above[-2]:
+            break
         text = _text(lines[i])
         if (i == caption or _CAPTION.match(text) or re.match(r"(?:Figure|Fig\.)\s+\d", text)
                 or _data(lines[i])
@@ -206,11 +300,14 @@ def _bind_grid(
         header_indices.insert(0, i)
     columns: list[list[str]] = [[] for _ in centers]
     header_boxes: list[list[dict]] = [[] for _ in centers]
+    spans = _header_spans([lines[i] for i in header_indices], centers, rulings, bands)
+    if spans is None:
+        return {**record, "reason": "ambiguous column groups"}
     for i in header_indices:
         for c in range(count):
-            words = [w for w in lines[i]
-                     if min(w.x_max, cuts[c + 1]) - max(w.x_min, cuts[c])
-                     >= (w.x_max - w.x_min) * 0.15]
+            words = [w for w in lines[i] if (c in spans[w] if w in spans else
+                     min(w.x_max, cuts[c + 1]) - max(w.x_min, cuts[c])
+                     >= (w.x_max - w.x_min) * 0.15)]
             if words:
                 columns[c].append(_text(words))
                 header_boxes[c].append({"text": _text(words), "box": _box(words)})
@@ -232,6 +329,10 @@ def _bind_grid(
     group = []
     cells = []
     for row_index, (labels, values) in zip(block, rows, strict=True):
+        if titles:
+            if any(_middle(lines[row_index - 1]) < y < _middle(lines[row_index]) for y in rules):
+                group = []
+            group = titles.get(row_index - 1, group)
         if split is not None:
             left = [w for w in labels if round(w.x_min) < split]
             group = left or group
@@ -251,7 +352,8 @@ def _bind_grid(
             cells.append({"row_headers": row_headers, "column_headers": columns[c],
                           "value": word.text, "box": _box([word]),
                           "row_header_boxes": row_boxes, "column_header_boxes": header_boxes[c]})
-    return {**record, "binding": "positioned", "complete_grid": True, "cells": cells,
+    return {**record, "binding": "positioned", "complete_grid": len(counts) == 1, "cells": cells,
+            **({"first_group": _text(titles[first - 1])} if first - 1 in titles else {}),
             "header_lines": [_text(lines[i]) for i in header_indices],
             "caption_above": caption < block[0],
             "footer_prefix": [w.text for w in lines[block[-1] + 1][:2]]
@@ -271,7 +373,8 @@ def attach_table_evidence(
     if page_reader is None:
         from research_radar.analysis.figures import read_pdf_page_bbox
         page_reader = read_pdf_page_bbox
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
     text_digest = hashlib.sha256(artifact.text.encode()).hexdigest()
     cache_identity = [digest, text_digest, _TABLE_EVIDENCE_VERSION]
     if artifact.metadata.get("table_evidence_identity") == cache_identity:
@@ -284,17 +387,18 @@ def attach_table_evidence(
         if _CAPTION.match(line) and current not in pages:
             pages.append(current)
     tables = []
-    for page_number in pages:
-        page = page_reader(path, page_number)
-        if page is None:
-            continue
-        for table in positioned_tables(page, physical_page=page_number):
+    boxes = {n: page for n in pages if (page := page_reader(path, n)) is not None}
+    rulings = read_rulings(data, boxes)
+    for page_number, page in boxes.items():
+        for table in positioned_tables(page, physical_page=page_number,
+                                       rulings=rulings.get(page_number)):
             if table["binding"] == "positioned":
                 original_rows = _original_grid_rows(table, artifact.text)
                 if original_rows is None:
                     table = {**table, "binding": "unresolved", "complete_grid": False, "cells": [],
                              "reason": "positioned grid and original text rows disagree"}
                 else:
+                    _restore_header_spacing(table, artifact.text[:original_rows[0]["start"]])
                     table = {**table, "source_rows": original_rows}
             provenance = {"source_url": artifact.source.url, "document_sha256": digest,
                           "source_text_sha256": text_digest, **table}
@@ -304,6 +408,25 @@ def attach_table_evidence(
                                      for i, cell in enumerate(table["cells"], 1)]})
     return replace(artifact, metadata={**artifact.metadata,
         "table_evidence_identity": cache_identity, "table_evidence": tables})
+
+
+def _restore_header_spacing(table: dict, before_rows: str) -> None:
+    """Use source spacing only for identical header lines and unique literal spans."""
+    headers = table["header_lines"]
+    original = before_rows.rstrip().splitlines()[-len(headers):]
+    if "".join("".join(headers).split()) != "".join("".join(original).split()):
+        return
+    text = " ".join(" ".join(original).split())
+    offsets = [i for i, ch in enumerate(text) if not ch.isspace()]
+    compact = "".join(text.split())
+    for cell in table["cells"]:
+        for i, box in enumerate(cell["column_header_boxes"]):
+            label = "".join(box["text"].split())
+            start = compact.find(label)
+            if start >= 0 and start == compact.rfind(label):
+                literal = text[offsets[start]:offsets[start + len(label) - 1] + 1]
+                cell["column_headers"][i] = box["text"] = literal
+    table["header_lines"] = original
 
 
 def _original_grid_rows(table: dict, text: str) -> list[dict] | None:
@@ -331,7 +454,7 @@ def _original_grid_rows(table: dict, text: str) -> list[dict] | None:
                      len(lines))
     candidates = (range(caption + 1, following) if table["caption_above"]
                   else range(previous + 1, caption))
-    header = "".join(table["header_lines"][-1].split())
+    header = "".join(table.get("first_group", table["header_lines"][-1]).split())
     headers = [i for i in candidates if "".join(lines[i].split()) == header]
     if len(headers) != 1:
         return None
@@ -365,8 +488,11 @@ def table_context_for_match(
 ) -> dict | None:
     """Read cells inside an already located source span, on the same page and table."""
     labels = {f"Table {m[1]}" for m in re.finditer(r"\bTable\s+(\d+)[.:]", context)}
+    # A ragged grid can inform the Reader without displacing the original text
+    # anchors or presenting an incomplete comparison as a closed evidence unit.
     candidates = [t for t in artifact.metadata.get("table_evidence", [])
-                  if t["binding"] == "positioned" and t["physical_page"] == page
+                  if t["binding"] == "positioned" and t["complete_grid"]
+                  and t["physical_page"] == page
                   and t["label"] in labels and t["source_url"] == artifact.source.url
                   and t["source_text_sha256"] == hashlib.sha256(artifact.text.encode()).hexdigest()]
     matches = []
