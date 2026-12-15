@@ -39,7 +39,9 @@ The App includes its Python engine; you do not need to install Python, `uv`, or 
 Codex is separate: choosing it for verification requires an available executable and an existing
 sign-in. The App does not bundle Codex.
 
-**First build for developers:** run from the repository root. For subsequent in-place
+### Build from source
+
+Run from the repository root. For subsequent in-place
 updates, configure a local signing certificate **before** building. Set
 `RESEARCH_RADAR_SIGNING_IDENTITY` to its 40-digit SHA-1 fingerprint or use the ignored
 `packaging/macos/signing.local.json` with an `identity` field. Without either, the first
@@ -262,12 +264,19 @@ Stay in the progress view to open the result automatically, or choose **Keep in 
 and leave the app running. Reopen **Read Paper** to stop the job. Background
 completion offers an in-app shortcut without switching views. Readings appear in Papers;
 partial readings identify gaps. They stay local, do not count as daily runs and cannot be
-sent by email, sent to WeChat or published to the public archive.
+sent by email, sent to WeChat, published to the public archive or exported for Zhihu.
+
+### Check a citation (unreleased source)
+
+From **Overview**, choose a paper title in the latest issue. Select a numbered citation
+beside a paragraph to see its original passages. The evidence opens alongside the text
+when space permits, or in a sheet in a narrow window. Close it to continue reading.
+Older reports without paragraph links still have the **Evidence** view.
+See the [reader in action](../README.md#inside-the-reader).
 
 ### Unreleased Candidate: Papers Across Reports
 
-In a single paper, choose **Evidence** to inspect verified claims and original quotes.
-Press Esc to return to your reading position. Native views and paper readings use bundled
+Native views and paper readings use bundled
 [Sleet Mono](https://github.com/Case3y/sleet-mono) for English and numbers. Chinese text,
 system menus and standard window controls retain system fonts. Full HTML reports keep
 their original formatting.

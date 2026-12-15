@@ -1,144 +1,81 @@
 # ResearchRadar
 
-![ResearchRadar](docs/assets/research-radar-hero.png)
+**跟踪研究方向，读懂论文，核对原文。**
 
-**盯住一个研究方向，每天得到一篇能追溯原文的研究长文。**
+ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你可以持续跟踪一个问题，
+也可以直接带来一篇 PDF。读到想核实的结论，点一下引文，就能在正文旁边对照原文。
 
-ResearchRadar 会寻找新工作，挑出真正值得读的论文，读取全文，再逐条核对准备写进正文的事实。
-它在本地运行，最后把文章放到你方便审阅的地方：微信公众号草稿箱、带 RSS 的公开网页，
-适合导入知乎的 Markdown，或者你自己的邮箱。
+[English](README.md) · [看阅读器演示](#在正文旁边核对原文) · [阅读已发布的报告](https://sleepylgod.github.io/research-radar/archive/) · [订阅 RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
-[English README](README.md) ·
-[在线 Archive](https://sleepylgod.github.io/research-radar/archive/) ·
-[RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml) ·
-[使用说明](docs/usage.md) · [Provider 配置](docs/providers.md) ·
-[macOS App 入门（本地 beta）](docs/macos-app.zh-CN.md)
+<p align="center">
+  <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
+</p>
 
-`本地运行` · `读取论文全文` · `证据核验` · `不会自动发布`
+## 在正文旁边核对原文
 
-**v0.3.0b1 已作为预发布版本提供。**
-[下载 macOS App](https://github.com/SleepyLGod/research-radar/releases/download/v0.3.0b1/ResearchRadar-v0.3.0b1-macos26-arm64.dmg) ·
-[安装 CLI](#先跑通一次) · [发布说明与校验值](docs/releases/v0.3.0b1.md)
+**以下是当前源码版的工作台，[v0.3.0b1 下载包](docs/releases/v0.3.0b1.md) 尚未包含。**
 
-App 要求 **macOS 26、Apple Silicon**，自带 Python 引擎，不用另装 CLI、Python 或 `uv`。
-当前是本地签名、未公证的 beta；下载后的 Gatekeeper 行为及从零首次使用完整流程仍未验收。
-安装前请看 [App 入门](docs/macos-app.zh-CN.md)。
+换了会话，编程助手怎么接着上次的工作？以 *SuperLocalMemory* 为例，点 **[1]** 看作者怎样描述这个问题，
+再点 **[2]** 看系统如何从过往经历中提取规律。关掉证据栏，接着往下读。
 
-## 你会得到什么
+[![在中文精读中切换引文 1 和 2，右侧分别显示对应的英文原文和页码，关闭后回到正文。](docs/assets/reader.gif)](docs/assets/reader.png)
 
-- **一份重点明确的日报。** 搜索会尽量找全，但选源优先考虑论文是否真正切中研究方向，不拿一堆
-  泛泛的网页结果凑数。
-- **真正基于全文的解读。** 对选中的论文解释问题、方法、实验和局限；有合适的论文图时，也会把图
-  和正文放在一起讲清楚。
-- **可以回查的事实。** 准备公开的事实必须有完整 evidence anchor。证据不足、说得太宽或无法匹配
-  原文的 claim 只留在本地审计记录里。
-- **一份内容，可以发到不同地方。** 同一个 `ArticleDraft` 可以生成微信公众号草稿、Archive/RSS 网页、
-  知乎专用 Markdown，或者私人邮件。
+[高清静态截图](docs/assets/reader.png) · [论文原文](https://arxiv.org/abs/2604.04514v1)
 
-## 它怎么工作
+**手里已经有论文？** 粘贴 arXiv、OpenReview 或公开 PDF 链接，也可以选择本地 PDF。
+同一主题下能确认是同一版本时，直接打开已有精读，不必再调用模型。
+能定位到原表单元格时，正文旁会列出对应数值，方便核对指标和比较对象。
 
-```mermaid
-flowchart LR
-    A["审核过的 topic"] --> B["发现并排序"]
-    B --> C["获取论文全文"]
-    C --> D["精读并解释"]
-    D --> E["拆分 claim 并锚定原文"]
-    E --> F["保守核验"]
-    F --> G["ArticleDraft"]
-    G --> H["公众号草稿"]
-    G --> I["Archive 和 RSS"]
-    G --> J["知乎 Markdown"]
-    G --> K["私人邮件"]
-```
+## 从菜单栏小窗到论文关系图
 
-搜索只负责尽量找全，搜索摘要不能直接变成公开事实。ResearchRadar 会先拿到论文全文，再经过
-claim 拆分、原文锚定和 verifier 检查，最后才生成给读者看的文章。
+<p align="center">
+  <a href="docs/assets/compact-zh.png"><img src="docs/assets/compact-zh.png" width="38%" alt="菜单栏小窗展示 Agent Memory 最新一期和精读论文入口。"></a>
+  <a href="docs/assets/relations-zh.png"><img src="docs/assets/relations-zh.png" width="58%" alt="选中 MemGuide 与 MemConflict 之间的连线，右侧展开关联理由和出处。"></a>
+</p>
 
-## 先跑通一次
+**今天有什么新论文？** 点开菜单栏小窗，扫一眼最新一期，切换主题，或者直接精读一篇。
+打开论文账本，还能分清哪些只是搜到了，哪些已经有精读。
 
-下面是 **CLI 的 `v0.3.0b1` 固定版本源码安装步骤**；本次没有独立 CLI 可执行包或 PyPI 发布。
-使用 App 请直接看 [App 入门](docs/macos-app.zh-CN.md)，不用执行下面的安装命令。
-CLI 需要 Git、Python 3.12+、`uv`、一个可用的 reader API，以及默认 verifier 使用的 Codex CLI。
-微信公众号配置可以晚一点再做，不影响先生成本地日报。
+**这两篇为什么值得一起读？** MemGuide 实现了记忆重排序，MemConflict 则分析检索为什么失效。
+按需整理已读论文，点图谱上的连线，就能查看关联理由，分别回查两篇论文的依据。
+研究的问题相近，不代表实验分数能直接比较。
 
-安装依赖并创建本地配置：
+*画面来自原生 App 的离线预览。图谱使用[人工复核过的双论文样例](tests/fixtures/topic_knowledge_real_case.json)，并非新一轮模型输出。*
 
-```bash
-git clone --branch v0.3.0b1 --depth 1 https://github.com/SleepyLGod/research-radar.git
-cd research-radar
-uv sync --locked
-uv run research-radar init
-```
+## 开始使用
 
-请在新目录中安装，不要覆盖已有配置。普通使用不需要开发测试依赖；需要参与开发时，
-再按[详细使用说明](docs/usage.md)安装。
+| 入口 | 适用场景 |
+| --- | --- |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.3.0b1/ResearchRadar-v0.3.0b1-macos26-arm64.dmg) | Beta 版，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.3.0b1.md)。 |
+| [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
+| [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
-打开 `config.yaml`，把 `example-topic` 换成你已经确认过的研究方向。这个文件已被 gitignore，
-正式 topic 和 provider 设置都应该留在这里，不要写进公开模板。
+### 用 CLI 生成第一份日报
 
-把默认搜索和精读需要的密钥存进 macOS Keychain：
-
-```bash
-uv run research-radar secrets set deepseek
-uv run research-radar secrets set web-search
-uv run research-radar secrets status
-```
-
-运行一次：
+按[安装说明](docs/usage.md#setup)初始化后，在 `config.yaml` 里改好检索词，
+再[配置凭据](docs/usage.md#secrets)。默认由 DeepSeek 精读和中文写作，Tavily 补充网页搜索，
+已登录的 Codex CLI 负责核验。若已改主题 ID，请把下面的 `example-topic` 换成对应名称。
 
 ```bash
 uv run research-radar run daily \
-  --topic <topic-id> \
+  --topic example-topic \
   --config config.yaml \
   --root research-radar-data \
-  --language zh \
-  --model-cache
+  --language zh --model-cache
 ```
 
-命令结束时会打印 `Created run: <RUN_DIR>`。后续 compose、Archive 和发布命令都使用这个准确路径。
-你可以先打开 `<RUN_DIR>/wechat.html`，或者阅读 `<RUN_DIR>/daily.md`。
+成功后，在终端打印的 `Created run: <RUN_DIR>` 目录下打开 `daily.md` 或 `wechat.html`。
+已有论文、不需要搜索？看[单篇精读命令](docs/usage.md#single-paper-run)。
 
-## 发布与自动运行
+## 哪些内容留在本地？
 
-- **微信公众号：** 上传安全的论文图并创建草稿，只进草稿箱，不自动发布或群发。
-- **Archive 和 RSS：** 导出普通静态文件，可以放到 GitHub Pages 或其他静态托管服务。
-  也可以通过配置好的干净 Git checkout 一键提交并推送。
-  [在线 Archive](https://sleepylgod.github.io/research-radar/archive/) 是一个真实部署示例。
-- **知乎：** 生成专门适配知乎标题和列表层级的 Markdown，并支持本地图片包或公网图片 URL，供人工导入。
-- **私人邮件：** 通过 TLS 保护的 SMTP，把同一份已核验日报发到自己的邮箱。
-- **本地 scheduler：** CLI 生成 macOS launchd 任务；App 用自己的计划，退出后不再调度。
-  不要为同一任务同时启用两套计划。
+报告保存在你的电脑上。**本地保存不代表离线推理。** 搜索服务会收到查询，配置的模型可能收到论文内容，
+包括从本地 PDF 提取的文本。调用可能产生费用。[模型选择](docs/providers.md) · [隐私说明](docs/security.md)
 
-App 投递默认关闭；启用渠道后，合格报告可以自动进入独立投递队列。
-微信只创建草稿，私人邮件会实际发到配置的收件地址。
+单篇精读只供本地阅读。结构化中文日报中，如果只有部分论文通过终审，App 可以保留这些论文供阅读，
+并说明哪些没能纳入。这种部分日报不能投递。
 
-具体命令和部署步骤见[详细使用说明](docs/usage.md)。
+投递默认关闭。符合条件的日报可以生成**微信公众号草稿**；启用私人邮件后会**实际发信**。
+CLI 还可以[导出静态网站和 RSS](docs/usage.md#public-archive-and-rss)，或生成[供手动导入知乎的 Markdown](docs/usage.md#zhihu-manual-export)。
 
-## 默认模型可以替换
-
-当前默认使用 DeepSeek `deepseek-flash`，并为 DeepSeek 任务显式开启 thinking 和 `high` reasoning；Tavily 补充
-网页召回，再由 Codex `gpt-6-luna` 以 `xhigh` reasoning 做 verifier。默认值可以按需更换，
-不是硬编码限制；
-自定义 API、本地模型和 CLI agent 的接入方式见 [Provider 配置](docs/providers.md)。
-
-## 内容边界
-
-给读者看的报告只使用 supported 且 evidence anchor 完整的 claim。被拒绝的 claim、弱证据、选源细节、
-provider 报错和运行耗时仍会保存在本地 artifacts 中，方便排查，但不会混进正文。Renderer 可以重新组织
-已经核验的内容，不能自己补研究结论。
-
-ResearchRadar 是自托管工具，不是在线研究服务。Secret 保存在本地，也不会自动把内容发布到公众号、
-公开 Archive 或知乎。
-
-## 文档
-
-- [macOS App 入门（本地 beta）](docs/macos-app.zh-CN.md)
-- [详细使用说明](docs/usage.md)
-- [Provider 配置](docs/providers.md)
-- [架构](docs/architecture.md)
-- [安全说明](docs/security.md)
-- [路线图](docs/todo.md)
-
-## License
-
-MIT
+[App 入门](docs/macos-app.zh-CN.md) · [CLI 使用说明](docs/usage.md) · [架构](docs/architecture.md) · [路线图](docs/todo.md) · [MIT 许可](LICENSE)

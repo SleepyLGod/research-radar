@@ -17,7 +17,7 @@ acceptance remains separate from the offline projection, frozen-engine and layou
 ## Current Local Beta Closeout (2026-10-25)
 
 The implementation has progressed past the original three-task blueprint. The authoritative
-remaining list is [macOS Local Beta: Current Closeout](../../todo.md#macos-local-beta-current-closeout-2026-10-25).
+historical list is [macOS Local Beta: Current Closeout](../../acceptance-history.md#macos-local-beta-current-closeout-2026-10-25).
 Foundation, bridge, durable workflow and the editorial interface are implemented. Gmail,
 WeChat drafts, cover upload and native notifications have scoped real acceptance; keyboard,
 sidebar, file-picker and draft retention have bounded native/user acceptance. Preserve the dated

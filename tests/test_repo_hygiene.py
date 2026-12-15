@@ -1,4 +1,5 @@
 import plistlib
+import re
 import runpy
 import tomllib
 from pathlib import Path
@@ -74,44 +75,23 @@ def test_frozen_engine_inherits_app_version_metadata(monkeypatch: pytest.MonkeyP
         assert result["engine_app"]["info_plist"][key] == info[key]
 
 
-def test_readme_is_concise_project_entrypoint() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
+@pytest.mark.parametrize("filename", ["README.md", "README.zh-CN.md"])
+def test_readme_entry_points(filename: str) -> None:
+    readme = Path(filename).read_text(encoding="utf-8")
+    targets = set(re.findall(r'(?:\]\(|src=")([^)"\s]+)', readme))
+    local = {url.split("#")[0] for url in targets if not url.startswith(("#", "https://"))}
+    other = "README.zh-CN.md" if filename == "README.md" else "README.md"
+    assert {other, "docs/usage.md", "docs/providers.md", "docs/todo.md"} <= local
+    for path in local:
+        assert Path(path).is_file(), path
 
-    assert "![ResearchRadar](docs/assets/research-radar-hero.png)" in readme
-    assert "[简体中文](README.zh-CN.md)" in readme
-    assert "[Live Archive](https://sleepylgod.github.io/research-radar/archive/)" in readme
-    assert "[RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)" in readme
-    assert "[Detailed Usage](docs/usage.md)" in readme
-    assert "[Provider Configuration](docs/providers.md)" in readme
-    assert "deepseek-flash" in readme
-    assert "explicit thinking" in readme
-    assert "Codex `gpt-6-luna`" in readme
-    assert "`Evidence-gated`" in readme
-    assert "Turn a reviewed research topic into a daily article" in readme
-    assert "ResearchRadar does not publish" in readme
-    assert "[Roadmap](docs/todo.md)" in readme
-    for unsupported_label in ["Exa", "Citation Graph", "PubMed", "Firecrawl"]:
-        assert unsupported_label not in readme
-    assert "## Target E2E Flow" not in readme
-    assert "## What v1 Does" not in readme
+    assert "--config config.yaml" in readme
+    assert "--root research-radar-data" in readme
+    assert "Created run: <RUN_DIR>" in readme
 
 
-def test_readme_cover_image_exists() -> None:
-    image = Path("docs/assets/research-radar-hero.png")
-
-    assert image.exists()
-    assert image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-
-
-def test_chinese_readme_and_usage_doc_exist() -> None:
-    chinese = Path("README.zh-CN.md").read_text(encoding="utf-8")
+def test_usage_guide() -> None:
     usage = Path("docs/usage.md").read_text(encoding="utf-8")
-
-    assert "微信公众号草稿" in chinese
-    assert "证据核验" in chinese
-    assert "[English README](README.md)" in chinese
-    assert "--config config.yaml" in chinese
-    assert "--config config.example.yaml" not in chinese
     assert "# ResearchRadar Usage Guide" in usage
     assert "Deep reading: `deepseek/deepseek-flash`" in usage
     assert "Verification: `codex/gpt-6-luna`" in usage
@@ -139,14 +119,6 @@ def test_provider_docs_explain_interfaces_without_expanding_public_config() -> N
         assert phrase in providers
     assert "model_providers:\n  kimi:" not in config
     assert "model_providers:\n  qwen:" not in config
-
-
-def test_readme_daily_command_uses_printed_run_directory_contract() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
-
-    assert "--root research-radar-data" in readme
-    assert "Created run: <RUN_DIR>" in readme
-    assert "--run runs/<date-topic>" not in readme
 
 
 def test_example_config_enables_tavily_web_search() -> None:
