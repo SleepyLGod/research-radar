@@ -79,7 +79,8 @@ App 使用自己的设置，不自动读取 CLI 的 `config.yaml`。
 内置模型提供[预算预设](reader-input-evidence.md)，不是服务商容量实测值。自定义模型或需要覆盖预设时，
 到「设置 → 模型与服务 → 全文阅读容量」按实际模型保存。容量不足不会截短论文；英文主题不需要配置中文写作容量。
 
-**旧版 v0.3.0b1** 使用下面的四步引导，可以返回修改。收起面板不等于退出 App；已保存的配置重启后仍在。
+下方步骤编号沿用旧版 v0.3.0b1 的四步引导。v0.4.0b1 请按上面的三步设置，后文的模型默认值和迁移说明适用于 v0.4.0b1。
+收起面板不等于退出 App；已保存的配置重启后仍在。
 尚未保存的 API key 不会作为表单草稿持久化。
 
 ### 第一步：外观与语言
@@ -116,8 +117,8 @@ npm 安装目录或常见 Homebrew／本地 bin 目录中寻找 Node；不会加
 也不会扩大整个 engine 的 PATH。找不到时，连接检查会说明缺少 Node.js。
 原生 Codex 可执行文件继续按原来的方式启动。
 
-默认 DeepSeek 模型是 `deepseek-flash`，显式开启 thinking，强度为 `high`。
-默认 verifier 是 Codex `gpt-6-luna` / `xhigh`，App 可选择「高 / high」或「极高 / xhigh」。
+**v0.4.0b1 的默认模型与迁移。** 默认精读模型是 DeepSeek `deepseek-flash`，显式开启 thinking，强度为 `high`。
+默认核验模型是 Codex `gpt-6-luna` / `xhigh`，可选推理强度取决于所选模型。
 更新后的 App 启动时会迁移原有 `gpt-5.6-luna` 核验路线，保留已选推理强度；
 自定义模型和已选 DeepSeek 核验不变。
 这不修改全局 Codex 配置，也不保证你的 Codex 账户能使用某个模型。
