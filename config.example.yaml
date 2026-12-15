@@ -51,28 +51,16 @@ model_providers:
     kind: local
 
 models:
-  scout: deepseek-flash
-  analyst: deepseek-flash
-  verifier: codex_or_openai_high_reasoning
   task_routes:
-    topic_bootstrap:
-      provider: deepseek
-      model: deepseek-flash
-    source_gist:
-      provider: deepseek
-      model: deepseek-flash
-    deep_reading:
-      provider: deepseek
-      model: deepseek-flash
-    anchor_repair:
-      provider: deepseek
-      model: deepseek-flash
-    report_localization:
-      provider: deepseek
-      model: deepseek-flash
-    verifier:
-      provider: codex
-      model: gpt-6-luna
+    # Reader, Chinese Writer and Verifier
+    deep_reading: {provider: deepseek, model: deepseek-flash}
+    report_localization: {provider: deepseek, model: deepseek-flash}
+    verifier: {provider: codex, model: gpt-6-luna}
+
+    # Independent tasks. Changing the Reader alone does not change these.
+    source_gist: {provider: deepseek, model: deepseek-flash}
+    anchor_repair: {provider: deepseek, model: deepseek-flash}
+    topic_bootstrap: {provider: deepseek, model: deepseek-flash}
 
 security:
   secret_backend: keychain

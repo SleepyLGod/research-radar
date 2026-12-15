@@ -11,6 +11,7 @@ from research_radar.analysis.cli_providers import CodexCliProvider
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.openai_compatible import OpenAICompatibleProvider
 from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.routing import TaskModelRoute
 from research_radar.application.wechat import article_draft_source_urls
 from research_radar.compose.draft import build_daily_draft
 from research_radar.config import AppConfig, parse_config
@@ -296,27 +297,10 @@ def test_provider_routes_show_daily_defaults_and_deepseek_replacement(
     )
     monkeypatch.setattr(cli, "_load_routing_config", lambda path: config)
 
-    cli.handle_provider_routes(
-        Namespace(
-            config=tmp_path / "config.yaml",
-            mode="daily",
-            provider=None,
-            model=None,
-            deepseek_provider="xiaomi",
-            gist_provider=None,
-            gist_model=None,
-            reader_provider=None,
-            reader_model=None,
-            verifier_provider=None,
-            verifier_model=None,
-            anchor_repair_provider=None,
-            anchor_repair_model=None,
-            localization_provider=None,
-            localization_model=None,
-            bootstrap_provider=None,
-            bootstrap_model=None,
-        )
-    )
+    cli.main([
+        "provider", "routes", "--config", str(tmp_path / "config.yaml"),
+        "--deepseek-provider", "xiaomi",
+    ])
 
     output = json.loads(capsys.readouterr().out)
     routes = {item["task"]: item for item in output["routes"]}
@@ -348,27 +332,12 @@ def test_provider_routes_show_task_specific_override_precedence(
     )
     monkeypatch.setattr(cli, "_load_routing_config", lambda path: config)
 
-    cli.handle_provider_routes(
-        Namespace(
-            config=tmp_path / "config.yaml",
-            mode="paper",
-            provider=None,
-            model=None,
-            deepseek_provider="xiaomi",
-            gist_provider=None,
-            gist_model=None,
-            reader_provider="deepseek",
-            reader_model=None,
-            verifier_provider="xiaomi",
-            verifier_model=None,
-            anchor_repair_provider=None,
-            anchor_repair_model=None,
-            localization_provider="codex",
-            localization_model="gpt-6.2-sol",
-            bootstrap_provider=None,
-            bootstrap_model=None,
-        )
-    )
+    cli.main([
+        "provider", "routes", "--config", str(tmp_path / "config.yaml"),
+        "--mode", "paper", "--deepseek-provider", "xiaomi",
+        "--reader-provider", "deepseek", "--verifier-provider", "xiaomi",
+        "--writer-provider", "codex", "--writer-model", "gpt-6.2-sol",
+    ])
 
     output = json.loads(capsys.readouterr().out)
     routes = {item["task"]: item for item in output["routes"]}
@@ -382,7 +351,71 @@ def test_provider_routes_show_task_specific_override_precedence(
     assert routes["report_localization"]["model"] == "gpt-6.2-sol"
 
 
-def test_invalid_model_override_cannot_silently_fall_back_to_reader() -> None:
+def test_eval_preview_matches_execution_when_only_reader_is_configured(
+    monkeypatch, capsys, tmp_path: Path,
+) -> None:
+    config = tmp_path / "routes.yaml"
+    config.write_text(
+        "topics: [{id: memory, queries: [memory]}]\n"
+        "models:\n  task_routes:\n"
+        "    deep_reading: {provider: deepseek, model: deepseek-flash}\n"
+    )
+    cli.main(["provider", "routes", "--config", str(config), "--mode", "eval"])
+    preview = {r["task"]: r for r in json.loads(capsys.readouterr().out)["routes"]}
+
+    def capture(*args, **kwargs):
+        assert kwargs["verifier"] is kwargs["reader"]
+        assert preview["verifier"]["provider"] == kwargs["verifier"].name == "deepseek"
+        assert preview["verifier"]["model"] == kwargs["verifier_model"] == "deepseek-flash"
+        return Namespace(passed=True, markdown_path=tmp_path / "unused")
+
+    monkeypatch.setattr(cli, "_secret_manager", lambda _: SecretManager(InMemorySecretBackend()))
+    monkeypatch.setattr(cli, "build_daily_connectors", lambda *a, **kw: [])
+    monkeypatch.setattr(cli, "run_topic_smoke", capture)
+    cli.main(["eval", "topics", "--config", str(config)])
+
+
+@pytest.mark.parametrize("mode", ["paper", "eval"])
+def test_invalid_configured_verifier_is_not_an_absent_route(
+    mode: str, tmp_path: Path, monkeypatch,
+) -> None:
+    def unexpected_run(*args, **kwargs) -> None:
+        pytest.fail("Invalid route must fail before research starts")
+
+    monkeypatch.setattr(cli, "run_paper_application", unexpected_run)
+    monkeypatch.setattr(cli, "build_daily_connectors", unexpected_run)
+    config = tmp_path / "routes.yaml"
+    config.write_text(
+        "topics: [{id: memory, queries: [memory]}]\n"
+        "models:\n  task_routes:\n"
+        "    deep_reading: {provider: local, model: local}\n"
+        "    verifier: {provider: custom, model: review}\n"
+    )
+    parser = cli.build_parser()
+    args = ["--config", str(config)]
+    with pytest.raises(cli.ConfigError, match="Unknown model provider: custom"):
+        cli.handle_provider_routes(parser.parse_args(["provider", "routes", "--mode", mode, *args]))
+
+    config.write_text(config.read_text() + "model_providers: {custom: {kind: openai_compatible}}\n")
+    command = (["run", "paper", "--topic", "memory", "--url", "https://example.org/paper.pdf"]
+               if mode == "paper" else ["eval", "topics"])
+    request = parser.parse_args([*command, *args, "--secret-source", "env"])
+    with pytest.raises(cli.ConfigError, match="custom requires base_url"):
+        request.handler(request)
+
+
+def test_writer_flags_preserve_legacy_schedule_arguments() -> None:
+    parser = cli.build_parser()
+    args = ["schedule", "daily-draft", "--topic", "memory", "--time", "09:00",
+            "--root", "work", "--config", "config.example.yaml", "--thumb-media-id", "example"]
+    old = parser.parse_args(args + ["--localization-provider", "codex",
+                                    "--localization-model", "gpt-6.2-sol"])
+    new = parser.parse_args(args + ["--writer-provider", "codex", "--writer-model", "gpt-6.2-sol"])
+    assert old == new
+    assert new.localization_model == "gpt-6.2-sol"
+
+
+def test_invalid_model_override_cannot_silently_fall_back_to_reader(monkeypatch) -> None:
     config = parse_config({
         "topics": [],
         "model_providers": {"codex": {"kind": "codex_cli", "reasoning_effort": "persistent"}},
@@ -391,12 +424,18 @@ def test_invalid_model_override_cannot_silently_fall_back_to_reader() -> None:
             "verifier": {"provider": "codex", "model": "gpt-6.3-astra"},
         }},
     }, require_topics=False)
-    args = Namespace(mode="paper", verifier_model="gpt-6-luna")
+    monkeypatch.setattr(cli, "_load_routing_config", lambda _: config)
+    monkeypatch.setattr(cli, "load_config", lambda _: config)
+    parser = cli.build_parser()
+    override = ["--verifier-model", "gpt-6-luna"]
     with pytest.raises(cli.ConfigError, match="reasoning_effort.*gpt-6-luna"):
-        cli._resolve_route_preview_for_task(args, config, "verifier")
+        cli.handle_provider_routes(parser.parse_args(["provider", "routes", "--mode", "paper",
+                                                     *override]))
     with pytest.raises(cli.ConfigError, match="reasoning_effort.*gpt-6-luna"):
-        cli._resolve_verifier_route(args, config, SecretManager(InMemorySecretBackend()),
-                                    fallback=cli.TaskModelRoute(None, None, "local"))
+        cli.handle_run_paper(parser.parse_args([
+            "run", "paper", "--topic", "memory", "--url", "https://example.org/paper.pdf",
+            "--language", "zh", "--secret-source", "env", *override,
+        ]))
 
 
 def test_provider_routes_unknown_provider_fails_clearly(monkeypatch, tmp_path: Path) -> None:
@@ -413,28 +452,12 @@ def test_provider_routes_unknown_provider_fails_clearly(monkeypatch, tmp_path: P
     )
     monkeypatch.setattr(cli, "_load_routing_config", lambda path: config)
 
+    args = cli.build_parser().parse_args([
+        "provider", "routes", "--mode", "paper", "--config", str(tmp_path / "config.yaml"),
+        "--reader-provider", "missing",
+    ])
     with pytest.raises(ResearchRadarError, match="Unknown model provider: missing"):
-        cli.handle_provider_routes(
-            Namespace(
-                config=tmp_path / "config.yaml",
-                mode="paper",
-                provider=None,
-                model=None,
-                deepseek_provider=None,
-                gist_provider=None,
-                gist_model=None,
-                reader_provider="missing",
-                reader_model=None,
-                verifier_provider=None,
-                verifier_model=None,
-                anchor_repair_provider=None,
-                anchor_repair_model=None,
-                localization_provider=None,
-                localization_model=None,
-                bootstrap_provider=None,
-                bootstrap_model=None,
-            )
-        )
+        cli.handle_provider_routes(args)
 
 
 def test_schedule_daily_draft_parser_defaults_to_codex_verifier() -> None:
@@ -803,7 +826,7 @@ def test_provider_probe_outputs_success_diagnostics(
     monkeypatch.setattr(
         cli,
         "resolve_task_route",
-        lambda *args, **kwargs: cli.TaskModelRoute(
+        lambda *args, **kwargs: TaskModelRoute(
             provider=FakeProvider(),
             model="mimo-v2.5-pro",
             provider_name="xiaomi",
@@ -865,7 +888,7 @@ def test_provider_probe_accepts_custom_named_provider(
     monkeypatch.setattr(
         cli,
         "resolve_task_route",
-        lambda *args, **kwargs: cli.TaskModelRoute(
+        lambda *args, **kwargs: TaskModelRoute(
             provider=FakeProvider(),
             model="moonshot-model",
             provider_name="kimi",
@@ -916,7 +939,7 @@ def test_provider_probe_validates_json_response(
     monkeypatch.setattr(
         cli,
         "resolve_task_route",
-        lambda *args, **kwargs: cli.TaskModelRoute(
+        lambda *args, **kwargs: TaskModelRoute(
             provider=FakeProvider(),
             model="mimo-v2.5-pro",
             provider_name="xiaomi",
@@ -967,7 +990,7 @@ def test_provider_probe_reports_response_char_count(
     monkeypatch.setattr(
         cli,
         "resolve_task_route",
-        lambda *args, **kwargs: cli.TaskModelRoute(
+        lambda *args, **kwargs: TaskModelRoute(
             provider=FakeProvider(),
             model="mimo-v2.5-pro",
             provider_name="xiaomi",
@@ -1020,7 +1043,7 @@ def test_provider_probe_outputs_redacted_failure_diagnostics(
     monkeypatch.setattr(
         cli,
         "resolve_task_route",
-        lambda *args, **kwargs: cli.TaskModelRoute(
+        lambda *args, **kwargs: TaskModelRoute(
             provider=FakeProvider(),
             model="mimo-v2.5-pro",
             provider_name="xiaomi",

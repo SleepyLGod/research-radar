@@ -302,6 +302,9 @@ Common switches:
 # Only switch the paper reader.
 uv run research-radar run paper ... --reader-provider kimi --reader-model <model>
 
+# Current source: switch only the Chinese Writer. The older --localization-* names still work.
+uv run research-radar run paper ... --language zh --writer-provider codex --writer-model gpt-6.2-sol
+
 # Let Xiaomi handle tasks that are configured for DeepSeek.
 uv run research-radar run daily ... --deepseek-provider xiaomi
 
@@ -309,8 +312,9 @@ uv run research-radar run daily ... --deepseek-provider xiaomi
 uv run research-radar run daily ... --provider qwen --model <model>
 ```
 
-Task-specific overrides win over `--deepseek-provider`, and both win over the configured default
-routes.
+Choose a provider per task first, then the global `--provider`, then the configured provider
+(with `--deepseek-provider` replacing DeepSeek). A task-specific model overrides the model,
+not the provider. Use both role flags when switching to a different provider/model pair.
 
 Preview the effect before running:
 

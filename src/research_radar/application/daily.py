@@ -89,7 +89,7 @@ def run_daily_application(
     if task_routes is None:
         gist = _resolve_route(config, secret_manager, "source_gist", options, cancellation_event)
         reader = _reader_route(config, secret_manager, options, cancellation_event)
-        anchor = _optional_route(
+        anchor = _resolve_route(
             config, secret_manager, "anchor_repair", options, cancellation_event,
         )
         localization = _localization_route(
@@ -156,7 +156,7 @@ def _resolve_route(
     options: DailyRunOptions,
     cancellation_event: Event | None = None,
 ) -> TaskModelRoute:
-    provider, model = _task_override(options.routes, task)
+    provider, model = task_override(options.routes, task)
     return resolve_task_route(
         config,
         manager,
@@ -182,22 +182,6 @@ def _reader_route(
     return _resolve_route(config, manager, "deep_reading", options, cancellation_event)
 
 
-def _optional_route(
-    config: AppConfig,
-    manager: SecretManager,
-    task: str,
-    options: DailyRunOptions,
-    cancellation_event: Event | None = None,
-) -> TaskModelRoute:
-    provider, model = _task_override(options.routes, task)
-    try:
-        return _resolve_route(config, manager, task, options, cancellation_event)
-    except ConfigError:
-        if provider or model or options.routes.provider:
-            raise
-        return TaskModelRoute(provider=None, model=None, provider_name="local")
-
-
 def _localization_route(
     config: AppConfig,
     manager: SecretManager,
@@ -207,10 +191,11 @@ def _localization_route(
 ) -> TaskModelRoute:
     if language != "zh":
         return TaskModelRoute(provider=None, model=None, provider_name="local")
-    return _optional_route(config, manager, "report_localization", options, cancellation_event)
+    return _resolve_route(config, manager, "report_localization", options, cancellation_event)
 
 
-def _task_override(routes: ProviderOverrides, task: str) -> tuple[str | None, str | None]:
+def task_override(routes: ProviderOverrides, task: str) -> tuple[str | None, str | None]:
+    """Return the explicit provider and model overrides for a research task."""
     names = {
         "source_gist": (routes.gist_provider, routes.gist_model),
         "deep_reading": (routes.reader_provider, routes.reader_model),

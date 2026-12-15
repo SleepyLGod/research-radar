@@ -8,21 +8,20 @@ import json
 import os
 import shutil
 import sys
+from collections.abc import Callable
+from dataclasses import fields
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from research_radar.analysis.routing import (
-    TaskModelRoute,
-    TaskRoutePreview,
-    resolve_task_route,
-    resolve_task_route_preview,
-)
+from research_radar.analysis.routing import resolve_task_route, resolve_task_route_preview
 from research_radar.application.daily import (
     DailyRunOptions,
     ProviderOverrides,
     build_daily_connectors,
     run_daily_application,
+    task_override,
 )
 from research_radar.application.email import EmailDeliveryOptions, publish_email_application
 from research_radar.application.paper import run_paper_application
@@ -69,6 +68,15 @@ from research_radar.topic_bootstrap import (
     render_topic_draft_yaml,
     write_topic_draft,
 )
+
+_PAPER_TASKS = ("deep_reading", "anchor_repair", "verifier", "report_localization")
+_DAILY_TASKS = ("source_gist", *_PAPER_TASKS)
+_COMMAND_TASKS = {
+    "daily": _DAILY_TASKS,
+    "paper": _PAPER_TASKS,
+    "eval": _DAILY_TASKS,
+    "topic-bootstrap": ("topic_bootstrap",),
+}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -167,11 +175,11 @@ def build_parser() -> argparse.ArgumentParser:
     provider_routes.add_argument("--config", type=Path, default=Path("config.yaml"))
     provider_routes.add_argument(
         "--mode",
-        choices=["daily", "paper", "eval", "topic-bootstrap"],
+        choices=tuple(_COMMAND_TASKS),
         default="daily",
         help="Route set to inspect.",
     )
-    _add_provider_route_override_arguments(provider_routes)
+    _add_route_arguments(provider_routes, (*_DAILY_TASKS, "topic_bootstrap"))
     provider_routes.set_defaults(handler=handle_provider_routes)
     provider_probe = provider_subparsers.add_parser(
         "probe",
@@ -215,31 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
     topic_bootstrap.add_argument("--root", type=Path, default=Path.cwd())
     topic_bootstrap.add_argument("--output", type=Path, default=None)
     topic_bootstrap.add_argument("--language", choices=["en", "zh"], default="en")
-    topic_bootstrap.add_argument(
-        "--provider",
-        default=None,
-        help="Compatibility default provider for the bootstrap task.",
-    )
-    topic_bootstrap.add_argument(
-        "--model",
-        default=None,
-        help="Compatibility default model for the bootstrap task.",
-    )
-    topic_bootstrap.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    topic_bootstrap.add_argument(
-        "--bootstrap-provider",
-        default=None,
-        help="Provider instance for topic bootstrap.",
-    )
-    topic_bootstrap.add_argument(
-        "--bootstrap-model",
-        default=None,
-        help="Model for topic bootstrap.",
-    )
+    _add_route_arguments(topic_bootstrap, _COMMAND_TASKS["topic-bootstrap"])
     topic_bootstrap.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -272,50 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         help="Maximum relevant sources to ingest and deep-read with the selected provider.",
     )
-    daily.add_argument(
-        "--provider",
-        default=None,
-        help="Compatibility default provider for all model-backed daily tasks.",
-    )
-    daily.add_argument(
-        "--model",
-        default=None,
-        help="Compatibility default model for all model-backed daily tasks.",
-    )
-    daily.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    daily.add_argument("--gist-provider", default=None, help="Provider instance for source gists.")
-    daily.add_argument("--gist-model", default=None, help="Model for source gists.")
-    daily.add_argument(
-        "--reader-provider",
-        default=None,
-        help="Provider instance for deep reading.",
-    )
-    daily.add_argument("--reader-model", default=None, help="Model for deep reading.")
-    daily.add_argument(
-        "--verifier-provider",
-        default=None,
-        help="Provider instance for verification.",
-    )
-    daily.add_argument(
-        "--verifier-model",
-        default=None,
-        help="Model for claim verification.",
-    )
-    daily.add_argument(
-        "--anchor-repair-provider",
-        default=None,
-        help="Provider instance for quote-only anchor repair.",
-    )
-    daily.add_argument(
-        "--anchor-repair-model",
-        default=None,
-        help="Model for quote-only anchor repair.",
-    )
-    _add_localization_arguments(daily)
+    _add_route_arguments(daily, _DAILY_TASKS)
     daily.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -346,48 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     paper.add_argument("--url", required=True)
     paper.add_argument("--config", type=Path, default=Path("config.yaml"))
     paper.add_argument("--root", type=Path, default=Path.cwd())
-    paper.add_argument(
-        "--provider",
-        default=None,
-        help="Compatibility default provider for paper reading and verification.",
-    )
-    paper.add_argument(
-        "--model",
-        default=None,
-        help="Compatibility default model for paper reading and verification.",
-    )
-    paper.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    paper.add_argument(
-        "--reader-provider",
-        default=None,
-        help="Provider instance for paper reading.",
-    )
-    paper.add_argument("--reader-model", default=None, help="Model for paper reading.")
-    paper.add_argument(
-        "--verifier-provider",
-        default=None,
-        help="Provider instance for verification.",
-    )
-    paper.add_argument(
-        "--verifier-model",
-        default=None,
-        help="Model for claim verification.",
-    )
-    paper.add_argument(
-        "--anchor-repair-provider",
-        default=None,
-        help="Provider instance for quote-only anchor repair.",
-    )
-    paper.add_argument(
-        "--anchor-repair-model",
-        default=None,
-        help="Model for quote-only anchor repair.",
-    )
-    _add_localization_arguments(paper)
+    _add_route_arguments(paper, _PAPER_TASKS)
     paper.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -449,54 +349,7 @@ def build_parser() -> argparse.ArgumentParser:
             "with a fit warning; 0 disables the budget."
         ),
     )
-    eval_topics.add_argument(
-        "--provider",
-        default=None,
-        help="Compatibility default provider for all model-backed eval tasks.",
-    )
-    eval_topics.add_argument(
-        "--model",
-        default=None,
-        help="Compatibility default model for all model-backed eval tasks.",
-    )
-    eval_topics.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    eval_topics.add_argument(
-        "--gist-provider",
-        default=None,
-        help="Provider instance for source gists.",
-    )
-    eval_topics.add_argument("--gist-model", default=None, help="Model for source gists.")
-    eval_topics.add_argument(
-        "--reader-provider",
-        default=None,
-        help="Provider instance for deep reading.",
-    )
-    eval_topics.add_argument("--reader-model", default=None, help="Model for deep reading.")
-    eval_topics.add_argument(
-        "--verifier-provider",
-        default=None,
-        help="Provider instance for verification.",
-    )
-    eval_topics.add_argument(
-        "--verifier-model",
-        default=None,
-        help="Model for claim verification.",
-    )
-    eval_topics.add_argument(
-        "--anchor-repair-provider",
-        default=None,
-        help="Provider instance for quote-only anchor repair.",
-    )
-    eval_topics.add_argument(
-        "--anchor-repair-model",
-        default=None,
-        help="Model for quote-only anchor repair.",
-    )
-    _add_localization_arguments(eval_topics)
+    _add_route_arguments(eval_topics, _COMMAND_TASKS["eval"])
     eval_topics.add_argument(
         "--secret-source",
         choices=["keychain", "env"],
@@ -677,44 +530,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use the local model-call cache for repeated scheduled runs.",
     )
-    daily_draft.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    daily_draft.add_argument(
-        "--gist-provider",
-        default=None,
-        help="Provider instance for source gists.",
-    )
-    daily_draft.add_argument("--gist-model", default=None, help="Model for source gists.")
-    daily_draft.add_argument(
-        "--reader-provider",
-        default=None,
-        help="Provider instance for deep reading.",
-    )
-    daily_draft.add_argument("--reader-model", default=None, help="Model for deep reading.")
-    daily_draft.add_argument(
-        "--verifier-provider",
-        default="codex",
-        help="Provider instance for verification.",
-    )
-    daily_draft.add_argument(
-        "--verifier-model",
-        default=None,
-        help="Model for claim verification.",
-    )
-    daily_draft.add_argument(
-        "--anchor-repair-provider",
-        default=None,
-        help="Provider instance for quote-only anchor repair.",
-    )
-    daily_draft.add_argument(
-        "--anchor-repair-model",
-        default=None,
-        help="Model for quote-only anchor repair.",
-    )
-    _add_localization_arguments(daily_draft)
+    _add_route_arguments(daily_draft, _DAILY_TASKS, scheduled=True)
     daily_draft.add_argument(
         "--publish-dry-run",
         action="store_true",
@@ -757,54 +573,38 @@ def _non_negative_float(value: str) -> float:
     return parsed
 
 
-def _add_localization_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--localization-provider",
-        help="Provider for the Chinese Writer and report localization (report_localization).",
-    )
-    parser.add_argument(
-        "--localization-model",
-        help="Writer model on that provider. Does not change the Reader or Verifier.",
-    )
+def _add_route_arguments(
+    parser: argparse.ArgumentParser, tasks: tuple[str, ...], *, scheduled: bool = False,
+) -> None:
+    """Expose only the model overrides supported by this command."""
+    roles = parser.add_argument_group("Research models")
+    if "deep_reading" in tasks:
+        roles.add_argument("--reader-provider", help="Provider for deep reading.")
+        roles.add_argument("--reader-model", help="Reader model.")
+        roles.add_argument("--writer-provider", "--localization-provider",
+                           dest="localization_provider", metavar="PROVIDER",
+                           help="Provider for Chinese writing and localization.")
+        roles.add_argument("--writer-model", "--localization-model",
+                           dest="localization_model", metavar="MODEL", help="Chinese Writer model.")
+        roles.add_argument("--verifier-provider", help="Provider for verification.")
+        roles.add_argument("--verifier-model", help="Verifier model.")
+    if scheduled:
+        parser.set_defaults(verifier_provider="codex")
+    if "topic_bootstrap" in tasks:
+        roles.add_argument("--bootstrap-provider", help="Provider for topic setup.")
+        roles.add_argument("--bootstrap-model", help="Model for topic setup.")
 
-
-def _add_provider_route_override_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add route override flags shared by provider route inspection."""
-
-    parser.add_argument("--provider", default=None, help="Compatibility default provider.")
-    parser.add_argument("--model", default=None, help="Compatibility default model.")
-    parser.add_argument(
-        "--deepseek-provider",
-        default=None,
-        help="Provider instance to use for tasks configured on DeepSeek.",
-    )
-    parser.add_argument("--gist-provider", default=None, help="Provider instance for source gists.")
-    parser.add_argument("--gist-model", default=None, help="Model for source gists.")
-    parser.add_argument("--reader-provider", default=None, help="Provider instance for reading.")
-    parser.add_argument("--reader-model", default=None, help="Model for reading.")
-    parser.add_argument(
-        "--verifier-provider",
-        default=None,
-        help="Provider instance for verification.",
-    )
-    parser.add_argument("--verifier-model", default=None, help="Model for verification.")
-    parser.add_argument(
-        "--anchor-repair-provider",
-        default=None,
-        help="Provider instance for quote-only anchor repair.",
-    )
-    parser.add_argument(
-        "--anchor-repair-model",
-        default=None,
-        help="Model for quote-only anchor repair.",
-    )
-    _add_localization_arguments(parser)
-    parser.add_argument(
-        "--bootstrap-provider",
-        default=None,
-        help="Provider instance for topic bootstrap.",
-    )
-    parser.add_argument("--bootstrap-model", default=None, help="Model for topic bootstrap.")
+    advanced = parser.add_argument_group("Auxiliary tasks and compatibility overrides")
+    if "source_gist" in tasks:
+        advanced.add_argument("--gist-provider", help="Provider for source summaries.")
+        advanced.add_argument("--gist-model", help="Model for source summaries.")
+    if "anchor_repair" in tasks:
+        advanced.add_argument("--anchor-repair-provider", help="Provider for quote repair.")
+        advanced.add_argument("--anchor-repair-model", help="Model for quote repair.")
+    if not scheduled:
+        advanced.add_argument("--provider", help="Default provider across tasks.")
+        advanced.add_argument("--model", help="Default model with --provider.")
+    advanced.add_argument("--deepseek-provider", help="Replace the configured DeepSeek provider.")
 
 
 def handle_init(args: argparse.Namespace) -> None:
@@ -903,8 +703,8 @@ def handle_provider_routes(args: argparse.Namespace) -> None:
 
     config = _load_routing_config(args.config)
     routes = []
-    for task_name in _provider_route_tasks(args.mode):
-        preview = _resolve_route_preview_for_task(args, config, task_name)
+    previews = _command_routes(args, args.mode, config, resolve_task_route_preview)
+    for task_name, preview in previews.items():
         provider_config = config.model_providers.get(preview.provider_name)
         routes.append(
             {
@@ -983,26 +783,10 @@ def handle_topic_bootstrap(args: argparse.Namespace) -> None:
         _load_env_file(args.env_file)
     config = _load_routing_config(getattr(args, "config", Path("config.yaml")))
     manager = _secret_manager(args.secret_source)
-    global_provider = getattr(args, "provider", None)
-    if (
-        global_provider is None
-        and getattr(args, "bootstrap_provider", None) is None
-        and getattr(args, "bootstrap_model", None) is None
-        and getattr(args, "deepseek_provider", None) is None
-        and getattr(args, "model", None) is None
-    ):
-        global_provider = "local"
-    route = resolve_task_route(
-        config,
-        manager,
-        "topic_bootstrap",
-        provider_override=getattr(args, "bootstrap_provider", None),
-        model_override=getattr(args, "bootstrap_model", None),
-        global_provider=global_provider,
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=True,
+    routes = _command_routes(
+        args, "topic-bootstrap", config, partial(resolve_task_route, secrets=manager),
     )
+    route = routes["topic_bootstrap"]
     topic = bootstrap_topic_draft(
         args.topic,
         language=args.language,
@@ -1026,7 +810,9 @@ def handle_run_daily(args: argparse.Namespace) -> None:
         raise ResearchRadarError("--deep-limit cannot be negative.")
     config = load_config(args.config)
     if args.deep_limit > 0:
-        reader = _resolve_route_preview(args, config, "deep_reading", default_local=True)
+        reader = resolve_task_route_preview(
+            config, "deep_reading", **_route_options(args, "deep_reading", "daily")
+        )
         if (
             reader.model is not None
             and reader.model not in config.model_providers[reader.provider_name].reader_contexts
@@ -1048,21 +834,7 @@ def handle_run_daily(args: argparse.Namespace) -> None:
             deep_limit=args.deep_limit,
             language=getattr(args, "language", None),
             model_cache=bool(getattr(args, "model_cache", False)),
-            routes=ProviderOverrides(
-                provider=getattr(args, "provider", None),
-                model=getattr(args, "model", None),
-                deepseek_provider=getattr(args, "deepseek_provider", None),
-                gist_provider=getattr(args, "gist_provider", None),
-                gist_model=getattr(args, "gist_model", None),
-                reader_provider=getattr(args, "reader_provider", None),
-                reader_model=getattr(args, "reader_model", None),
-                verifier_provider=getattr(args, "verifier_provider", None),
-                verifier_model=getattr(args, "verifier_model", None),
-                anchor_repair_provider=getattr(args, "anchor_repair_provider", None),
-                anchor_repair_model=getattr(args, "anchor_repair_model", None),
-                localization_provider=getattr(args, "localization_provider", None),
-                localization_model=getattr(args, "localization_model", None),
-            ),
+            routes=_overrides(args),
         ),
         config,
         manager,
@@ -1082,30 +854,13 @@ def handle_run_paper(args: argparse.Namespace) -> None:
     config = load_config(args.config)
     manager = _secret_manager(args.secret_source)
     report_language = _report_language_for_topic(args, config)
-    reader_route = resolve_task_route(
-        config,
-        manager,
-        "deep_reading",
-        provider_override=getattr(args, "reader_provider", None),
-        model_override=getattr(args, "reader_model", None),
-        global_provider=getattr(args, "provider", None),
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=False,
-    )
-    verifier_route = _resolve_verifier_route(args, config, manager, fallback=reader_route)
-    anchor_repair_route = _resolve_anchor_repair_route(args, config, manager)
-    localization_route = _resolve_localization_route(
-        args,
-        config,
-        manager,
-        report_language=report_language,
+    routes = _command_routes(
+        args, "paper", config, partial(resolve_task_route, secrets=manager),
+        writer=report_language == "zh",
     )
     run_dir = run_paper_application(
         args.root, config, args.topic, args.url, language=report_language,
-        model_cache=getattr(args, "model_cache", False),
-        routes={"deep_reading": reader_route, "verifier": verifier_route,
-                "anchor_repair": anchor_repair_route, "report_localization": localization_route},
+        model_cache=getattr(args, "model_cache", False), routes=routes,
     )
     print(f"Created paper run: {run_dir}")
 
@@ -1117,52 +872,12 @@ def handle_eval_topics(args: argparse.Namespace) -> None:
         _load_env_file(args.env_file)
     config = load_config(args.config)
     manager = _secret_manager(args.secret_source)
-    gist_route = resolve_task_route(
-        config,
-        manager,
-        "source_gist",
-        provider_override=getattr(args, "gist_provider", None),
-        model_override=getattr(args, "gist_model", None),
-        global_provider=getattr(args, "provider", None),
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=True,
+    routes = _command_routes(
+        args, "eval", config, partial(resolve_task_route, secrets=manager),
+        writer=getattr(args, "language", None) == "zh",
     )
-    reader_route = resolve_task_route(
-        config,
-        manager,
-        "deep_reading",
-        provider_override=getattr(args, "reader_provider", None),
-        model_override=getattr(args, "reader_model", None),
-        global_provider=getattr(args, "provider", None),
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=False,
-    )
-    verifier_route = _resolve_verifier_route(args, config, manager, fallback=reader_route)
-    anchor_repair_route = _resolve_anchor_repair_route(args, config, manager)
-    report_language = getattr(args, "language", None)
-    localization_route = _resolve_localization_route(
-        args,
-        config,
-        manager,
-        report_language=report_language,
-    )
-    gist_route = _maybe_cached_route(gist_route, args.root, "source_gist", args)
-    reader_route = _maybe_cached_route(reader_route, args.root, "deep_reading", args)
-    verifier_route = _maybe_cached_route(verifier_route, args.root, "verifier", args)
-    anchor_repair_route = _maybe_cached_route(
-        anchor_repair_route,
-        args.root,
-        "anchor_repair",
-        args,
-    )
-    localization_route = _maybe_cached_route(
-        localization_route,
-        args.root,
-        "report_localization",
-        args,
-    )
+    if getattr(args, "model_cache", False):
+        routes = {task: route.cached(args.root, task) for task, route in routes.items()}
     connectors = build_daily_connectors(
         config,
         manager,
@@ -1172,16 +887,16 @@ def handle_eval_topics(args: argparse.Namespace) -> None:
         args.root,
         config,
         connectors,
-        gist_provider=gist_route.provider,
-        gist_model=gist_route.model,
-        reader=reader_route.provider,
-        reader_model=reader_route.model,
-        verifier=verifier_route.provider,
-        verifier_model=verifier_route.model,
-        anchor_repair_provider=anchor_repair_route.provider,
-        anchor_repair_model=anchor_repair_route.model,
-        localizer=localization_route.provider,
-        localization_model=localization_route.model,
+        gist_provider=routes["source_gist"].provider,
+        gist_model=routes["source_gist"].model,
+        reader=routes["deep_reading"].provider,
+        reader_model=routes["deep_reading"].model,
+        verifier=routes["verifier"].provider,
+        verifier_model=routes["verifier"].model,
+        anchor_repair_provider=routes["anchor_repair"].provider,
+        anchor_repair_model=routes["anchor_repair"].model,
+        localizer=routes["report_localization"].provider,
+        localization_model=routes["report_localization"].model,
         specs=select_topic_specs(args.topics),
         limit=args.limit,
         deep_limit=args.deep_limit,
@@ -1507,99 +1222,53 @@ def _provider_secret_status(
     return "present"
 
 
-def _provider_route_tasks(mode: str) -> list[str]:
-    if mode == "daily":
-        return [
-            "source_gist",
-            "deep_reading",
-            "anchor_repair",
-            "verifier",
-            "report_localization",
-        ]
-    if mode == "paper":
-        return ["deep_reading", "anchor_repair", "verifier", "report_localization"]
-    if mode == "eval":
-        return [
-            "source_gist",
-            "deep_reading",
-            "anchor_repair",
-            "verifier",
-            "report_localization",
-        ]
-    if mode == "topic-bootstrap":
-        return ["topic_bootstrap"]
-    raise ResearchRadarError(f"Unsupported provider route mode: {mode}")
+def _overrides(args: argparse.Namespace) -> ProviderOverrides:
+    return ProviderOverrides(**{
+        field.name: getattr(args, field.name, None) for field in fields(ProviderOverrides)
+    })
 
 
-def _resolve_route_preview_for_task(
-    args: argparse.Namespace,
-    config: AppConfig,
-    task_name: str,
-) -> TaskRoutePreview:
-    if task_name == "verifier" and args.mode == "paper":
-        reader_preview = _resolve_route_preview_for_task(args, config, "deep_reading")
-        try:
-            return _resolve_route_preview(args, config, task_name, default_local=False)
-        except ConfigError:
-            if _has_route_override(args, task_name):
-                raise
-            return reader_preview
-    return _resolve_route_preview(
-        args,
-        config,
-        task_name,
-        default_local=args.mode != "paper" or task_name != "deep_reading",
-    )
-
-
-def _resolve_route_preview(
-    args: argparse.Namespace,
-    config: AppConfig,
-    task_name: str,
-    *,
-    default_local: bool,
-) -> TaskRoutePreview:
-    provider_attr, model_attr = _route_override_attrs(task_name)
+def _route_options(args: argparse.Namespace, task: str, mode: str) -> dict[str, Any]:
+    if task == "topic_bootstrap":
+        provider, model = args.bootstrap_provider, args.bootstrap_model
+    else:
+        provider, model = task_override(_overrides(args), task)
     global_provider = getattr(args, "provider", None)
-    if (
-        task_name == "topic_bootstrap"
-        and global_provider is None
-        and getattr(args, provider_attr, None) is None
-        and getattr(args, model_attr, None) is None
-        and getattr(args, "deepseek_provider", None) is None
-        and getattr(args, "model", None) is None
+    global_model = getattr(args, "model", None)
+    replacement = getattr(args, "deepseek_provider", None)
+    if task == "topic_bootstrap" and all(
+        value is None for value in (provider, model, global_provider, global_model, replacement)
     ):
         global_provider = "local"
-    return resolve_task_route_preview(
-        config,
-        task_name,
-        provider_override=getattr(args, provider_attr, None),
-        model_override=getattr(args, model_attr, None),
-        global_provider=global_provider,
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=default_local,
-    )
-
-
-def _has_route_override(args: argparse.Namespace, task_name: str) -> bool:
-    names = ("provider", *_route_override_attrs(task_name))
-    return any(getattr(args, name, None) for name in names)
-
-
-def _route_override_attrs(task_name: str) -> tuple[str, str]:
-    attrs = {
-        "source_gist": ("gist_provider", "gist_model"),
-        "deep_reading": ("reader_provider", "reader_model"),
-        "anchor_repair": ("anchor_repair_provider", "anchor_repair_model"),
-        "verifier": ("verifier_provider", "verifier_model"),
-        "report_localization": ("localization_provider", "localization_model"),
-        "topic_bootstrap": ("bootstrap_provider", "bootstrap_model"),
+    return {
+        "provider_override": provider,
+        "model_override": model,
+        "global_provider": global_provider,
+        "global_model": global_model,
+        "provider_replacements": {"deepseek": replacement} if replacement is not None else None,
+        "default_local": mode == "daily" or task not in {"deep_reading", "verifier"},
     }
-    try:
-        return attrs[task_name]
-    except KeyError as exc:
-        raise ResearchRadarError(f"Unsupported routed task: {task_name}") from exc
+
+
+def _command_routes[T](
+    args: argparse.Namespace, mode: str, config: AppConfig, resolve: Callable[..., T],
+    *, writer: bool = True,
+) -> dict[str, T]:
+    """Apply the same task choices to offline previews and executable routes."""
+    routes: dict[str, T] = {}
+    for task in _COMMAND_TASKS[mode]:
+        if task == "report_localization" and not writer:
+            routes[task] = resolve(config, task_name=task, provider_override="local")
+            continue
+        options = _route_options(args, task, mode)
+        if (task == "verifier" and mode in {"paper", "eval"}
+                and task not in config.models.task_routes
+                and not (options["provider_override"] or options["model_override"]
+                         or options["global_provider"])):
+            routes[task] = routes["deep_reading"]
+        else:
+            routes[task] = resolve(config, task_name=task, **options)
+    return routes
 
 
 def _probe_diagnostics(exc: ResearchRadarError) -> dict[str, object]:
@@ -1632,122 +1301,11 @@ def _load_routing_config(path: Path) -> AppConfig:
     )
 
 
-def _resolve_daily_reader_route(
-    args: argparse.Namespace,
-    config: AppConfig,
-    manager: SecretManager,
-) -> TaskModelRoute:
-    if args.deep_limit <= 0:
-        return TaskModelRoute(provider=None, model=None, provider_name="local")
-    return resolve_task_route(
-        config,
-        manager,
-        "deep_reading",
-        provider_override=getattr(args, "reader_provider", None),
-        model_override=getattr(args, "reader_model", None),
-        global_provider=getattr(args, "provider", None),
-        global_model=getattr(args, "model", None),
-        provider_replacements=_deepseek_provider_replacements(args),
-        default_local=True,
-    )
-
-
-def _resolve_verifier_route(
-    args: argparse.Namespace,
-    config: AppConfig,
-    manager: SecretManager,
-    *,
-    fallback: TaskModelRoute,
-) -> TaskModelRoute:
-    try:
-        return resolve_task_route(
-            config,
-            manager,
-            "verifier",
-            provider_override=getattr(args, "verifier_provider", None),
-            model_override=getattr(args, "verifier_model", None),
-            global_provider=getattr(args, "provider", None),
-            global_model=getattr(args, "model", None),
-            provider_replacements=_deepseek_provider_replacements(args),
-            default_local=False,
-        )
-    except ConfigError:
-        if _has_route_override(args, "verifier"):
-            raise
-        return fallback
-
-
-def _resolve_anchor_repair_route(
-    args: argparse.Namespace,
-    config: AppConfig,
-    manager: SecretManager,
-) -> TaskModelRoute:
-    try:
-        return resolve_task_route(
-            config,
-            manager,
-            "anchor_repair",
-            provider_override=getattr(args, "anchor_repair_provider", None),
-            model_override=getattr(args, "anchor_repair_model", None),
-            global_provider=getattr(args, "provider", None),
-            global_model=getattr(args, "model", None),
-            provider_replacements=_deepseek_provider_replacements(args),
-            default_local=True,
-        )
-    except ConfigError:
-        if _has_route_override(args, "anchor_repair"):
-            raise
-        return TaskModelRoute(provider=None, model=None, provider_name="local")
-
-
-def _resolve_localization_route(
-    args: argparse.Namespace,
-    config: AppConfig,
-    manager: SecretManager,
-    *,
-    report_language: str | None,
-) -> TaskModelRoute:
-    if report_language != "zh":
-        return TaskModelRoute(provider=None, model=None, provider_name="local")
-    try:
-        return resolve_task_route(
-            config,
-            manager,
-            "report_localization",
-            provider_override=getattr(args, "localization_provider", None),
-            model_override=getattr(args, "localization_model", None),
-            global_provider=getattr(args, "provider", None),
-            global_model=getattr(args, "model", None),
-            provider_replacements=_deepseek_provider_replacements(args),
-            default_local=True,
-        )
-    except ConfigError:
-        if _has_route_override(args, "report_localization"):
-            raise
-        return TaskModelRoute(provider=None, model=None, provider_name="local")
-
-
-def _deepseek_provider_replacements(args: argparse.Namespace) -> dict[str, str] | None:
-    replacement = getattr(args, "deepseek_provider", None)
-    if replacement is None:
-        return None
-    return {"deepseek": replacement}
-
-
 def _report_language_for_topic(args: argparse.Namespace, config: AppConfig) -> str:
     override = getattr(args, "language", None)
     if override:
         return override
     return config.topic(args.topic).report_language
-
-
-def _maybe_cached_route(
-    route: TaskModelRoute,
-    root: Path,
-    task_name: str,
-    args: argparse.Namespace,
-) -> TaskModelRoute:
-    return route.cached(root, task_name) if getattr(args, "model_cache", False) else route
 
 
 def _load_env_file(path: Path) -> None:
