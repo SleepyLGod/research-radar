@@ -7,7 +7,35 @@ drive the research model.
 
 ## Current State
 
-**PR #3 review handoff (2026-12-12).** The source branch covers research and publication,
+**2026-12-15 checkpoint.** PR #3 merged on December 12. The 14 subsequent commits through
+`af0d5d4` are on the development branch, not part of that merge. No new beta was released.
+
+- **Stage 1 implemented:** shared model budget presets, onboarding and new-topic creation,
+  topic schedules with explicit delivery choices, and grouped settings. A planning preset
+  is not a measurement of the provider's context window.
+- **Stage 2 implemented:** single-paper reading from links or local PDFs, shared topic
+  navigation, indexed report previews, and direct paper navigation from the overview.
+  The reader supports side-by-side evidence when space permits.
+- **Mixed Chinese dailies (offline):** the App can open the final-reviewed subset as
+  partial and local only. The six saved papers across two topics were replayed with one
+  simulated omission at a time. The remaining text, citations and evidence matched;
+  MemGuide separately exercised two inline tables. These are display checks, not evidence
+  that the original runs failed or that a model made better decisions.
+- **Agent Memory (live, before the table fixes):** the App stopped at local verification
+  input estimation, not a provider rejection. An isolated continuation with larger batches
+  reused both readings. Neither paper qualified for the daily report. The separate partial
+  briefs retained 10/41 proposed comparisons for Beyond Recall and 7/14 for MemoryArena.
+- **Table evidence (offline):** 19 more Beyond Recall facts became eligible for review,
+  not approved. PDFKit and Poppler agreed on row, column and value for 237 cells in Beyond
+  Recall and 188 in MemoryArena. The latter's four blank cells remain absent; its incomplete
+  grid informs reading, not direct comparison approval. Old model decisions were not reused
+  for changed bindings.
+- **Still open:** live impact of the table fixes, a normal App report, manual desktop checks and
+  Stage 3A CLI cleanup. See [execution order](#near-term-execution-order).
+
+### Historical PR #3 handoff
+
+**2026-12-12.** The source branch covers research and publication,
 the native reader and topic workspace, and model configuration. It does not replace the
 published v0.3.0b1 App/DMG. Earlier dated checkpoints below describe their own revisions.
 
@@ -190,11 +218,12 @@ where the result may not generalize?
   exact-model budgets, persistence and bilingual layouts. Defaults unchanged. Catalog
   availability is not live account verification. Inherited and overridden efforts are checked
   against the selected built-in model. The three-model combination has not been run end to end.
-- **Daily partial reading (open decision):** should verified papers be readable locally when
-  another paper lacks mandatory experimental evidence or conditions? Keep the current daily
-  failure and delivery rules for now. A mixed run may leave a local-only review preview;
-  it is not a registered App report or a delivery candidate. Single-paper partial output
-  does not grant daily publication approval.
+- **Daily partial reading (decided 2026-12-15):** for Chinese structured readings, exclude a
+  paper missing comparison evidence, experimental scope or required final coverage, including
+  a paper with no approved prose even when it has no required comparison. The App
+  indexes surviving reviewed papers as a local partial report with the omissions explained.
+  No publication draft, delivery retry or source-history advance. No surviving reading means
+  failure. CLI publication behavior is unchanged. See [publication rules](chinese-publication.md).
 - **Writer follow-up:** the [MemGuide comparison](chinese-publication.md#research-brief-v2)
   used pre-review drafts. On the next fresh reading, check whether the Reader selects baseline
   qualifications alongside the result and whether the final prose explains the contrast without
@@ -1701,13 +1730,15 @@ alone is not treated as proof that the frozen research engine can produce a repo
 
 ## Near-Term Execution Order
 
-1. Review PR #3 against the source and upgrade notes above. Fix only confirmed regressions.
-   Do not require a complete report for every historical sample before merging.
-2. Before a new beta, check the native reading flow with physical input, VoiceOver, display
-   changes, accessibility appearance and focus return. Decide separately whether fresh
-   normal-configuration CLI/App evidence is needed. Agree routes and budget before any live run;
-   byte estimates are not measured token counts. Packaging and publication need separate approval.
-3. Keep the daily partial-report decision, the LOTUS c35 table mapping and the four DocETL
-   comparisons separate from review. Revisit missing evidence when it affects a research decision.
+1. Check the verification input estimate before any new live test. With separate approval,
+   compare fresh readings of the same two PDFs against the saved results, without discovery
+   or delivery. Check which comparisons have correct evidence, not just how many survive.
+   This does not replace opening a normal daily from the overview, checking its sources
+   and reopening it after restart.
+2. Review the post-merge branch against main in a new PR. Before a beta, verify physical input,
+   focus return, VoiceOver and real display changes. Packaging and publication are separate.
+3. Stage 3A: simplify CLI examples and repeated route options without breaking existing scripts,
+   custom auxiliary routes or launchd. Revisit LOTUS c35 and the four DocETL comparisons only
+   when the missing evidence affects a research decision.
 4. Defer broader topic and provider comparisons, automated model selection, incremental knowledge
    organization, periodic consolidation and additional scheduled delivery.
