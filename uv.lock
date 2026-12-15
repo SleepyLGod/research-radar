@@ -457,7 +457,7 @@ wheels = [
 
 [[package]]
 name = "research-radar"
-version = "0.3.0b1"
+version = "0.4.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
