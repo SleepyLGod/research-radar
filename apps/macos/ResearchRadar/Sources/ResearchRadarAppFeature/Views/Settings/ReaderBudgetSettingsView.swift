@@ -71,9 +71,15 @@ private struct ReaderBudgetEditor: View {
                     Text(localization.text("setting.budget_preset")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
-            TextField(localization.text("setting.context_window"), text: $context)
-            TextField(localization.text("setting.output_reserve"), text: $output)
-            TextField(localization.text("setting.overhead_reserve"), text: $overhead)
+            LabeledContent(localization.text("setting.context_window")) {
+                TextField("", text: $context)
+            }
+            LabeledContent(localization.text("setting.output_reserve")) {
+                TextField("", text: $output)
+            }
+            LabeledContent(localization.text("setting.overhead_reserve")) {
+                TextField("", text: $overhead)
+            }
             Button(localization.text("action.save")) {
                 store.performAction {
                     guard let context = Int(context), let output = Int(output), let overhead = Int(overhead) else {
@@ -86,6 +92,7 @@ private struct ReaderBudgetEditor: View {
                     try store.setReaderContextBudget(providerID: route.providerID, model: route.model, budget: budget)
                 }
             }
+            .padding(.leading, SettingsRowStyle.controlInset)
         }
         .disabled(store.behaviorChangesBlocked)
         .onChange(of: store.readerBudget(for: route), initial: true) { _, budget in

@@ -33,7 +33,14 @@ import Testing
         let frame = scroll.convert(scroll.bounds, to: host)
         #expect(abs(frame.minX) <= 1)
         #expect(abs(frame.maxX - host.bounds.maxX) <= 1)
-        #expect(frame.height >= host.bounds.height - 60)
         #expect(abs(host.isFlipped ? frame.maxY - host.bounds.maxY : frame.minY) <= 1)
+
+        // The title and picker have their own rows; the form should take all additional height.
+        let originalHeight = host.bounds.height
+        window.setContentSize(NSSize(width: host.bounds.width, height: originalHeight + 180))
+        host.layoutSubtreeIfNeeded()
+        let resized = scroll.convert(scroll.bounds, to: host)
+        #expect(abs(resized.height - frame.height - 180) <= 1)
+        #expect(abs(host.isFlipped ? resized.maxY - host.bounds.maxY : resized.minY) <= 1)
     }
 }
