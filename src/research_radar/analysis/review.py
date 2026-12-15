@@ -483,9 +483,11 @@ def model_review_publishable_claims(
         if allow_partial_prose:
             final_reading, public = _scope_final_results(reading, public, required)
         missing = uncovered_context(required, public, confirmed_only=True)
-        if allow_partial_prose and any(public.values()):
+        has_prose = any(public.values())
+        if allow_partial_prose and (has_prose or len(reviewed_readings) > 1):
             reviewed_readings[index] = final_reading
-            if missing:
+            # A paper with no approved prose fails coverage even without required IDs.
+            if missing or not has_prose:
                 missing_coverage[reading.source_url] = list(dict.fromkeys(
                     identity for ids in missing.values() for identity in ids))
             omitted_sections[reading.source_url] = [

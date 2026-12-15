@@ -24,6 +24,8 @@ struct ResearchProgressPresentation: Equatable {
         // Channel attention belongs to the report, not the research phase strip.
         if job?.state == .running, let stage = job?.stage {
             statusKey = "progress.\(stage.rawValue)"
+        } else if today.status == .partialSuccess && today.latestAttemptReport?.partial == true {
+            statusKey = "preview.partial"
         } else {
             statusKey = today.status == .partialSuccess ? "today.succeeded"
                 : job == nil && today.latestAttemptReport == nil ? "today.idle" : today.statusKey

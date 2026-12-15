@@ -522,6 +522,7 @@ public enum EngineProtocolCodec {
         "invalid_request", "command_unavailable", "unsupported_schema",
         "invalid_configuration", "missing_secret", "missing_executable",
         "codex_not_configured",
+        "reader_context_unknown", "reader_context_exceeded", "reader_output_reserve_insufficient",
         "paper_url_invalid", "paper_pdf_unavailable",
         "provider_unavailable", "invalid_report_date", "research_failed",
         "review_invalid_evidence_refs", "review_invalid_response", "publication_review_failed",

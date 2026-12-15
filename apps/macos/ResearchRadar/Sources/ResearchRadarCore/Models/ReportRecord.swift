@@ -34,7 +34,7 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable { case daily, paper }
     public let kind: Kind?
     public var isPaper: Bool { kind == .paper }
-    public var canDeliver: Bool { !isPaper && isEffectiveDeepReport }
+    public var canDeliver: Bool { !isPaper && partial != true && isEffectiveDeepReport }
     public let researchOutcome: ResearchOutcomeV1?
     public var isEffectiveDeepReport: Bool {
         ResearchOutcomeV1.admitsDelivery(deepReadCount: deepReadCount,

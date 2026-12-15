@@ -95,11 +95,16 @@ post-fact-review coverage. Reader role labels are not approval. When a paper
 has experimental material but an indexed condition is unverified and not linked to a specific
 comparison, `publication_gaps.json` records the unresolved scope separately. The planner does
 not assume which comparison depends on that condition. A paper with an unresolved comparison
-still stays out of completed daily deep reads. A mixed daily
-run may leave a private `local_review_preview.md` containing the remaining final-reviewed
-papers and the omitted papers' links. That run is not a successful public report: it writes no
-delivery draft and does not advance source history. Invalid responses and service failures
-are not converted into previews.
+still stays out of completed daily deep reads.
+
+A mixed daily run can retain other final-reviewed papers in `local_review_preview.md`.
+The CLI still fails the publication attempt. The App also isolates papers that lose required
+coverage or have no approved prose at final review, even without a required comparison.
+It saves the surviving readings as local preview JSON and HTML.
+The reader and ledger can open these papers; the report lists omitted titles and reasons.
+The App marks the report partial, creates no delivery jobs and disables manual delivery.
+There is no `article_draft.json` for publishing and no source-history advance. No remaining
+reading, invalid review responses and service failures do not qualify for this fallback.
 
 For a single-paper run, independently verified facts continue through regular Chinese writing
 and final review even when only the method flow lacks approval. The missing flow is recorded

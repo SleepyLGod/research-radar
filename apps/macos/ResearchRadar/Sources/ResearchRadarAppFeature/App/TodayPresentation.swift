@@ -190,7 +190,8 @@ public struct TodayPresentation: Equatable, Sendable {
                 } else {
                     let deliveryAttention = report?.deliveries.contains { [.failed, .unknown].contains($0.state) } == true
                         || (current?.kind == .delivery && current.map { [.failed, .cancelled, .interrupted, .deliveryUnknown].contains($0.state) } == true)
-                    status = deliveryAttention || current?.state == .partialSuccess ? .partialSuccess : .succeeded
+                    status = attempt.partial == true || deliveryAttention || current?.state == .partialSuccess
+                        ? .partialSuccess : .succeeded
                 }
             }
         } else {

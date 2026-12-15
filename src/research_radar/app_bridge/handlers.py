@@ -60,6 +60,7 @@ from research_radar.publishers.wechat.client import WeChatDraftClient
 from research_radar.security.secrets import SecretBackend, SecretManager
 from research_radar.storage.files import read_json
 from research_radar.storage.paper_ledger import build_paper_ledger, paper_identity
+from research_radar.storage.runs import reading_draft_path
 from research_radar.topic_bootstrap import bootstrap_topic_draft, lint_topic_draft
 
 
@@ -345,6 +346,7 @@ def handle_run_daily(
     run_dir = daily_runner(
         DailyRunOptions(
             root=config.workspace_root,
+            allow_local_partial=True,
             topic_id=payload.topic_id,
             limit=payload.limit,
             deep_limit=payload.deep_limit,
@@ -363,7 +365,9 @@ def handle_run_daily(
 
 
 def _report_summary(run_dir: Path, report_date: str) -> dict[str, object]:
-    draft = load_article_draft(run_dir / "article_draft.json")
+    draft_path = reading_draft_path(run_dir)
+    draft = load_article_draft(draft_path)
+    local_preview = draft_path.name == "local_review_preview.json"
     summary = _optional_json(run_dir / "summary.json")
     outcome_fields: dict[str, object] = {}
     titles = [
@@ -382,14 +386,17 @@ def _report_summary(run_dir: Path, report_date: str) -> dict[str, object]:
     return {
         "run_dir": str(run_dir),
         "report_date": report_date,
-        "article_draft_path": str(run_dir / "article_draft.json"),
-        "report_html_path": str(run_dir / "wechat.html"),
+        "article_draft_path": str(draft_path),
+        "report_html_path": str(draft_path.with_suffix(".html") if local_preview
+                                else run_dir / "wechat.html"),
         "title": draft.title,
         "summary": draft.lede,
         "source_count": _metadata_count(draft.metadata, "source_count"),
         "deep_read_count": _metadata_count(draft.metadata, "deep_read_count"),
-        "publishable_claim_count": (len(draft.claims) if draft.metadata.get("draft_type") == "paper"
-                                    else _metadata_count(summary, "publishable_claim_count")),
+        "publishable_claim_count": (
+            len(draft.claims) if local_preview or draft.metadata.get("draft_type") == "paper"
+            else _metadata_count(summary, "publishable_claim_count")
+        ),
         **outcome_fields,
     }
 
