@@ -10,16 +10,23 @@ struct PaperReadingControls: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Picker(localization.text("paper.switch"), selection: Binding(
-                get: { selected.id }, set: { select($0) }
-            )) {
-                ForEach(papers) { paper in Text(paper.title).lineLimit(1).tag(paper.id) }
+            if papers.count > 1, let index = papers.firstIndex(where: { $0.id == selected.id }) {
+                Menu {
+                    Picker(localization.text("paper.switch"), selection: Binding(
+                        get: { selected.id }, set: { select($0) }
+                    )) {
+                        ForEach(papers) { paper in Text(paper.title).tag(paper.id) }
+                    }.pickerStyle(.inline)
+                } label: {
+                    Text("\(index + 1) / \(papers.count)").monospacedDigit()
+                }
+                .fixedSize()
+                .help(localization.text("paper.switch") + ": " + selected.title)
+                .accessibilityLabel(localization.text("paper.switch"))
+                .accessibilityValue(selected.title)
+                .accessibilityIdentifier("paper.switch")
             }
-            .labelsHidden().pickerStyle(.menu)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(localization.text("paper.switch") + ": " + selected.title)
-            .accessibilityLabel(localization.text("paper.switch"))
-            .accessibilityIdentifier("paper.switch")
+            Spacer(minLength: 0)
             if !sections.isEmpty {
                 Menu {
                     ForEach(sections) { section in

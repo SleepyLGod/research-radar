@@ -39,6 +39,7 @@ struct PaperDetailView: View {
                 }
                 if let url = paper.sourceURL {
                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
+                        .foregroundStyle(.tint)
                 }
             }
             .font(.radar(13))

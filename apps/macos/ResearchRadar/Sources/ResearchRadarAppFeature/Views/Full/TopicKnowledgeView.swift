@@ -35,7 +35,9 @@ struct TopicKnowledgeView: View {
                     Label(localization.text(model.current(for: topicID) == nil ? "knowledge.organize" :
                         (model.coverage(for: topicID)?.needsUpdate == true ? "knowledge.update" : "knowledge.reorganize")),
                           systemImage: "square.stack.3d.up")
-                }.disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
+                }
+                .foregroundStyle(model.coverage(for: topicID)?.status == .current ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
             }
         }
         .controlSize(.small).fixedSize()

@@ -6,10 +6,13 @@ import UniformTypeIdentifiers
 struct PaperLinkButton: View {
     let store: AppStore
     let localization: LocalizationStore
+    var iconOnly = false
 
     var body: some View {
         Button { store.showingPaperLink = true } label: {
-            if let job = store.activePaperJob {
+            if iconOnly {
+                Label(localization.text("paper.link"), systemImage: "doc.badge.plus").labelStyle(.iconOnly)
+            } else if let job = store.activePaperJob {
                 PaperRunStatus(job: job, localization: localization)
             } else {
                 Label(localization.text("paper.link"), systemImage: "doc.badge.plus")
@@ -17,7 +20,7 @@ struct PaperLinkButton: View {
         }
         .lineLimit(1)
         .disabled(store.selectedTopic == nil || (store.behaviorChangesBlocked && store.activePaperJob == nil))
-        .accessibilityIdentifier("paper.link")
+        .accessibilityIdentifier(iconOnly ? "paper.link.rail" : "paper.link")
     }
 }
 
@@ -102,12 +105,23 @@ struct PaperLinkSheet: View {
                         }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                     }
                 } else {
-                    TextField(localization.text("paper.placeholder"), text: $link)
-                        .textFieldStyle(.roundedBorder)
-                    Button(localization.text("paper.choose_pdf"), systemImage: "folder") { choosing = true }
+                    VStack(spacing: 10) {
+                        TextField(localization.text("paper.placeholder"), text: $link)
+                            .textFieldStyle(.roundedBorder).controlSize(.large)
+                        Button { choosing = true } label: {
+                            Label(localization.text("paper.choose_pdf"), systemImage: "folder")
+                                .frame(maxWidth: .infinity, minHeight: 32)
+                        }
+                        .buttonStyle(RadarButtonStyle())
+                    }
                 }
-                Picker(localization.text("nav.topics"), selection: $topicID) {
-                    ForEach(store.configuration.topics) { Text($0.displayName).tag($0.id) }
+                HStack {
+                    Text(localization.text("onboarding.topic"))
+                    Spacer()
+                    Picker(localization.text("onboarding.topic"), selection: $topicID) {
+                        ForEach(store.configuration.topics) { Text($0.displayName).font(.radar(13)).tag($0.id) }
+                    }
+                    .labelsHidden().controlSize(.large)
                 }
                 if let ledger {
                     if let reading = ledger.matchingReading {
@@ -155,16 +169,19 @@ struct PaperLinkSheet: View {
                         if let match = ledger?.matchingReading {
                             Button(localization.text("paper.reread")) { submit() }
                             Button(localization.text("paper.open_existing")) { show(match) }
+                                .buttonStyle(RadarButtonStyle(prominent: true))
                                 .keyboardShortcut(.defaultAction)
                         } else {
                             Button(localization.text("paper.start")) { submit() }
+                                .buttonStyle(RadarButtonStyle(prominent: true))
                                 .keyboardShortcut(.defaultAction).disabled(link.isEmpty && pdf == nil)
                         }
                     }
                 }
             }
+            .buttonStyle(RadarButtonStyle())
         }
-        .font(.radar(13)).padding(20).frame(width: 380, alignment: .leading)
+        .font(.radar(13)).padding(22).frame(width: 420, alignment: .leading)
         .disabled(busy).interactiveDismissDisabled(busy)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.pdf]) { result in
             busy = true

@@ -8,6 +8,7 @@ public struct ResearchRadarRootView: View {
     @Bindable private var presentation: WindowPresentationState
     @State private var paperTarget: (ReportRecordV1, PaperOccurrenceV1?)?
     @State private var workspaceOpened = false
+    @Environment(\.colorScheme) private var scheme
 
     public init(store: AppStore, localization: LocalizationStore, presentation: WindowPresentationState = WindowPresentationState()) {
         self.store = store
@@ -56,6 +57,7 @@ public struct ResearchRadarRootView: View {
             }
         }
         .font(.radar(13))
+        .tint(scheme.radarTint)
         .controlSize(.regular)
         .preferredColorScheme(store.configuration.uiAppearance.colorScheme)
         .clipped()

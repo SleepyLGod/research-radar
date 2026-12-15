@@ -241,6 +241,26 @@ struct ReportContentsTests {
 }
 
 @MainActor struct ReportBrowserModelTests {
+    @Test func previewChecksTheDirectoryAndUsesTheDraftPaperID() async throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let draft = URL(fileURLWithPath: fixture.report.articleDraftPath)
+        let browser = ReportBrowserModel()
+        try paperDraft().write(to: draft)
+        await browser.load(report: fixture.report, workspaceRoot: fixture.workspaceRoot)
+        browser.openPreview(at: 1, titles: ["Paper B", "第一篇 Paper A"])
+        #expect(browser.page == .overview)
+        browser.openPreview(at: 1, titles: ["第一篇 Paper A", "Paper B"])
+        #expect(browser.selectedPaper?.title == "Paper B")
+        browser.back()
+
+        // A blank title is absent from the index but still occupies a slot in the draft.
+        try paperDraft(overrides: ["title": ""]).write(to: draft)
+        await browser.load(report: fixture.report, workspaceRoot: fixture.workspaceRoot)
+        browser.openPreview(at: 0, titles: ["Paper B"])
+        #expect(browser.page == .paper(1))
+    }
+
     @Test func paperAndFullReportReturnToPreviewsWithoutLosingSelection() async throws {
         let fixture = try ReaderFixture()
         defer { task3Trash(fixture.workspaceRoot) }

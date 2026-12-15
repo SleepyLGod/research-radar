@@ -54,6 +54,14 @@ enum EvidenceButton: Hashable {
         page = .paper(id)
     }
 
+    func openPreview(at index: Int, titles: [String]) {
+        // The summary omits untitled entries. Only use its position after validating the full directory.
+        guard let papers = contents?.papers, papers.indices.contains(index),
+              papers.map({ $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }) == titles
+        else { return }
+        openPaper(papers[index].id)
+    }
+
     func openLedgerEntry(_ entry: PaperLedgerEntry) {
         guard let index = entry.paperIndex,
               let paper = contents?.papers.first(where: { $0.id == index }),

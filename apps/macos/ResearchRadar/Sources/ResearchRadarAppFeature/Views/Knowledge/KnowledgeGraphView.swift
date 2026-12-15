@@ -80,7 +80,7 @@ struct KnowledgeGraphControls: View {
                         get: { selection.facetID ?? graph.facets[0].id },
                         set: { model.selectFacet($0, topicID: topicID) })) {
                         ForEach(graph.facets) { Text($0.label).tag($0.id) }
-                    }.labelsHidden().frame(width: 140)
+                    }.labelsHidden().frame(minWidth: 62, maxWidth: 140)
                         .help(graph.facets.first(where: { $0.id == selection.facetID })?.description ?? "")
                 }
                 Spacer(minLength: 4)
@@ -102,7 +102,7 @@ struct KnowledgeGraphControls: View {
                     .accessibilityLabel(localization.text("graph.keywords"))
                 TextField(localization.text("ledger.search"), text: Binding(
                     get: { selection.query }, set: { model.setGraphQuery($0, topicID: topicID) }))
-                    .textFieldStyle(.roundedBorder).frame(minWidth: 96, maxWidth: 180)
+                    .textFieldStyle(.roundedBorder).frame(width: 180)
             }
         }
     }

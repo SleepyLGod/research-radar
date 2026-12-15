@@ -30,8 +30,39 @@ struct AppAppearancePicker: View {
             set: { value in store.performAction { try store.setUIAppearance(value) } }
         )) {
             ForEach(AppAppearancePreference.allCases, id: \.self) { appearance in
-                Text(localization.text("appearance.\(appearance.rawValue)")).tag(appearance)
+                Text(localization.text("appearance.\(appearance.rawValue)")).font(.radar(12)).tag(appearance)
             }
-        }.pickerStyle(.segmented)
+        }
+    }
+}
+
+extension ColorScheme {
+    var radarTint: Color {
+        self == .dark ? Color(red: 0.44, green: 0.79, blue: 0.71)
+                      : Color(red: 0.14, green: 0.39, blue: 0.36)
+    }
+
+    // Filled controls need more contrast against their white labels.
+    var radarFill: Color {
+        self == .dark ? Color(red: 0.16, green: 0.43, blue: 0.39) : radarTint
+    }
+}
+
+struct RadarButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let color: Color = configuration.role == .destructive ? .red : prominent ? .white : .primary
+        configuration.label
+            .font(.radar(13, bold: prominent))
+            .foregroundStyle(color)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 26)
+            .background(prominent ? scheme.radarFill : Color.primary.opacity(0.09),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
     }
 }

@@ -10,6 +10,8 @@ struct ReportBrowserView: View {
     let back: () -> Void
     let configure: () -> Void
     let ledgerEntry: PaperLedgerEntry?
+    let previewIndex: Int?
+    let fromOverview: Bool
     @State var browser = ReportBrowserModel()
     @State private var figures = PaperFiguresModel()
     @State private var deliveryDisclosure: ReportDeliveryDisclosureState
@@ -30,10 +32,12 @@ struct ReportBrowserView: View {
     init(store: AppStore, report: ReportRecordV1, localization: LocalizationStore,
          presentation: WindowPresentationState, back: @escaping () -> Void,
          configure: @escaping () -> Void, browser: ReportBrowserModel = ReportBrowserModel(),
-         ledgerEntry: PaperLedgerEntry? = nil) {
+         ledgerEntry: PaperLedgerEntry? = nil, previewIndex: Int? = nil, fromOverview: Bool = false) {
         self.store = store; self.report = report; self.localization = localization
         self.presentation = presentation; self.back = back; self.configure = configure
         self.ledgerEntry = ledgerEntry
+        self.previewIndex = previewIndex
+        self.fromOverview = fromOverview
         _browser = State(initialValue: browser)
         _deliveryDisclosure = State(initialValue: .init(snapshot: .init(report: report,
             jobs: store.jobs, settings: store.configuration.delivery, busy: store.behaviorChangesBlocked)))
@@ -69,7 +73,11 @@ struct ReportBrowserView: View {
         }
         .task(id: report.id) {
             await browser.load(report: report, workspaceRoot: workspace, expectedSHA256: ledgerEntry?.reportSHA256)
-            if let ledgerEntry, ledgerEntry.reportID == report.id { browser.openLedgerEntry(ledgerEntry) }
+            if let ledgerEntry, ledgerEntry.reportID == report.id {
+                browser.openLedgerEntry(ledgerEntry)
+            } else if let previewIndex, let titles = report.paperTitles {
+                browser.openPreview(at: previewIndex, titles: titles)
+            }
         }
         .task(id: visible ? browser.selectedPaper?.id : nil) {
             await figures.load(paper: visible ? browser.selectedPaper : nil, report: report, workspace: workspace)
@@ -131,12 +139,13 @@ struct ReportBrowserView: View {
 
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
         let isPaper = browser.selectedPaper != nil
-        let backTitle = localization.text(browser.page == .overview || (isPaper && report.isPaper)
-            ? (ledgerEntry == nil ? "action.back_reports" : "ledger.back") : "paper.back")
+        let exitsReport = browser.page == .overview || (isPaper && (report.isPaper || previewIndex != nil))
+        let exitKey = fromOverview ? "action.back_overview" : ledgerEntry == nil ? "action.back_reports" : "ledger.back"
+        let backTitle = localization.text(exitsReport ? exitKey : "paper.back")
         let fullReportTitle = localization.text(report.isPaper ? "paper.full_reading" : "paper.full_report")
         return HStack(spacing: 10) {
             Button {
-                if browser.page == .overview || (isPaper && report.isPaper) { back() }
+                if exitsReport { back() }
                 else if report.isPaper { browser.openPaper(0) }
                 else { browser.back() }
             } label: {
@@ -150,7 +159,7 @@ struct ReportBrowserView: View {
                     localization: localization, select: browser.openPaper, jump: jump)
                 if !paper.claims.isEmpty {
                     Button { browser.revealEvidence() } label: {
-                        Label(localization.text("paper.evidence"), systemImage: "text.quote")
+                        Label(localization.text("paper.evidence"), systemImage: "text.quote").font(.radar(12))
                     }
                     .help(localization.text("paper.claims_evidence"))
                     .accessibilityIdentifier("paper.claims_evidence")
@@ -165,6 +174,7 @@ struct ReportBrowserView: View {
                     if isPaper { Image(systemName: "doc.text") }
                     else { Label(fullReportTitle, systemImage: "doc.text") }
                 }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
                 .help(fullReportTitle).accessibilityLabel(fullReportTitle)
             }
         }
@@ -206,7 +216,7 @@ struct ReportBrowserView: View {
                         if let url = source.sourceURL {
                             Link(destination: url) {
                                 Text(source.title ?? "").multilineTextAlignment(.leading)
-                            }
+                            }.foregroundStyle(.tint)
                         } else { Text(source.title ?? "") }
                         if let gist = source.gist, !gist.isEmpty {
                             Text(gist).font(.radar(13)).foregroundStyle(.secondary)
