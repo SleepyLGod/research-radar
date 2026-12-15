@@ -11,7 +11,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
 
-from research_radar.compose.draft_io import load_article_draft
+from research_radar.compose.draft_io import load_publication_draft
 from research_radar.compose.email import (
     EmailAsset,
     prepare_email_assets,
@@ -48,9 +48,7 @@ def publish_email_run(
 
     try:
         _validate_settings(settings)
-        draft = load_article_draft(run_dir / "article_draft.json")
-        if draft.metadata.get("draft_type") == "paper":
-            raise PublishError("Single-paper reports are local only.")
+        draft = load_publication_draft(run_dir)
         assets = prepare_email_assets(draft, run_dir)
         preview_sources = {asset.raw_source: asset.preview_source for asset in assets}
         cid_sources = {asset.raw_source: f"cid:{asset.content_id}" for asset in assets}

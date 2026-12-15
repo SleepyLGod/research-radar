@@ -611,10 +611,6 @@ public struct EngineReportSummaryV1: Codable, Equatable, Sendable {
     public let deepReadCount: Int
     public let publishableClaimCount: Int
     public let researchOutcome: ResearchOutcomeV1?
-    public var isEffectiveDeepReport: Bool {
-        ResearchOutcomeV1.admitsDelivery(deepReadCount: deepReadCount,
-            publishableClaimCount: publishableClaimCount, outcome: researchOutcome)
-    }
 
     public init(
         runDirectory: String, reportDate: String, articleDraftPath: String,

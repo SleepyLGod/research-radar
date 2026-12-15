@@ -11,6 +11,7 @@ from research_radar.compose.archive_figures import (
 from research_radar.compose.display_text import clean_display_text, format_display_text
 from research_radar.compose.draft_io import load_article_draft
 from research_radar.compose.wechat import render_wechat_html, render_wechat_publish_html
+from research_radar.exceptions import PublishError
 from research_radar.models import (
     ArticleDraft,
     ArticleSection,
@@ -38,6 +39,18 @@ def test_archive_pdf_page_fallback_recognizes_legacy_page_assets() -> None:
     assert not is_pdf_page_fallback_figure(
         {"relative_path": "figures/paper/figure-2-page-3.png"}
     )
+
+
+def test_local_paper_is_readable_but_not_exported_to_archive(tmp_path: Path) -> None:
+    run = _write_archive_draft(tmp_path)
+    path = run / "article_draft.json"
+    data = read_json(path)
+    data["metadata"]["draft_type"] = "paper"
+    write_json(path, data)
+    assert load_article_draft(path).title == data["title"]
+    with pytest.raises(PublishError, match="local only"):
+        export_archive_run(run, tmp_path / "archive", base_url="https://example.com/research")
+    assert not (tmp_path / "archive").exists()
 
 
 def test_archive_export_writes_report_index_feed_and_metadata(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from research_radar.compose.draft_io import load_article_draft
+from research_radar.compose.draft_io import load_publication_draft
 from research_radar.compose.wechat import render_wechat_publish_html, wechat_publish_html_issues
 from research_radar.exceptions import PublishError, ResearchRadarError
 from research_radar.publishers.wechat.client import WeChatArticle, WeChatDraftClient
@@ -42,9 +42,7 @@ def publish_wechat_draft(
     """Prepare or create one WeChat draft from the verified ArticleDraft."""
 
     try:
-        draft = load_article_draft(options.run_dir / "article_draft.json")
-        if draft.metadata.get("draft_type") == "paper":
-            raise PublishError("Single-paper reports are local only.")
+        draft = load_publication_draft(options.run_dir)
         content_path = options.run_dir / "wechat_publish.html"
         if options.dry_run:
             content = render_wechat_publish_html(draft)
