@@ -17,7 +17,7 @@ from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
 _CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 5
+_TABLE_EVIDENCE_VERSION = 6
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -315,12 +315,12 @@ def _bind_grid(
         return {**record, "reason": "missing or ambiguous column headers"}
     label_left = min(w.x_min for label, _ in rows for w in label)
     groups = [lines[i] for i in range(block[0], block[-1] + 1)
-              if i not in block and max(w.x_max for w in lines[i]) < label_left]
+              if i not in block and i not in titles and max(w.x_max for w in lines[i]) < label_left]
     group_centers = [(_box(g)[1] + _box(g)[3]) / 2 for g in groups]
     # PDFKit can put a spanning label on the first row of its group. Only split
     # at an explicit second stub column shared by the header and every row.
     split = None
-    if not groups and header_indices:
+    if not titles and not groups and header_indices:
         starts = {round(labels[0].x_min) for labels, _ in rows}
         header = {round(w.x_min) for w in lines[header_indices[-1]]}
         if (len(starts) == 2 and starts <= header
@@ -329,14 +329,16 @@ def _bind_grid(
     group = []
     cells = []
     for row_index, (labels, values) in zip(block, rows, strict=True):
+        if row_index != first and any(
+            _middle(lines[row_index - 1]) < y < _middle(lines[row_index]) for y in rules
+        ):
+            group = []
         if titles:
-            if any(_middle(lines[row_index - 1]) < y < _middle(lines[row_index]) for y in rules):
-                group = []
             group = titles.get(row_index - 1, group)
-        if split is not None:
+        elif split is not None:
             left = [w for w in labels if round(w.x_min) < split]
             group = left or group
-            if not group:
+            if row_index == first and not group:
                 return {**record, "reason": "missing row group"}
             labels = labels[len(left):]
         row_headers = [_text(labels)]

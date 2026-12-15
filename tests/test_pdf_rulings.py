@@ -50,6 +50,27 @@ def test_group_rule_not_word_width_defines_the_column_path(tmp_path: Path, joine
         ["Memory Reasoning", "CMR"], ["All"]]
 
 
+@pytest.mark.parametrize("painted", [False, True])
+def test_group_labels_stop_at_the_rule_above_the_total(tmp_path: Path, painted: bool) -> None:
+    drawing = "0 95 m 165 95 l S\n"
+    rows = [(20 if painted else 32, ["Group", "Method", "SR", "PS"])]
+    for y, group, method, other in [(40, "RAG", "BM25", "Dense"), (76, "LLM", "One", "Two")]:
+        if painted:
+            drawing += "".join(f"{x} {195-y} 40 10 re f\n" for x in range(0, 160, 40))
+            rows.append((y, [group]))
+        rows.append((y + 12, ["" if painted else group, method, "11", "12"]))
+        rows.append((y + 24, ["", other, "21", "22"]))
+    rows.extend([(115, ["", "Overall", "51", "52"]), (132, ["Table 1: Results"])])
+    words = [_word(s, x, y) for y, row in rows
+             for s, x in zip(row, [20, 58, 100, 140], strict=False) if s]
+    text = "\n".join(" ".join(row).strip() for _, row in rows)
+    grid, = _table(tmp_path, drawing, words, text).metadata["table_evidence"]
+    assert grid["complete_grid"]
+    assert [r["row_headers"] for r in grid["source_rows"]] == [
+        ["RAG", "BM25"], ["RAG", "Dense"], ["LLM", "One"], ["LLM", "Two"], ["Overall"],
+    ]
+
+
 @pytest.mark.parametrize("defect", ["", "shift", "ambiguous", "unpainted", "changed_text"])
 def test_shaded_groups_do_not_fill_or_shift_empty_cells(tmp_path: Path, defect: str) -> None:
     drawing = "85 170 m 230 170 l S\n"
