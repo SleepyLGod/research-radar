@@ -942,7 +942,7 @@ public final class AppStore {
         guard !isShuttingDown, !requiresReconciliation else { lastErrorCode = "app_stopping"; return }
         admissionCount += 1
         defer { admissionCount -= 1 }
-        guard !report.isPaper else { lastErrorCode = "delivery_retry_blocked"; return }
+        guard report.canDeliver else { lastErrorCode = "delivery_retry_blocked"; return }
         do {
             _ = try await queue.enqueueDelivery(
                 runDirectory: URL(fileURLWithPath: report.runDirectory),

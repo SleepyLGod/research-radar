@@ -10,6 +10,12 @@ from research_radar.models import RunManifest
 from research_radar.storage.files import ensure_dir, write_json
 
 
+def reading_draft_path(run_dir: Path) -> Path:
+    """Resolve saved reading content, not a publishing input."""
+    preview = run_dir / "local_review_preview.json"
+    return preview if preview.is_file() else run_dir / "article_draft.json"
+
+
 def make_run_id(topic_id: str, *, now: datetime | None = None) -> str:
     """Return a unique run-attempt id based on local wall-clock time and topic."""
 

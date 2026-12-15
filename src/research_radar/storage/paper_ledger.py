@@ -21,6 +21,7 @@ from research_radar.discovery.dedupe import (
 from research_radar.exceptions import OperationCancelled
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.redaction import redact_text
+from research_radar.storage.runs import reading_draft_path
 from research_radar.storage.source_history import source_family_key, source_version
 
 
@@ -47,7 +48,7 @@ def build_paper_ledger(
     *,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> dict[str, Any]:
-    """Read only saved public drafts; never resolve secrets or infer paper relations."""
+    """Read saved report content only; never resolve secrets or infer paper relations."""
     # A first lookup has no saved reports and may precede workspace creation.
     root = workspace.resolve(strict=bool(reports))
     references: dict[str, LedgerReport] = {}
@@ -150,7 +151,7 @@ def read_saved_draft(root: Path, run: Path) -> tuple[dict[str, Any], str]:
         if parent.is_symlink() or parent.parent == parent:
             raise ValueError("Ledger run must not traverse a symlink.")
         parent = parent.parent
-    path = resolved / "article_draft.json"
+    path = reading_draft_path(resolved)
     if path.is_symlink() or not path.is_file():
         raise ValueError("Ledger draft must be a regular file.")
     data = path.read_bytes()

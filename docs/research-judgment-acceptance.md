@@ -39,5 +39,6 @@ groups, withholding the macro-average condition still produced a normal paper re
 publication plan now records an unverified evaluation scope separately from comparisons with
 explicit missing dependencies. No comparison is assigned a dependency based on a role tag alone.
 Unrelated rejected facts do not block a report, and complete sibling readings in a mixed run
-remain available in a local-only preview. This is an offline fix, not a new live report or an
+remain available in a local-only preview. The App can index it as partial, not deliver it.
+This is an offline fix, not a new live report or an
 assessment of FrugalGPT's outstanding figure/table evidence.

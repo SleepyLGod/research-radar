@@ -96,7 +96,7 @@ struct ReportBrowserView: View {
             VStack(spacing: 0) {
                 navigationHeader { proxy.scrollTo($0, anchor: .top) }
                 Divider()
-                if !report.isPaper && browser.showsDelivery {
+                if !report.isPaper && report.partial != true && browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
                         configure: configure, disclosure: $deliveryDisclosure)
                     Divider()
@@ -109,7 +109,7 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             if let paper = browser.selectedPaper {
-                                if report.isPaper, store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess {
+                                if report.partial == true || (report.isPaper && store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess) {
                                     Label(report.summary, systemImage: "exclamationmark.circle")
                                         .font(.radar(13)).foregroundStyle(.secondary)
                                 }

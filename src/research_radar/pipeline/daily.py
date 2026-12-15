@@ -72,6 +72,7 @@ from research_radar.exceptions import AnalysisError, IngestionError, ResearchRad
 from research_radar.ingestion.paper_quality import paper_text_quality
 from research_radar.ingestion.router import ingest_source
 from research_radar.models import (
+    ArticleDraft,
     Artifact,
     Claim,
     ClaimStatus,
@@ -121,6 +122,7 @@ def run_daily(
     progress_listener: ProgressListener | None = None,
     figure_extractor: FigureExtractor | None = None,
     page_reader: PdfPageBboxReader | None = None,
+    allow_local_partial: bool = False,
 ) -> Path:
     """Run the daily monitoring pipeline and return the run directory."""
 
@@ -682,6 +684,7 @@ def run_daily(
                 analysis_claims=claims,
                 require_fact_receipts=report_language == "zh",
                 required_coverage=required_coverage,
+                allow_partial_prose=allow_local_partial and verified_facts and len(readings) > 1,
             )
             display_claims = review_result.claims
             display_readings = review_result.readings
@@ -692,6 +695,17 @@ def run_daily(
             model_feedback = review_result.raw_feedback
             verification_actions = review_result.actions
             verifier_reviewed_count = review_result.reviewed_count
+            if review_result.missing_coverage:
+                write_text(run_dir / "final_review.json", review_result.raw_feedback or "{}")
+                for url, ids in review_result.missing_coverage.items():
+                    blocked[url] = (
+                        {"uncovered_claim_ids": tuple(ids)} if ids else
+                        {"final_prose_sections": tuple(review_result.omitted_sections[url])}
+                    )
+                write_json(run_dir / "publication_gaps.json", blocked)
+                display_readings = [r for r in display_readings if r.source_url not in blocked]
+                display_claims = [c for c in display_claims
+                                  if not any(a.source_url in blocked for a in c.evidence)]
         except AnalysisError as exc:
             progress.record(
                 "verifier",
@@ -721,16 +735,31 @@ def run_daily(
 
     if blocked:
         kept_sources = [source for source in display_sources if source.url not in blocked]
+        by_url = {source.url: source for source in selected_deep_candidates}
         preview = build_daily_draft(topic_id, kept_sources, display_claims,
-            language=report_language, readings=display_readings, deep_read_sources=[
-                source for source in selected_deep_candidates if source.url not in blocked],
-            reviewed_prose_only=verified_facts)
+            language=report_language, readings=display_readings,
+            deep_read_sources=[by_url[r.source_url] for r in display_readings],
+            reviewed_prose_only=True)
         filename = "publication_gaps.json"
         if preview.metadata.get("deep_read_count", 0):
             filename = "local_review_preview.md"
-            notes = "\n".join(f"- {url}：实验依据或口径未核实，未纳入精读。" for url in blocked)
+            reasons = {
+                "missing_result_ids": "实验比较依据不足",
+                "unscoped_evaluation_claim_ids": "实验口径未核实",
+                "uncovered_claim_ids": "终审通过的正文未完整交代必要条件",
+                "final_prose_sections": "没有正文通过终审",
+            }
+            omitted = {
+                url: f"{by_url[url].title or url}（{'、'.join(reasons[k] for k in gaps)}）"
+                for url, gaps in blocked.items()
+            }
+            notes = "\n".join(f"- {title}：{url}" for url, title in omitted.items())
             write_text(run_dir / filename, "# 本地核验预览（不可投递）\n\n"
                 + render_markdown(preview) + "\n\n## 未纳入精读\n\n" + notes + "\n")
+            if allow_local_partial:
+                _write_partial_daily(run_dir, manifest, preview, list(omitted.values()))
+                progress.record("artifacts", "completed", partial=True)
+                return run_dir
         message = f"Incomplete experimental evidence or evaluation scope; see {filename}."
         exc = AnalysisError(message)
         progress.record("artifacts", "failed", scope="publication_coverage", error=message)
@@ -1074,6 +1103,22 @@ def run_daily(
         )
         raise
     return run_dir
+
+
+def _write_partial_daily(
+    run_dir: Path, manifest: RunManifest, preview: ArticleDraft, omitted: list[str],
+) -> None:
+    """Save the reviewed subset without a publishing draft or source-history update."""
+    note = f"部分完成，仅供本地阅读，不可投递。未纳入精读：{'；'.join(omitted)}"
+    draft = replace(preview, lede=note, digest=note[:120],
+                    metadata={**preview.metadata, "partial": True})
+    write_text(run_dir / "local_review_preview.html", render_wechat_html(draft))
+    write_json(run_dir / "local_review_preview.json", draft)
+    update_manifest(run_dir, replace(
+        manifest, metadata={**manifest.metadata, "partial": True},
+        source_count=draft.metadata["source_count"], claim_count=len(draft.claims),
+        publishable_claim_count=len(draft.claims),
+    ))
 
 
 def _relevance_count(candidates: list[SourceCandidate], status: str) -> int:

@@ -391,11 +391,7 @@ public actor EngineJobCoordinator {
                 throw EngineJobCoordinatorError.invalidTerminalArtifact
             }
             let existing = await reports.reports().first { $0.runDirectory == summary.runDirectory }
-            var deliveryRecords = existing?.deliveries ?? []
-            for channel in job.requestedDeliveryChannels where summary.isEffectiveDeepReport && !deliveryRecords.contains(where: { $0.channel == channel }) {
-                deliveryRecords.append(DeliveryRecordV1(channel: channel, state: .pending))
-            }
-            let report = ReportRecordV1(
+            var report = ReportRecordV1(
                 id: existing?.id ?? job.id,
                 topicID: job.topicID, reportDate: summary.reportDate,
                 runDirectory: summary.runDirectory, articleDraftPath: summary.articleDraftPath,
@@ -403,10 +399,15 @@ public actor EngineJobCoordinator {
                 summary: summary.summary, sourceCount: summary.sourceCount,
                 deepReadCount: summary.deepReadCount,
                 publishableClaimCount: summary.publishableClaimCount,
-                deliveries: deliveryRecords, createdAt: result.completedAt,
+                deliveries: existing?.deliveries ?? [], createdAt: result.completedAt,
                 researchOutcome: summary.researchOutcome, kind: job.kind == .paper ? .paper : .daily,
                 paperTitles: summary.paperTitles, partial: summary.partial
             )
+            if report.canDeliver {
+                for channel in job.requestedDeliveryChannels where !report.deliveries.contains(where: { $0.channel == channel }) {
+                    report.deliveries.append(DeliveryRecordV1(channel: channel, state: .pending))
+                }
+            }
             try await reports.upsert(report)
             try await queue.transition(
                 jobID: job.id, to: result.status == .partialSuccess ? .partialSuccess : .succeeded,

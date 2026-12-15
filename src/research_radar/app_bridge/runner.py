@@ -541,7 +541,7 @@ def _result_envelope(
         "delivery": None,
     }
     result_payload = dict(output)
-    partial = request.command is EngineCommand.RUN_PAPER and result_payload.get("partial", False)
+    partial = payload_key == "report" and result_payload.get("partial", False)
     if request.command is EngineCommand.RETRY_DELIVERY:
         result_payload["completed_at"] = _timestamp(completed_at)
     payloads[payload_key] = result_payload

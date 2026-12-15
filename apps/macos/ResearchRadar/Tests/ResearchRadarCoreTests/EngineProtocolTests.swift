@@ -66,6 +66,18 @@ import Testing
         #expect(!error.retryable)
     }
 
+    @Test(arguments: ["reader_context_unknown", "reader_context_exceeded", "reader_output_reserve_insufficient"])
+    func inputBudgetFailurePreservesEngineCode(_ code: String) throws {
+        var object = try CanonicalFixture.objectDictionary(named: "engine-error.json")
+        object["stage"] = "verifier"
+        object["code"] = code
+        object["retryable"] = false
+        let error = try EngineProtocolCodec.decodeError(CanonicalFixture.data(from: object))
+        #expect(error.stage == .verifier)
+        #expect(error.code == code)
+        #expect(!error.retryable)
+    }
+
     @Test(arguments: [500, 501])
     func errorMessageLengthBoundaryIsStrict(length: Int) throws {
         var object = try CanonicalFixture.objectDictionary(named: "engine-error.json")

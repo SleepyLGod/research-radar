@@ -98,6 +98,37 @@ private actor FakeEngineRunner: EngineProcessRunning {
         }
     }
 
+    @Test @MainActor func partialDailyIsReadableWithoutDeliveryEvenAfterRestart() async throws {
+        let fixture = try ReliabilityFixture()
+        defer { try? trashCoordinatorRoot(fixture.root) }
+        let id = try enqueuedID(try await fixture.queue.enqueueResearch(
+            topicID: "memory", reportDate: "2026-08-30", trigger: .runNow,
+            deliveryChannels: [.wechat, .email]))
+        let result = fixture.result(id: id, partial: true)
+        let coordinator = fixture.coordinator(runner: FakeEngineRunner(result: result))
+        let config = testConfiguration(root: fixture.root)
+        _ = try await coordinator.executeNext(configuration: config)
+        try await coordinator.reconcileAfterLaunch()
+        let jobs = await fixture.queue.jobs()
+        #expect(jobs.count == 1 && jobs.first?.state == .partialSuccess)
+        let today = TodayPresentation(topic: config.topics.first, jobs: jobs,
+            reports: await fixture.reports.reports(), schedules: [], schedulesPaused: false,
+            now: Date(), calendar: .current)
+        let saved = try #require(today.latestReport)
+        #expect(saved.id == id && saved.previewStatus == "preview.partial")
+        #expect(today.researchProgress.statusKey == "preview.partial")
+        #expect(!saved.canDeliver && saved.deliveries.isEmpty)
+        let store = AppStore(configuration: config, reportSnapshot: .init(reports: [saved]),
+            runtime: .init(onboardingStep: .complete, selectedTopicID: "memory", updatedAt: Date()),
+            appSupportRoot: fixture.root, secretStore: AdmissionSecrets())
+        for channel in [DeliveryChannel.email, .wechat] {
+            await store.retryDelivery(report: saved, channel: channel, allowResend: true,
+                                      acknowledgeUnknownOutcome: true)
+            #expect(store.lastErrorCode == "delivery_retry_blocked")
+        }
+        #expect(store.jobs.isEmpty)
+    }
+
     @Test func legacyEmptyPendingRecordsDoNotAutopublishAndHistoricalJobsRemain() async throws {
         let fixture = try ReliabilityFixture()
         defer { try? trashCoordinatorRoot(fixture.root) }
@@ -663,15 +694,16 @@ private struct ReliabilityFixture: Sendable {
     }
 
     func result(id: UUID, command: EngineCommand = .runDaily, deepCount: Int = 1, claimCount: Int = 1,
-                outcome: ResearchOutcomeV1? = nil) -> EngineResultV1 {
+                outcome: ResearchOutcomeV1? = nil, partial: Bool = false) -> EngineResultV1 {
         EngineResultV1(
-            requestID: id, command: command, status: .succeeded, completedAt: Date(timeIntervalSince1970: 20),
+            requestID: id, command: command, status: partial ? .partialSuccess : .succeeded,
+            completedAt: Date(timeIntervalSince1970: 20),
             report: EngineReportSummaryV1(
                 runDirectory: run.path, reportDate: "2026-08-30",
                 articleDraftPath: run.appending(path: "article_draft.json").path,
                 reportHTMLPath: run.appending(path: "wechat.html").path,
                 title: "Daily", summary: "Summary", sourceCount: 1, deepReadCount: deepCount, publishableClaimCount: claimCount,
-                researchOutcome: outcome
+                researchOutcome: outcome, partial: partial
             )
         )
     }

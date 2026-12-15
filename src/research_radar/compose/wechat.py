@@ -52,7 +52,8 @@ PUBLISH_UNSUPPORTED_TAGS = {
 def _single_reading(draft: ArticleDraft) -> bool:
     """Skip the daily index only for one cited reading with no other material."""
     meta = draft.metadata
-    if (meta.get("draft_type") != "daily_long_form" or meta.get("source_count") != 1
+    if (meta.get("partial") or meta.get("draft_type") != "daily_long_form"
+            or meta.get("source_count") != 1
             or meta.get("deep_read_count") != 1 or meta.get("seen_source_count") != 0
             or meta.get("research_outcome", {}).get("status", "ready") != "ready"):
         return False
