@@ -65,9 +65,8 @@ struct ModelRouteSettingsView: View {
         let label = localization.text("model.\(route.task)")
         let selected = options.first { $0.providerID == route.providerID && $0.model == route.model }
         let level = store.configuration.effectiveEffort(for: route) ?? "—"
-        return HStack(spacing: 8) {
-            Text(label).frame(minWidth: 76, alignment: .leading)
-            Spacer(minLength: 0)
+        return HStack(spacing: language == nil ? 16 : 8) {
+            Text(label).frame(width: language == nil ? SettingsRowStyle.labelWidth : 76, alignment: .leading)
             if options.isEmpty {
                 Text(description(route)).foregroundStyle(.secondary)
             } else {
@@ -83,15 +82,15 @@ struct ModelRouteSettingsView: View {
                     }
                 )) {
                     if selected == nil { Text(localization.text("model.custom") + " · " + description(route)).tag("") }
-                    ForEach(options, id: \.model) { Text($0.title).tag($0.model) }
-                }.labelsHidden().frame(maxWidth: 210, alignment: .trailing)
+                    ForEach(options, id: \.model) { Text($0.title).font(.radar(13)).tag($0.model) }
+                }.labelsHidden().frame(maxWidth: 210, alignment: .leading)
                 if let selected {
                     Picker(label + " · " + localization.text("setting.reasoning_effort"), selection: Binding(
                         get: { level },
                         set: { value in store.performAction { try store.selectModel(selected, for: route.task, effort: value) } }
                     )) {
                         if !selected.efforts.contains(level) { Text(level).tag(level) }
-                        ForEach(selected.efforts, id: \.self) { Text(effortTitle($0)).tag($0) }
+                        ForEach(selected.efforts, id: \.self) { Text(effortTitle($0)).font(.radar(13)).tag($0) }
                     }.labelsHidden().frame(width: 116, alignment: .trailing)
                 }
             }

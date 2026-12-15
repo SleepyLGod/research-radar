@@ -15,9 +15,9 @@ struct AppLanguagePicker: View {
                 }
             }
         )) {
-            Text(localization.text("language.system")).tag(AppLanguagePreference.system)
-            Text("简体中文").tag(AppLanguagePreference.simplifiedChinese)
-            Text("English").tag(AppLanguagePreference.english)
+            Text(localization.text("language.system")).font(.radar(13)).tag(AppLanguagePreference.system)
+            Text("简体中文").font(.radar(13)).tag(AppLanguagePreference.simplifiedChinese)
+            Text("English").font(.radar(13)).tag(AppLanguagePreference.english)
         }
     }
 }
@@ -75,11 +75,14 @@ struct ProviderSettingsView: View {
         secretStatus("DeepSeek", name: "deepseek.api_key")
         if !onboarding || store.secretPresence["deepseek.api_key"] != true {
             DisclosureGroup(localization.text("setting.deepseek_help")) { deepSeekHelp }
-            SecureField(localization.text(store.secretPresence["deepseek.api_key"] == true
-                ? "setting.replace_key" : "setting.deepseek_key"), text: $credentials.deepSeekKey)
+            LabeledContent(localization.text(store.secretPresence["deepseek.api_key"] == true
+                ? "setting.replace_key" : "setting.deepseek_key")) {
+                SecureField("", text: $credentials.deepSeekKey)
+            }
             Button(localization.text("action.save_deepseek")) {
                 store.performAction { try credentials.saveDeepSeek { try store.saveSecret(name: $0, value: $1) } }
             }.disabled(credentials.deepSeekKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
+            .padding(.leading, onboarding ? 0 : SettingsRowStyle.controlInset)
         }
     }
 
@@ -87,11 +90,14 @@ struct ProviderSettingsView: View {
         secretStatus("Tavily", name: "web_search.api_key")
         if !onboarding || store.secretPresence["web_search.api_key"] != true {
             DisclosureGroup(localization.text("setting.tavily_help")) { tavilyHelp }
-            SecureField(localization.text(store.secretPresence["web_search.api_key"] == true
-                ? "setting.replace_key" : "setting.tavily_key"), text: $credentials.searchKey)
+            LabeledContent(localization.text(store.secretPresence["web_search.api_key"] == true
+                ? "setting.replace_key" : "setting.tavily_key")) {
+                SecureField("", text: $credentials.searchKey)
+            }
             Button(localization.text("action.save_tavily")) {
                 store.performAction { try credentials.saveSearch { try store.saveSecret(name: $0, value: $1) } }
             }.disabled(credentials.searchKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.behaviorChangesBlocked)
+            .padding(.leading, onboarding ? 0 : SettingsRowStyle.controlInset)
         }
     }
 
@@ -217,7 +223,9 @@ struct CacheLimitView: View {
             .disabled(store.behaviorChangesBlocked)
         if enabled {
             HStack {
-                TextField(localization.text("setting.cache_amount"), text: $amount)
+                LabeledContent(localization.text("setting.cache_amount")) {
+                    TextField("", text: $amount)
+                }
                 Picker(localization.text("setting.cache_unit"), selection: $unit) {
                     Text("MB").tag(CacheLimitInput.Unit.megabytes)
                     Text("GB").tag(CacheLimitInput.Unit.gigabytes)
@@ -231,6 +239,7 @@ struct CacheLimitView: View {
                 try store.setCacheLimit(limit)
             }
         }
+        .padding(.leading, SettingsRowStyle.controlInset)
         .disabled(store.behaviorChangesBlocked)
     }
 }

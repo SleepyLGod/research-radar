@@ -13,35 +13,42 @@ struct WorkspaceSettingsView: View {
     let store: AppStore
     let localization: LocalizationStore
     @Binding var pane: SettingsPane
+    @Environment(\.colorScheme) private var scheme
     @State private var showClearCacheConfirmation = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(localization.text("nav.settings"), selection: $pane) {
-                ForEach(SettingsPane.allCases, id: \.self) { item in
-                    Text(localization.text(item.rawValue)).tag(item)
-                }
+            WorkspaceHeading(title: localization.text("nav.settings")) {}
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                panePicker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
+                panePicker.pickerStyle(.menu).fixedSize()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 20).padding(.top, 12)
-
-            Form {
-                switch pane {
-                case .general:
-                    general
-                case .models:
-                    ProviderSettingsView(store: store, localization: localization)
-                case .delivery:
-                    DeliveryConfigurationView(store: store, localization: localization)
-                        .disabled(store.behaviorChangesBlocked)
-                case .maintenance:
-                    WorkspaceDiagnosticsView(store: store, localization: localization)
-                    storage
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 12)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(sections: settings) { section in
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !section.header.isEmpty {
+                                section.header.font(.radar(16, bold: true))
+                                Divider()
+                            }
+                            section.content
+                        }
+                    }
                 }
+                .frame(maxWidth: 620, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 18)
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .labeledContentStyle(SettingsRowStyle())
+            .toggleStyle(.switch)
+            .textFieldStyle(SettingsFieldStyle())
+            .buttonStyle(RadarButtonStyle())
             .id(pane)
         }
         .confirmationDialog(localization.text("confirm.clear_cache"), isPresented: $showClearCacheConfirmation) {
@@ -50,9 +57,33 @@ struct WorkspaceSettingsView: View {
         } message: { Text(localization.text("confirm.clear_cache_detail")) }
     }
 
+    @ViewBuilder private var settings: some View {
+        switch pane {
+        case .general:
+            general
+        case .models:
+            ProviderSettingsView(store: store, localization: localization)
+        case .delivery:
+            DeliveryConfigurationView(store: store, localization: localization)
+                .disabled(store.behaviorChangesBlocked)
+        case .maintenance:
+            WorkspaceDiagnosticsView(store: store, localization: localization)
+            storage
+        }
+    }
+
+    private var panePicker: some View {
+        Picker(localization.text("nav.settings"), selection: $pane) {
+            ForEach(SettingsPane.allCases, id: \.self) { item in
+                Text(localization.text(item.rawValue)).font(.radar(12)).tag(item)
+            }
+        }.labelsHidden()
+    }
+
     @ViewBuilder private var general: some View {
         Section(localization.text("setting.general")) {
             AppAppearancePicker(store: store, localization: localization)
+                .pickerStyle(.menu)
             AppLanguagePicker(store: store, localization: localization)
             Toggle(localization.text("notification.enable"), isOn: Binding(
                 get: { store.reportNotificationsEnabled },
@@ -139,6 +170,25 @@ struct WorkspaceSettingsView: View {
     }
 }
 
+private struct SettingsFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.textFieldStyle(.roundedBorder)
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
+    }
+}
+
+struct SettingsRowStyle: LabeledContentStyle {
+    static let labelWidth: CGFloat = 168
+    static let controlInset = labelWidth + 16
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 16) {
+            configuration.label.frame(width: Self.labelWidth, alignment: .leading)
+            configuration.content.frame(maxWidth: 400, alignment: .leading)
+        }
+    }
+}
+
 private struct DeliveryConfigurationView: View {
     let store: AppStore
     let localization: LocalizationStore
@@ -173,19 +223,28 @@ private struct DeliveryConfigurationView: View {
         Section(localization.text("setting.wechat")) {
             Toggle(localization.text("setting.enable_wechat"), isOn: $wechatEnabled)
             if editingWeChat || wechatEnabled || store.configuration.delivery.wechat.enabled {
-                TextField(localization.text("label.author"), text: $author)
+                LabeledContent(localization.text("label.author")) {
+                    TextField("", text: $author)
+                }
                 WeChatCoverView(store: store, localization: localization)
                 DisclosureGroup(localization.text("cover.manual_id")) {
-                    TextField(localization.text("label.cover_media"), text: $thumbMediaID)
+                    LabeledContent(localization.text("label.cover_media")) {
+                        TextField("", text: $thumbMediaID)
+                    }
                 }
-                SecureField(localization.text("label.wechat_app_id"), text: $appID)
-                SecureField(localization.text("label.wechat_app_secret"), text: $appSecret)
+                LabeledContent(localization.text("label.wechat_app_id")) {
+                    SecureField("", text: $appID)
+                }
+                LabeledContent(localization.text("label.wechat_app_secret")) {
+                    SecureField("", text: $appSecret)
+                }
                 Button(localization.text("action.save_wechat")) {
                     if store.performAction({ try store.configureWeChat(
                         enabled: wechatEnabled, author: author, thumbMediaID: thumbMediaID,
                         appID: appID, appSecret: appSecret
                     ) }) { appID = ""; appSecret = ""; editingWeChat = false }
                 }
+                .padding(.leading, SettingsRowStyle.controlInset)
             } else {
                 Button(localization.text("action.configure_channel")) { editingWeChat = true }
             }
@@ -194,12 +253,24 @@ private struct DeliveryConfigurationView: View {
         Section(localization.text("setting.email")) {
             Toggle(localization.text("setting.enable_email"), isOn: $emailEnabled)
             if editingEmail || emailEnabled || store.configuration.delivery.email.enabled {
-                TextField(localization.text("label.smtp_host"), text: $smtpHost)
-                TextField(localization.text("label.smtp_port"), value: $smtpPort, format: .number)
-                TextField(localization.text("label.username"), text: $emailUsername)
-                SecureField(localization.text("label.app_password"), text: $emailPassword)
-                TextField(localization.text("label.from"), text: $fromAddress)
-                TextField(localization.text("label.to"), text: $toAddress)
+                LabeledContent(localization.text("label.smtp_host")) {
+                    TextField("", text: $smtpHost)
+                }
+                LabeledContent(localization.text("label.smtp_port")) {
+                    TextField("", value: $smtpPort, format: .number)
+                }
+                LabeledContent(localization.text("label.username")) {
+                    TextField("", text: $emailUsername)
+                }
+                LabeledContent(localization.text("label.app_password")) {
+                    SecureField("", text: $emailPassword)
+                }
+                LabeledContent(localization.text("label.from")) {
+                    TextField("", text: $fromAddress)
+                }
+                LabeledContent(localization.text("label.to")) {
+                    TextField("", text: $toAddress)
+                }
                 Button(localization.text("action.save_email")) {
                     if store.performAction({ try store.configureEmail(
                         enabled: emailEnabled, host: smtpHost, port: smtpPort, security: store.configuration.delivery.email.security,
@@ -207,6 +278,7 @@ private struct DeliveryConfigurationView: View {
                         from: fromAddress, to: toAddress
                     ) }) { emailPassword = ""; editingEmail = false }
                 }
+                .padding(.leading, SettingsRowStyle.controlInset)
             } else {
                 Button(localization.text("action.configure_channel")) { editingEmail = true }
             }
