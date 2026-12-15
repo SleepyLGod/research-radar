@@ -6,8 +6,8 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-**2026-12-15 checkpoint.** PR #3 merged on December 12. The following changes are on the
-development branch, not part of that merge or the published beta.
+**2026-12-15 checkpoint.** PR #4 merged after PR #3. The following changes are in
+the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 - **Stage 1 implemented:** shared model budget presets, onboarding and new-topic creation,
   topic schedules with explicit delivery choices, and grouped settings. A planning preset
@@ -50,7 +50,7 @@ development branch, not part of that merge or the published beta.
 2. **Check ordinary use.** On the current App, complete a normal daily run, open it from
    Overview, check paragraph citations against the originals and reopen it after restart.
    Replaying a saved reading does not establish that the full path works.
-3. **Before another beta**, finish branch review and verify physical input, focus return,
+3. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
