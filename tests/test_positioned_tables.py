@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 from review_fixtures import SchemaReviewer
 
-from research_radar.analysis.anchor_repair import apply_anchor_resolution
+from research_radar.analysis.anchor_repair import (
+    apply_anchor_resolution,
+    is_evidence_review_candidate,
+)
 from research_radar.analysis.experimental_results import table_comparison_unit
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
 from research_radar.analysis.paper_reading import paper_reading_prompt
@@ -145,6 +148,58 @@ def test_literal_source_quote_gets_cells_without_borrowing_another_column(
     assert checked[0].is_publishable() is eligible
     assert "fact_review" not in checked[0].metadata
     assert checked[0].evidence == claim.evidence
+
+
+@pytest.mark.parametrize(("unit", "score", "count", "eligible"), [
+    ("(%)", "51.1%", "", True),
+    ("(%)", "51.1%", "828", True),
+    ("", "51.1%", "828", False),
+    ("(%)", "51.0%", "828", False),  # Other row.
+    ("(%)", "38.6%", "828", False),  # Other column.
+    ("(%)", "51.1%", "829", False),
+    ("(%)", "828%", "", False),  # A count in a separate quote cannot supply a score.
+])
+def test_beyond_recall_caption_unit_only_admits_bound_scores_for_review(
+    tmp_path: Path, unit: str, score: str, count: str, eligible: bool,
+) -> None:
+    # Beyond Recall v1, Table 4: two rows, original values, synthetic coordinates.
+    rows = ["Method Image Chart", "MuRAG 51.0 75.7", "Mem0-A 51.1 38.6"]
+    caption = f"Table 4: Strict accuracy {unit} of each evaluated framework"
+    header = "Method Image (828) Chart (70) PDF (55) Video (240)"
+    quote = f"MuRAG 51.0 75.7\nMem0-A51.138.6\n{caption}"
+    words = [PdfTextWord(word, i * 60, y, i * 60 + 30, y + 10)
+             for y, line in zip((20, 35, 50, 65), [*rows, caption], strict=True)
+             for i, word in enumerate(line.split(), 1)]
+    pdf = tmp_path / "table.pdf"
+    pdf.write_bytes(b"offline")
+    source = SourceCandidate("Beyond Recall", "https://arxiv.org/abs/2612.18117v1",
+                             SourceType.PAPER, "offline")
+    text = f"[page 6]\n{rows[0]}\n{quote}\n[page 23]\n{header}"
+    artifact = attach_table_evidence(Artifact(source, text, str(pdf), "application/pdf"),
+                                     page_reader=lambda *_: PdfPageBbox(600, 800, words))
+    condition = f"On {count} questions, " if count else ""
+    claim = Claim(f"{condition}Image accuracy is {score} for Mem0-A.",
+                  ClaimStatus.SUPPORTED, [EvidenceAnchor(source.url, quote),
+                                          EvidenceAnchor(source.url, header)],
+                  metadata={"paper_reading": {"claim_id": "t4a"}})
+    [checked], _, _ = apply_anchor_resolution([claim], artifact)
+    assert is_evidence_review_candidate(checked, artifact) is eligible
+    assert not checked.is_publishable() and not fact_is_reviewed(checked)
+    assert checked.evidence == claim.evidence
+    assert table(artifact)["cells"][2]["value"] == "51.1"
+
+
+def test_memoryarena_flattened_scores_are_not_individual_cells() -> None:
+    source = SourceCandidate("MemoryArena", "https://arxiv.org/abs/2602.16313v1",
+                             SourceType.PAPER, "offline")
+    quote = "BM250D 0.00 0.56 0.00 0.01 0.45 0.280.09 0.23 0.390.45 0.58 0.19"
+    artifact = Artifact(source, f"[page 7]\n{quote}\nTable 3.Main results")
+    claim = Claim("BM25 reports search success of 0.28.", ClaimStatus.SUPPORTED,
+                  [EvidenceAnchor(source.url, quote)],
+                  metadata={"paper_reading": {"claim_id": "c70"}})
+    [checked], _, _ = apply_anchor_resolution([claim], artifact)
+    assert not checked.is_publishable()
+    assert not is_evidence_review_candidate(checked, artifact)
 
 
 def test_glued_word_without_geometric_cell_boundaries_stays_unresolved(tmp_path):
