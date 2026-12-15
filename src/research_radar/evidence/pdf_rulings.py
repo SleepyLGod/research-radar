@@ -54,18 +54,19 @@ def _painted_marks(page: PageObject, height: float) -> PageRulings:
     def visit(op: bytes, args: list, matrix: list, _: list) -> None:
         a, b, c, d, x, y = matrix
         if op in (b"m", b"l", b"re") and not b and not c:
-            left, top = x + a * args[0], height - y - d * args[1]
+            x0, y0 = x + a * args[0], height - y - d * args[1]
             if op == b"re":
-                path.append((left, top - d * args[3], left + a * args[2], top))
+                path.append((op, x0, y0, x0 + a * args[2], y0 - d * args[3]))
             else:
-                path.append((left, top))
+                path.append((op, x0, y0))
             return
-        if op == b"S" and len(path) == 2 and len(path[0]) == len(path[1]) == 2:
-            (left, top), (right, bottom) = path
-            if top == bottom and right > left:
-                marks.strokes.append((left, top, right))
-        if op in (b"f", b"f*") and len(path) == 1 and len(path[0]) == 4:
-            marks.fills.append(path[0])
+        fill_and_stroke = op in (b"B", b"B*", b"b", b"b*")
+        match path:
+            case [(b"m", x0, y0), (b"l", x1, y1)] if fill_and_stroke or op in (b"S", b"s"):
+                if y0 == y1 and x0 != x1:
+                    marks.strokes.append((min(x0, x1), y0, max(x0, x1)))
+            case [(b"re", x0, y0, x1, y1)] if fill_and_stroke or op in (b"f", b"F", b"f*"):
+                marks.fills.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
         path.clear()
 
     page.extract_text(visitor_operand_before=visit)
