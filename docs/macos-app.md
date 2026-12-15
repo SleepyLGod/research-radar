@@ -103,7 +103,8 @@ require a capacity declaration for an unused Chinese writer; local routes remain
 This is not included in the downloadable
 v0.3.0b1 package. [Publication integration and limitations](chinese-publication.md).
 
-The previous v0.3.0b1 setup below has four steps, and you can go back to change your choices.
+The step numbers below follow the older v0.3.0b1 setup. In v0.4.0b1, use the setup
+flow above. The model defaults and migration notes below apply to v0.4.0b1.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
 not stored as form drafts.
 
@@ -146,7 +147,7 @@ Homebrew/local bin directories. It does not load your shell configuration, insta
 widen the engine's PATH. If Node cannot be found, the check reports that requirement.
 Native Codex executables keep their existing launch behavior.
 
-The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
+**v0.4.0b1 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
 `reasoning_effort: high`. The default verifier is Codex `gpt-6-luna` with `xhigh` effort.
 On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
 the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged.
