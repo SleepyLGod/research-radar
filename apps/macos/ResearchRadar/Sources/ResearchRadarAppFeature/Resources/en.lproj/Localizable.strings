@@ -164,6 +164,10 @@
 "research_reason.evidence_insufficient" = "Some papers lacked sufficient evidence for publication.";
 "research_reason.verification_no_public_claims" = "Verification produced no publishable claims for some papers.";
 "nav.overview" = "Overview";
+"nav.hide_sidebar" = "Hide sidebar";
+"nav.show_sidebar" = "Show sidebar";
+"preview.recent" = "Recent reports";
+"preview.view_all" = "View all";
 "nav.reports" = "Reports";
 "nav.settings" = "Settings";
 "nav.diagnostics" = "Diagnostics";
@@ -216,7 +220,8 @@
 "action.full_workspace" = "Open workspace";
 "action.open_report" = "Read report";
 "action.back_reports" = "Reports";
-"action.more" = "More actions";
+"action.back_overview" = "Back to overview";
+"preview.issue" = "View full issue";
 "label.jobs" = "Tasks";
 "label.next_run" = "Next";
 "label.sources" = "Sources";
@@ -244,7 +249,7 @@
 "stage.composing" = "Prepare report";
 "timeline.current" = "In progress";
 "timeline.stopped" = "Stopped here";
-"home.latest_report" = "Latest report";
+"home.latest_report" = "Latest issue";
 "delivery.section" = "Delivery";
 "home.research" = "Research";
 "stage_short.discover" = "Discover";
@@ -541,7 +546,7 @@
 "graph.relation_kind.related_mechanism" = "Related mechanism";
 "graph.relation_kind.different_assumption" = "Different assumption";
 "graph.relation_kind.shared_evaluation" = "Shared evaluation";
-"graph.relation_counts" = "Visible papers / saved relations";
+"graph.relation_counts" = "Papers: %ld · Relations: %ld";
 "graph.no_relations" = "No relations in this view";
 "graph.zoom_in" = "Zoom in";
 "graph.zoom_out" = "Zoom out";

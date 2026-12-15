@@ -79,6 +79,8 @@ struct TodayContentView: View {
     @Bindable var store: AppStore
     @Bindable var localization: LocalizationStore
     let compact: Bool
+    var openPaper: ((ReportRecordV1, Int) -> Void)?
+    var showReports: () -> Void = {}
     var configure: () -> Void = {}
     let openReport: (ReportRecordV1) -> Void
     @State private var showRunAgain = false
@@ -106,30 +108,38 @@ struct TodayContentView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !compact {
+                WorkspaceHeading(title: localization.text("nav.overview")) { actions }
+            }
+            contents
+        }
+    }
+
+    private var contents: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 16 : 24) {
-                VStack(alignment: .leading, spacing: 8) {
+                if compact {
                     HStack {
-                        if compact { TopicSelectionView(store: store, localization: localization) }
+                        TopicSelectionView(store: store, localization: localization)
                         PaperLinkButton(store: store, localization: localization).controlSize(.small)
                     }
-                    if !compact || today.schedule != nil { scheduleLine }
-                    if let otherID = today.otherActiveTopicID,
-                       let topic = store.configuration.topics.first(where: { $0.id == otherID }) {
-                        Label(localization.text("today.other_task") + ": " + topic.displayName, systemImage: "waveform.path")
-                            .font(.radar(12)).foregroundStyle(.secondary)
-                    }
-                    if !compact, let focus = today.topic?.researchFocus, !focus.isEmpty {
-                        Text(focus)
-                            .font(.radar(12)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                }
+                if store.schedulePresentation.status != .absent { scheduleLine }
+                if let otherID = today.otherActiveTopicID,
+                   let topic = store.configuration.topics.first(where: { $0.id == otherID }) {
+                    Label(localization.text("today.other_task") + ": " + topic.displayName, systemImage: "waveform.path")
+                        .font(.radar(12)).foregroundStyle(.secondary)
+                }
+                if !compact, report == nil, let focus = today.topic?.researchFocus, !focus.isEmpty {
+                    Text(focus).font(.radar(12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let configurationCode {
                     setupNotice(configurationCode)
                         .padding(10)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
-                } else {
+                } else if compact {
                     Divider()
                 }
                 if today.prefersReportFirst, let report {
@@ -141,9 +151,11 @@ struct TodayContentView: View {
                     Divider()
                     reportSummary(report)
                 }
+                if !compact { recentReports }
             }
-            .frame(maxWidth: compact ? .infinity : 760, alignment: .leading)
-            .padding(compact ? 16 : 20)
+            .padding(.horizontal, compact ? 16 : 24)
+            .padding(.top, compact ? 16 : 0)
+            .padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .background(Color(nsColor: .textBackgroundColor))
@@ -152,6 +164,24 @@ struct TodayContentView: View {
                 Task { await confirmRunAgain() }
             }
         } message: { Text(localization.text("confirm.run_again_detail")) }
+    }
+
+    @ViewBuilder private var recentReports: some View {
+        let recent = store.selectedTopicReports.filter { $0.id != report?.id }.prefix(3)
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(localization.text("preview.recent")).font(.radar(16, bold: true))
+                    Spacer()
+                    Button(localization.text("preview.view_all"), action: showReports)
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                }.padding(.bottom, 10)
+                ForEach(recent) { item in
+                    Divider()
+                    ReportRow(report: item, localization: localization, open: openReport)
+                }
+            }
+        }
     }
 
     private func setupNotice(_ code: String) -> some View {
@@ -198,7 +228,7 @@ struct TodayContentView: View {
                     Text(localization.text(key)).font(.radar(13)).foregroundStyle(.secondary)
                 }
             }
-            actions
+            if compact { actions }
             PaperProgressView(rows: store.selectedTopicPaperProgress, compact: compact, localization: localization)
         }
     }
@@ -221,7 +251,7 @@ struct TodayContentView: View {
             Button { showRunAgain = true } label: {
                 Label(localization.text("action.retry_research"), systemImage: "arrow.clockwise")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(RadarButtonStyle(prominent: true))
             .disabled(store.behaviorChangesBlocked || configurationCode != nil || store.selectedTopic?.isPaused == true)
         }
     }
@@ -262,13 +292,13 @@ struct TodayContentView: View {
             if store.activePaperJob == nil {
                 Button { Task { await store.cancelActiveJob() } } label: {
                     Label(localization.text(today.otherActiveTopicID == nil ? "action.cancel" : "action.cancel_active"), systemImage: "stop")
-                }.disabled(store.cancellationRequested).buttonStyle(.bordered)
+                }.disabled(store.cancellationRequested).buttonStyle(RadarButtonStyle())
             }
             if today.canQueueResearch {
                 Button { runNow() } label: {
                     Label(localization.text("action.queue_run"), systemImage: "text.badge.plus")
                 }.disabled(store.isShuttingDown || store.requiresReconciliation || store.selectedTopic?.isPaused == true)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RadarButtonStyle())
             }
         } else if showsResearchFailure {
             // Retry is above the retained report and always uses the confirmed runAgain flow.
@@ -277,32 +307,39 @@ struct TodayContentView: View {
                 Button { runNow() } label: {
                     Label(localization.text("action.run_now"), systemImage: "play.fill")
                 }.disabled(store.isShuttingDown || store.requiresReconciliation || store.selectedTopic?.isPaused == true)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RadarButtonStyle())
             }
             if hasEffectiveAttemptToday, !compact {
-                Menu {
-                    Button(localization.text("action.run_again")) { showRunAgain = true }
-                } label: { Image(systemName: "ellipsis") }
-                    .help(localization.text("action.more"))
-                    .accessibilityLabel(localization.text("action.more"))
-                    .disabled(store.behaviorChangesBlocked || store.selectedTopic?.isPaused == true)
+                Button(localization.text("action.run_again"), systemImage: "arrow.clockwise") {
+                    showRunAgain = true
+                }
+                .buttonStyle(RadarButtonStyle())
+                .disabled(store.behaviorChangesBlocked || store.selectedTopic?.isPaused == true)
             }
         }
     }
 
     private func reportSummary(_ report: ReportRecordV1) -> some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
-            Text(localization.text(today.reportSectionKey))
-                .font(.radar(12)).foregroundStyle(.secondary)
-            ReportPreview(report: report, localization: localization, featured: !compact)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    readReportButton(report)
-                    if !showsAttemptDetails { actionButtons }
+            if compact {
+                Text(localization.text(today.reportSectionKey)).font(.radar(12)).foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(localization.text(today.reportSectionKey)).font(.radar(19, bold: true))
+                    Spacer()
+                    Button(localization.text("preview.issue")) { openReport(report) }
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                        .accessibilityIdentifier("today.read_report")
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    readReportButton(report)
-                    if !showsAttemptDetails { actionButtons }
+            }
+            ReportPreview(report: report, localization: localization, showsKind: false, openPaper: openPaper)
+            if compact {
+                if showsAttemptDetails { readReportButton(report) }
+                else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { readReportButton(report); actionButtons }
+                        VStack(alignment: .leading, spacing: 8) { readReportButton(report); actionButtons }
+                    }
                 }
             }
             if !report.deliveries.isEmpty {
@@ -320,7 +357,7 @@ struct TodayContentView: View {
             Label(localization.text("action.open_report"), systemImage: "book")
                 .font(.radar(13, bold: true))
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(RadarButtonStyle(prominent: true))
         .accessibilityIdentifier("today.read_report")
     }
 

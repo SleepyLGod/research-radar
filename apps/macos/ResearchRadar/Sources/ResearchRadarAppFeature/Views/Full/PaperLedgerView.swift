@@ -7,6 +7,7 @@ struct PaperLedgerView: View {
     let localization: LocalizationStore
     @Bindable var presentation: WindowPresentationState
     @Bindable var model: PaperLedgerModel
+    @Environment(\.colorScheme) private var scheme
     var openEvidence: ((KnowledgeEvidenceTarget) -> Void)? = nil
     let open: (PaperOccurrenceV1, Bool, Bool) -> Void
     private var knowledge: TopicKnowledgeModel { store.topicKnowledge }
@@ -33,9 +34,7 @@ struct PaperLedgerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                PaperLinkButton(store: store, localization: localization)
+            WorkspaceHeading(title: localization.text("nav.papers")) {
                 if organizationControlsVisible {
                     TopicKnowledgeView(store: store, model: knowledge, localization: localization,
                         openPaper: { model.select($0) })
@@ -45,7 +44,7 @@ struct PaperLedgerView: View {
                 }.help(localization.text("ledger.refresh"))
                     .accessibilityLabel(localization.text("ledger.refresh"))
                     .disabled(model.loading || store.behaviorChangesBlocked)
-            }.controlSize(.small).padding(.horizontal, 20).padding(.vertical, 10)
+            }.controlSize(.small)
             TopicKnowledgeNotice(store: store, model: knowledge, localization: localization)
             Divider()
             if let key = model.errorKey {
@@ -94,13 +93,13 @@ struct PaperLedgerView: View {
                             .tag(KnowledgeGraphSelection.Mode.classification)
                         Label(localization.text("graph.ledger"), systemImage: "list.bullet")
                             .tag(KnowledgeGraphSelection.Mode.ledger)
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }.pickerStyle(.segmented).tint(scheme.radarFill).labelsHidden().fixedSize()
                     if knowledge.graphSelection(for: topicID).mode != .ledger {
                         if knowledge.graphSelection(for: topicID).paperKey == nil {
                             KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
                         } else { Spacer() }
                     } else { ledgerFilters }
-                }.controlSize(.small).padding(.horizontal, 20).padding(.vertical, 12)
+                }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
                 Divider()
                 if knowledge.graphSelection(for: topicID).mode != .ledger {
                     KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,
@@ -118,7 +117,7 @@ struct PaperLedgerView: View {
 
     private var paperList: some View {
         VStack(spacing: 0) {
-            ledgerFilters.padding(.horizontal, 20).padding(.vertical, 12)
+            ledgerFilters.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
             paperResults
         }
     }
@@ -129,15 +128,23 @@ struct PaperLedgerView: View {
     }
 
     private var ledgerFilters: some View {
-        HStack {
+        HStack(spacing: 12) {
+            Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                filterPicker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
+                filterPicker.pickerStyle(.menu).fixedSize()
+            }
             TextField(localization.text("ledger.search"), text: Binding(get: { model.query }, set: { model.setQuery($0) }))
-                .textFieldStyle(.roundedBorder)
-            Picker(localization.text("ledger.filter"), selection: Binding(get: { model.filter }, set: { model.setFilter($0) })) {
-                ForEach(PaperLedgerModel.Filter.allCases, id: \.self) { filter in
-                    Text(localization.text("ledger.filter.\(filter.rawValue)")).tag(filter)
-                }
-            }.pickerStyle(.segmented).frame(maxWidth: 310).labelsHidden()
+                .textFieldStyle(.roundedBorder).frame(width: 180)
         }
+    }
+
+    private var filterPicker: some View {
+        Picker(localization.text("ledger.filter"), selection: Binding(get: { model.filter }, set: { model.setFilter($0) })) {
+            ForEach(PaperLedgerModel.Filter.allCases, id: \.self) { filter in
+                Text(localization.text("ledger.filter.\(filter.rawValue)")).tag(filter)
+            }
+        }.labelsHidden()
     }
 
     private var paperResults: some View {

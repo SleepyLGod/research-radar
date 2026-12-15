@@ -164,6 +164,10 @@
 "research_reason.evidence_insufficient" = "部分论文的证据不足以支持发布。";
 "research_reason.verification_no_public_claims" = "部分论文经核验后没有可发布论点。";
 "nav.overview" = "概览";
+"nav.hide_sidebar" = "隐藏侧栏";
+"nav.show_sidebar" = "显示侧栏";
+"preview.recent" = "近期报告";
+"preview.view_all" = "查看全部";
 "nav.reports" = "报告";
 "nav.settings" = "设置";
 "nav.diagnostics" = "诊断";
@@ -216,7 +220,8 @@
 "action.full_workspace" = "打开完整工作区";
 "action.open_report" = "阅读报告";
 "action.back_reports" = "返回报告列表";
-"action.more" = "更多操作";
+"action.back_overview" = "返回概览";
+"preview.issue" = "查看整期";
 "label.jobs" = "任务";
 "label.next_run" = "下次运行";
 "label.sources" = "来源";
@@ -244,7 +249,7 @@
 "stage.composing" = "整理报告";
 "timeline.current" = "进行中";
 "timeline.stopped" = "停在此步";
-"home.latest_report" = "最近报告";
+"home.latest_report" = "最新一期";
 "delivery.section" = "投递";
 "home.research" = "研究";
 "stage_short.discover" = "发现";
@@ -541,7 +546,7 @@
 "graph.relation_kind.related_mechanism" = "相关机制";
 "graph.relation_kind.different_assumption" = "不同假设";
 "graph.relation_kind.shared_evaluation" = "共同评估";
-"graph.relation_counts" = "可见论文 / 已保存的关系";
+"graph.relation_counts" = "%ld 篇论文 · %ld 条关系";
 "graph.no_relations" = "当前视图没有关系";
 "graph.zoom_in" = "放大";
 "graph.zoom_out" = "缩小";

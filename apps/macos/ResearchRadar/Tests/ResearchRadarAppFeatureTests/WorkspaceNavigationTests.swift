@@ -5,6 +5,20 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct WorkspaceNavigationTests {
+    @Test func returningFromHomeDoesNotChangeSubsequentReportListNavigation() {
+        var navigation = WorkspaceNavigation()
+        let id = UUID()
+        navigation.openReport(id, from: .overview, previewIndex: 1)
+        navigation.leaveReport()
+        #expect(navigation.section == .overview)
+        #expect(!navigation.isReading)
+        navigation.openReport(id)
+        navigation.leaveReport()
+        #expect(navigation.section == .reports)
+        #expect(navigation.previewIndex == nil)
+        #expect(!navigation.isReading)
+    }
+
     @Test func changingTopicLeavesTheOldReportButKeepsTheSection() {
         var navigation = WorkspaceNavigation()
         navigation.openReport(UUID())
@@ -20,13 +34,15 @@ import Testing
     @Test func navigationBackKeepsReportSelection() {
         var navigation = WorkspaceNavigation()
         let id = UUID()
-        navigation.openReport(id)
+        navigation.openReport(id, previewIndex: 1)
+        #expect(navigation.previewIndex == 1)
         #expect(navigation.section == .reports)
         #expect(navigation.reportID == id)
         navigation.showReportList()
         #expect(!navigation.isReading)
         #expect(navigation.reportID == id)
         navigation.openReport(id)
+        #expect(navigation.previewIndex == nil)
         #expect(navigation.isReading)
     }
 

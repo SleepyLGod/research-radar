@@ -119,13 +119,14 @@ import WebKit
         #expect(try Data(contentsOf: fixture.root.appending(path: "wechat.html")) == Data(fixture.html.utf8))
     }
 
-    @Test func compactModeRemovesHiddenSidebarFromKeyboardNavigation() async throws {
+    @Test func compactModeRemovesHiddenReportListFromKeyboardNavigation() async throws {
         _ = NSApplication.shared
         let root = try task3Root()
         defer { task3Trash(root) }
-        let store = task3Store(root: root)
+        let store = task3Store(root: root, reports: [task3Report(topic: "one", run: root, date: 1)])
         try store.setWindowMode(.full)
         let presentation = WindowPresentationState()
+        presentation.requestedSection = .reports
         let host = NSHostingView(rootView: ResearchRadarRootView(store: store,
             localization: LocalizationStore(preference: .english), presentation: presentation))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 660),
@@ -134,24 +135,21 @@ import WebKit
         window.contentView = host
         window.orderBack(nil)
         defer { window.orderOut(nil); window.close() }
-        func descendants(_ view: NSView) -> [NSView] {
-            [view] + view.subviews.flatMap { descendants($0) }
-        }
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
-        let sidebar = try #require(descendants(host).compactMap { $0 as? NSOutlineView }.first)
-        #expect(sidebar.canBecomeKeyView)
+        let list = try #require(reportViewDescendants(host).compactMap { $0 as? NSTableView }.first)
+        #expect(list.canBecomeKeyView)
 
         try store.setWindowMode(.compact)
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
-        #expect(!sidebar.canBecomeKeyView)
+        #expect(!list.canBecomeKeyView)
 
         try store.setWindowMode(.full)
         try await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
-        #expect(descendants(host).contains { $0 === sidebar })
-        #expect(sidebar.canBecomeKeyView)
+        #expect(reportViewDescendants(host).contains { $0 === list })
+        #expect(list.canBecomeKeyView)
     }
 
     @Test func presentingSettingsAndChangingLanguageOrModeNeverReadsSecrets() async throws {
@@ -192,7 +190,7 @@ import WebKit
         _ = NSApplication.shared
         let root = try task3Root()
         defer { task3Trash(root) }
-        let store = task3Store(root: root)
+        let store = task3Store(root: root, reports: [task3Report(topic: "one", run: root, date: 1)])
         try store.setWindowMode(.full)
         let localization = LocalizationStore(preference: .english)
         let presentation = WindowPresentationState()
@@ -231,8 +229,8 @@ import WebKit
             #expect(screen.visibleFrame.contains(coordinator.window.frame))
             if mode == .full {
                 #expect(workspace.frame == resized)
-                let sidebar = try #require(reportViewDescendants(originalHost).compactMap { $0 as? NSOutlineView }.first)
-                #expect(sidebar.selectedRow == WorkspaceSection.allCases.firstIndex(of: .reports))
+                let reports = try #require(reportViewDescendants(originalHost).compactMap { $0 as? NSTableView }.first)
+                #expect(reports.numberOfRows == 1)
             } else {
                 #expect(panel.frame.size == NSSize(width: 400, height: 480))
             }
