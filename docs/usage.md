@@ -145,7 +145,8 @@ the permission prompt, banners and report/Diagnostics click routing; see the che
 
 ## App Diagnostics
 
-In the expanded macOS App, open **Diagnostics → Copy redacted diagnostics**. Paste the result
+In current source, open **Settings → Storage & Diagnostics → Copy redacted diagnostics**
+(**Diagnostics** in the published beta). Paste the result
 when reporting a problem. Copying uses the current in-memory state: it does not run connection
 checks, read credentials, change jobs, upload anything or send a message.
 
@@ -192,10 +193,15 @@ CLI YAML is separate. Set `reasoning_effort` on an individual entry under
 `deep_reading: {provider: codex, model: gpt-6.2-sol, reasoning_effort: medium}`.
 Omitting the field preserves provider inheritance. For built-in provider/model pairs, the
 effective effort must be supported by the selected model, including after a CLI override.
-The App writes the resolved auxiliary routes to its own config; CLI YAML routes remain
-independent. These changes do not modify
-global Codex settings or an installed scheduler snapshot. Regenerate a snapshot explicitly
-when its model should change.
+The App writes its own configuration. CLI auxiliary tasks are independent of the Reader;
+changing a CLI route does not change the App or global Codex settings. A scheduled CLI
+command reads the referenced YAML at execution time.
+
+| Role | YAML key under `models.task_routes` | One-run flags (unreleased source) |
+| --- | --- | --- |
+| Reader | `deep_reading` | `--reader-provider`, `--reader-model` |
+| Chinese Writer | `report_localization` | `--writer-provider`, `--writer-model` |
+| Verifier | `verifier` | `--verifier-provider`, `--verifier-model` |
 
 Daily users usually do not need route flags. Use the defaults first, then inspect or override
 providers only when you are testing another model:
@@ -204,6 +210,14 @@ providers only when you are testing another model:
 uv run research-radar provider list --config config.yaml
 uv run research-radar provider routes --config config.yaml --mode daily
 ```
+
+Use `--mode paper` or `--mode eval` to preview those commands. Both require a Reader
+route and reuse it for verification only when no Verifier route or override is provided.
+An invalid explicit route fails instead of switching providers. The preview resolves
+names; provider setup errors such as a missing API endpoint can still surface at startup.
+Daily runs instead default missing routes to local. The preview lists configured tasks,
+not a call count: English output skips the Chinese Writer and a daily with
+`--deep-limit 0` skips deep reading. It does not check credentials or start providers.
 
 Xiaomi is configured as an optional DeepSeek-equivalent OpenAI-compatible provider. It does not
 change defaults. To let Xiaomi handle routes that are normally DeepSeek-backed, pass:
@@ -410,16 +424,17 @@ cached-response replay do not establish better live reading quality.
 
 ### Choosing the Chinese Writer
 
-Use `models.task_routes.report_localization` for Chinese prose and report localization.
+In the unreleased source, use `models.task_routes.report_localization` for Chinese writing.
 It is independent of `deep_reading` and `verifier`. To preview a
 one-run override without contacting a model:
 
 ```bash
 uv run research-radar provider routes --config config.yaml --mode paper \
-  --localization-provider codex --localization-model gpt-6.2-sol
+  --writer-provider codex --writer-model gpt-6.2-sol
 ```
 
-Use the same two flags on `run paper --language zh` or `run daily --language zh`. Specify both:
+Use the same two flags on `run paper --language zh` or `run daily --language zh`.
+The older `--localization-provider` and `--localization-model` names remain aliases. Specify both:
 a model name alone does not select a provider. To use `high` for writing while retaining
 `xhigh` for verification, set each task's `reasoning_effort` on its configured provider/model
 pair. Switching pairs uses the selected provider's default. Declare `reader_contexts` for
@@ -848,9 +863,13 @@ The generator writes the runner, launchd plist, a non-secret `schedule.json`, lo
 <root>/schedules/daily-draft-<topic>/
 ```
 
-The generated runner is a configuration snapshot. An installed launchd job does not automatically
-pick up later changes to provider routes, model names, Codex `reasoning_effort`, or publishing
-arguments. Scheduler snapshots also carry the execution safety policy: the daily run has a
+The scheduler saves the **command**, not a copy of the YAML. The command reads the same
+`--config` path on each run. For example, a new Reader route in that file takes effect
+unless the command overrides it. The generator pins the Verifier to Codex / `gpt-6-luna`
+by default; the effective reasoning effort still comes from the current configuration.
+Regenerate to change saved flags or publishing arguments.
+
+Scheduler snapshots also carry the execution safety policy: the daily run has a
 six-hour watchdog and WeChat draft creation has a ten-minute watchdog. After changing scheduler
 settings or upgrading a snapshot schema, regenerate the schedule with the same root.
 

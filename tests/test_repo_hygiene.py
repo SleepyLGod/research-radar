@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from research_radar import __version__
+from research_radar.analysis.routing import TaskRoutePreview, resolve_task_route_preview
+from research_radar.config import load_config
 
 
 def test_mit_license_exists() -> None:
@@ -154,14 +156,16 @@ def test_example_config_enables_tavily_web_search() -> None:
     assert "header_secret_name: web_search.api_key" in config
 
 
-def test_example_config_uses_codex_terra_high_verifier() -> None:
-    config = Path("config.example.yaml").read_text(encoding="utf-8")
-
-    assert "thinking: enabled" in config
-    assert "analyst: deepseek-flash" in config
-    assert "deepseek-v4-pro" not in config
-    assert "reasoning_effort: high" in config
-    assert "verifier:\n      provider: codex\n      model: gpt-6-luna" in config
+def test_example_config_keeps_deepseek_tasks_and_codex_verification() -> None:
+    config = load_config(Path("config.example.yaml"))
+    assert config.model_providers["deepseek"].thinking == "enabled"
+    flash = TaskRoutePreview("deepseek", "deepseek-flash", "high")
+    for task in ("deep_reading", "report_localization", "source_gist", "anchor_repair",
+                 "topic_bootstrap"):
+        assert resolve_task_route_preview(config, task) == flash
+    assert resolve_task_route_preview(config, "verifier") == TaskRoutePreview(
+        "codex", "gpt-6-luna", "xhigh"
+    )
 
 
 def test_architecture_contains_canonical_e2e_flow() -> None:
