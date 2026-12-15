@@ -1,146 +1,90 @@
 # ResearchRadar
 
-![ResearchRadar](docs/assets/research-radar-hero.png)
+**Follow a research topic. Read the papers. Check the evidence.**
 
-**Turn a reviewed research topic into a daily article whose claims point back to the source.**
+ResearchRadar is a macOS app and CLI for keeping up with papers. Start with a question
+you want to follow, or bring a PDF you already have. Read the brief, then open the
+passage behind a claim without losing your place.
 
-ResearchRadar watches a topic for new work, chooses the papers worth reading, reads the full text,
-and checks public claims against exact source anchors. It runs locally and leaves the finished article
-where you want to review it: the WeChat draft box, a public web archive with RSS, a Markdown export,
-or your private inbox.
+[简体中文](README.zh-CN.md) · [See the reader](#inside-the-reader) · [Browse published reports](https://sleepylgod.github.io/research-radar/archive/) · [RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
-[简体中文](README.zh-CN.md) ·
-[Live Archive](https://sleepylgod.github.io/research-radar/archive/) ·
-[RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml) ·
-[Usage](docs/usage.md) · [Providers](docs/providers.md) ·
-[macOS App Guide (local beta)](docs/macos-app.md)
+<p align="center">
+  <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
+</p>
 
-`Local-first` · `Full-paper reading` · `Evidence-gated` · `No auto-publish`
+## Inside the reader
 
-**v0.3.0b1 is available as a pre-release.**
-[Download macOS App](https://github.com/SleepyLGod/research-radar/releases/download/v0.3.0b1/ResearchRadar-v0.3.0b1-macos26-arm64.dmg) ·
-[CLI installation](#try-it-once) · [Release notes and checksum](docs/releases/v0.3.0b1.md)
+**Source preview.** The workspace shown here is not in the [v0.3.0b1 download](docs/releases/v0.3.0b1.md).
 
-The App requires **macOS 26 and Apple Silicon** and includes its Python engine; it does not require
-the CLI, Python or `uv`. It is locally signed, not notarized; downloaded Gatekeeper behavior and
-a complete fresh first-use run remain unverified. See the [App guide](docs/macos-app.md) before installing.
+How does a coding agent pick up where it left off? In this *SuperLocalMemory* brief,
+**[1]** opens the authors’ description of the problem. **[2]** shows how the system
+extracts patterns from past sessions. Close the panel to keep reading.
 
-## What You Get
+[![In a Chinese brief, switching from citation 1 to 2 brings up different English source passages alongside the text.](docs/assets/reader.gif)](docs/assets/reader.png)
 
-- **A focused daily read.** Paper-first discovery and topic-aware ranking keep the brief centered on
-  the research question instead of filling it with generic web results.
-- **Full-paper explanations.** Selected papers are read from usable source text or PDFs, with the
-  problem, method, experiments, limitations, and figures explained in plain language.
-- **Claims you can inspect.** Public factual claims need complete evidence anchors. Weak, broad, or
-  unmatched claims stay in local audit artifacts instead of leaking into the article.
-- **One verified draft, several outputs.** The same `ArticleDraft` can become a WeChat draft, a static
-  Archive/RSS report, a Zhihu-ready Markdown export, or a private email.
+[Full-resolution still](docs/assets/reader.png) · [Paper on arXiv](https://arxiv.org/abs/2604.04514v1)
 
-## How It Works
+**Have a PDF already?** Paste an arXiv, OpenReview or public PDF link, or choose a
+local file. Reopen an exact match in the same topic without another model run.
+When the evidence identifies the original table cells, the reader shows the values
+alongside the discussion so you can check the metric and baseline.
 
-```mermaid
-flowchart LR
-    A["Reviewed topic"] --> B["Discover and rank"]
-    B --> C["Acquire full papers"]
-    C --> D["Read and explain"]
-    D --> E["Split claims and anchor quotes"]
-    E --> F["Verify conservatively"]
-    F --> G["ArticleDraft"]
-    G --> H["WeChat draft"]
-    G --> I["Archive and RSS"]
-    G --> J["Zhihu Markdown"]
-    G --> K["Private email"]
-```
+## From the menu bar to a research map
 
-Search expands recall, but snippets do not become publishable facts. The public article is built only
-after full-text acquisition, claim splitting, anchor checks, and verifier review.
+<p align="center">
+  <a href="docs/assets/compact-en.png"><img src="docs/assets/compact-en.png" width="38%" alt="Menu bar panel with the latest Agent Memory issue and a Read Paper shortcut."></a>
+  <a href="docs/assets/relations-en.png"><img src="docs/assets/relations-en.png" width="58%" alt="Selecting the link between MemGuide and MemConflict opens the rationale and sources."></a>
+</p>
 
-## Try It Once
+**Check what’s new.** Open the menu bar panel to skim the latest issue, switch topics
+or start a paper. The ledger distinguishes papers you’ve read in depth from search results.
 
-These steps install the **CLI from the fixed `v0.3.0b1` source tag**. There is no standalone CLI
-executable or PyPI release for this beta. App users can follow the [App guide](docs/macos-app.md) instead.
-You need Git, Python 3.12+, `uv`, a configured reader API, and the Codex CLI used by the default verifier.
-WeChat credentials are optional until you create a WeChat draft.
+**Why read these papers together?** Both discuss memory retrieval, but implementing a
+reranker and diagnosing retrieval failures are different contributions. Organize saved
+readings on demand, then select a link to inspect the reasoning and each paper’s evidence.
+A connection does not mean the scores are comparable.
 
-Install the project and create a private local config:
+*Native windows captured offline. The graph replays a [hand-reviewed example](tests/fixtures/topic_knowledge_real_case.json)
+from two papers, not a fresh model result.*
 
-```bash
-git clone --branch v0.3.0b1 --depth 1 https://github.com/SleepyLGod/research-radar.git
-cd research-radar
-uv sync --locked
-uv run research-radar init
-```
+## Get started
 
-Use a new directory for this checkout. Development/test dependencies are optional; see
-[Detailed Usage](docs/usage.md) if you want to work on the project rather than just run it.
+| Entry point | What you need |
+| --- | --- |
+| [Download macOS beta](https://github.com/SleepyLGod/research-radar/releases/download/v0.3.0b1/ResearchRadar-v0.3.0b1-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.3.0b1.md). |
+| [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
+| [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 
-Edit `config.yaml` and replace `example-topic` with a topic you have reviewed. The file is gitignored;
-keep real topics and provider settings there rather than in `config.example.yaml`.
+### Run a daily brief from the CLI
 
-Store the secrets needed by the default discovery and reading path in macOS Keychain:
-
-```bash
-uv run research-radar secrets set deepseek
-uv run research-radar secrets set web-search
-uv run research-radar secrets status
-```
-
-Run the topic once:
+After [installation](docs/usage.md#setup), edit the queries in `config.yaml` and
+[configure credentials](docs/usage.md#secrets). The example uses DeepSeek for reading and
+Chinese writing, Tavily for web search, and a signed-in Codex CLI for verification.
+Use your own topic ID if you renamed `example-topic`.
 
 ```bash
 uv run research-radar run daily \
-  --topic <topic-id> \
+  --topic example-topic \
   --config config.yaml \
   --root research-radar-data \
-  --language zh \
-  --model-cache
+  --language en --model-cache
 ```
 
-The command prints `Created run: <RUN_DIR>`. Treat that exact path as the input to later compose,
-archive, and publishing commands. Start with `<RUN_DIR>/wechat.html` or `<RUN_DIR>/daily.md`.
+On success, open `daily.md` or `wechat.html` under the printed `Created run: <RUN_DIR>`.
+For one paper without discovery, see [run paper](docs/usage.md#single-paper-run).
 
-## Publishing And Automation
+## What stays local?
 
-- **WeChat:** upload safe paper figures and create a draft for review. ResearchRadar does not publish
-  or mass-send it.
-- **Public Archive and RSS:** export static files that can be hosted on GitHub Pages or another static
-  host, or publish through a configured clean Git checkout. The
-  [live archive](https://sleepylgod.github.io/research-radar/archive/) is one deployment.
-- **Zhihu:** export constrained Markdown with local or public image URLs for manual import.
-- **Private email:** send the same verified report to one personal inbox through TLS-protected SMTP.
-- **Daily scheduler:** the CLI generates a macOS launchd job. The App uses its own schedule while
-  it remains running; quitting stops App scheduling. Resolve overlapping schedules before enabling both.
+Reports live on your machine. **Local storage does not mean offline inference.**
+Search services receive queries and configured models may receive paper text, including
+text from imported PDFs. Requests can incur charges. [Choose providers](docs/providers.md) · [Privacy](docs/security.md)
 
-App delivery is off by default. Enabling a channel allows independent delivery jobs after eligible
-research: WeChat creates drafts only, but private email actually sends to the configured recipient.
+Single-paper readings stay local. If only some papers pass final review in a structured
+Chinese daily, the App can show those papers and explain the omissions. This partial issue
+is not eligible for delivery.
 
-See [Detailed Usage](docs/usage.md) for the exact commands and deployment steps.
+Delivery is off by default. For eligible dailies, WeChat creates a **draft**; private email
+**sends** to the configured recipient. The CLI can also [export an archive and RSS](docs/usage.md#public-archive-and-rss)
+or [prepare Markdown for manual Zhihu import](docs/usage.md#zhihu-manual-export).
 
-## Defaults, Not Lock-In
-
-The current quality path uses DeepSeek `deepseek-flash` with explicit thinking and `high` reasoning for
-DeepSeek-backed tasks, Tavily for web recall, and Codex `gpt-6-luna` with `xhigh` reasoning for
-verification. Provider instances and task routes are configurable; see
-[Provider Configuration](docs/providers.md).
-
-## Trust Boundary
-
-Reader-facing reports use only supported claims with complete evidence anchors. Rejected claims,
-weak evidence, source-selection details, provider diagnostics, and timing data remain in local audit
-artifacts. Renderers may reorganize verified content, but they cannot invent research claims.
-
-ResearchRadar is self-hosted software, not a hosted research service. It stores secrets locally and
-does not automatically publish to WeChat, the public Archive, or Zhihu.
-
-## Documentation
-
-- [macOS App Guide (local beta)](docs/macos-app.md)
-- [Detailed Usage](docs/usage.md)
-- [Provider Configuration](docs/providers.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
-- [Roadmap](docs/todo.md)
-
-## License
-
-MIT
+[App guide](docs/macos-app.md) · [CLI reference](docs/usage.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/todo.md) · [MIT license](LICENSE)

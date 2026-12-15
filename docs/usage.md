@@ -4,6 +4,8 @@ This guide keeps the longer operational notes out of the README. It covers local
 routes, daily runs, WeChat drafts, scheduler installation, and privacy checks. For custom model
 vendors and local servers, see [Provider Configuration](providers.md).
 
+[Setup](#setup) · [Models](#model-routes) · [Daily](#daily-research-run) · [One paper](#single-paper-run) · [Archive](#public-archive-and-rss) · [Zhihu](#zhihu-manual-export) · [Email](#private-email) · [WeChat](#wechat-drafts) · [Scheduling](#local-daily-draft-scheduler) · [Evidence](#evidence-boundary)
+
 ## Setup
 
 For the native menu-bar App, use the [App download and guide](macos-app.md). It includes its Python
@@ -498,6 +500,10 @@ and reading-quality acceptance are separate checks; offline envelope tests do no
 model compliance.
 
 ## Single-Paper Run
+
+**Current source:** App single-paper drafts are for the reader, not for email, WeChat,
+Archive/RSS or Zhihu export. A local partial daily preview is not a publication draft
+either. Use an eligible daily run for the export commands below.
 
 Use this when you want to inspect one paper without running discovery:
 

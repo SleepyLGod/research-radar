@@ -46,6 +46,11 @@ reviewed Git checkout, Zhihu produces a manual export, and private email sends o
 configured address. ResearchRadar does not auto-publish, mass-send, manage mailing lists, or store
 browser cookies for third-party publishing sites.
 
+In the current source, email, WeChat, Archive and manual Zhihu export all reject App
+single-paper drafts. A local partial daily preview does not produce a publication draft.
+These are output restrictions, not offline inference: configured providers can receive
+paper content, including text extracted from a local PDF.
+
 In the App, delivery is disabled by default. Explicitly enabling a channel allows eligible future
 research jobs to enqueue that channel without a separate send confirmation each time. A saved
 schedule captures its delivery choices; review and save the schedule again when changing them.
