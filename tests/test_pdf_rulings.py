@@ -52,11 +52,12 @@ def test_group_rule_not_word_width_defines_the_column_path(tmp_path: Path, joine
 
 @pytest.mark.parametrize("painted", [False, True])
 def test_group_labels_stop_at_the_rule_above_the_total(tmp_path: Path, painted: bool) -> None:
-    drawing = "0 95 m 165 95 l S\n"
+    # Two moves between methods paint nothing. The rule above Overall runs right to left.
+    drawing = "0 142 m 165 142 m S\n165 95 m 0 95 l s\n"
     rows = [(20 if painted else 32, ["Group", "Method", "SR", "PS"])]
     for y, group, method, other in [(40, "RAG", "BM25", "Dense"), (76, "LLM", "One", "Two")]:
         if painted:
-            drawing += "".join(f"{x} {195-y} 40 10 re f\n" for x in range(0, 160, 40))
+            drawing += "".join(f"{x} {205-y} -40 -10 re B\n" for x in range(40, 161, 40))
             rows.append((y, [group]))
         rows.append((y + 12, ["" if painted else group, method, "11", "12"]))
         rows.append((y + 24, ["", other, "21", "22"]))

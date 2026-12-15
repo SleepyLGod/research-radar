@@ -17,7 +17,7 @@ from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
 _CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 6
+_TABLE_EVIDENCE_VERSION = 7
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
