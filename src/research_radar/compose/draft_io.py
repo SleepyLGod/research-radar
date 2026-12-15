@@ -17,6 +17,14 @@ from research_radar.models import (
 from research_radar.storage.files import read_json
 
 
+def load_publication_draft(run_dir: Path) -> ArticleDraft:
+    """Load a draft for an external channel, excluding local paper readings."""
+    draft = load_article_draft(run_dir / "article_draft.json")
+    if draft.metadata.get("draft_type") == "paper":
+        raise PublishError("Single-paper reports are local only.")
+    return draft
+
+
 def load_article_draft(path: Path) -> ArticleDraft:
     """Load an ArticleDraft JSON artifact."""
 

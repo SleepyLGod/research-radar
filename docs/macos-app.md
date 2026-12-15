@@ -79,8 +79,8 @@ Look for the icon in the menu bar at the top of your screen:
 - Left-click to open or close the panel below the icon.
 - Right-click for the native menu, including running the selected topic, pausing schedules, and quitting.
 - Use the upper-right control to switch between compact and expanded views.
-  The expanded view includes Topics, Reports and Settings. In the unreleased source,
-  diagnostics are under **Settings > Storage & Diagnostics**, also reachable from errors.
+  In current source, the toolbar topic menu applies to **Overview**, **Papers** and **Reports**.
+  Diagnostics are under **Settings > Storage & Diagnostics**, also reachable from errors.
 - Click outside the panel or press Escape to close it without cancelling research.
   If a confirmation dialog is open, deal with that first.
 
@@ -99,7 +99,7 @@ needed for those choices. Appearance follows the system unless changed in Settin
 English reports skip the Chinese writer. Next, describe a topic and generate a draft
 (uses your configured provider), or enter it manually. Review both sets of queries and
 save. The last screen offers **Finish without running** or **Start first research**.
-**Topics > New topic** uses the same editor; saving a second topic does not start research.
+The toolbar topic menu's **New topic** uses the same editor; saving a second topic does not start research.
 
 Built-in models have [planning presets](reader-input-evidence.md). Custom Reader,
 Verifier and Chinese writer limits and explicit overrides can be declared under
@@ -193,7 +193,7 @@ concept groups, and exclusions. Read any quality warnings before saving.
 
 The default full-text read limit is 2 papers. The final setup page shows the count;
 this version has no UI control to edit it, and two useful reads are not guaranteed.
-Later, use **Topics** to add, select, edit, or pause topics.
+Later, use **Topics** in the published beta or the toolbar topic menu in current source.
 Changing the interface language does not rewrite saved topics.
 
 ### Step 4: Check and start
@@ -216,7 +216,8 @@ Source, full-text read, and verified-claim counts belong to that report, not to 
 
 | Result | What it means |
 |---|---|
-| A daily report with public deep-reading content | Ready to read and eligible for delivery |
+| A complete daily report with public deep-reading content | Ready to read and eligible for delivery |
+| Partial Chinese daily (current source) | Open the reviewed papers locally. The report explains omissions; it cannot be delivered and does not advance source history. |
 | No eligible new candidates | This run found no eligible new papers to read; it does not mean Codex rejected every claim |
 | Incomplete research or insufficient evidence | Open Diagnostics to distinguish search, retrieval, reading, and verification problems |
 
@@ -233,7 +234,7 @@ it does not leave a hidden scheduler running.
 
 ### Read a Paper by Link or Local PDF (Unreleased Source)
 
-Choose **Read Paper** on Today or Papers. Paste an arXiv abstract/PDF link, an OpenReview
+Choose **Read Paper** in the compact panel or workspace navigation. Paste an arXiv abstract/PDF link, an OpenReview
 forum/PDF link with just its `?id=...`, or a public HTTP(S) direct link ending in `.pdf`.
 Do not include login details or extra parameters. A PDF download may follow a public
 redirect with a temporary query; the saved source does not include that redirect.
@@ -258,10 +259,10 @@ a related reading but never assumes an exact match. A source alone is not a read
 Reading uses the topic's language and configured models, not discovery or search. Model
 charges may apply. A web page or abstract cannot substitute for readable PDF full text.
 Stay in the progress view to open the result automatically, or choose **Keep in Background**
-and leave the app running. Reopen progress from Today or Papers to stop the job. Background
+and leave the app running. Reopen **Read Paper** to stop the job. Background
 completion offers an in-app shortcut without switching views. Readings appear in Papers;
 partial readings identify gaps. They stay local, do not count as daily runs and cannot be
-sent by email or to WeChat.
+sent by email, sent to WeChat or published to the public archive.
 
 ### Unreleased Candidate: Papers Across Reports
 
@@ -386,7 +387,7 @@ In the unreleased source, a new schedule starts off with no channels selected. E
 selections are preserved, including when you only edit the time. The published v0.3.0b1
 uses the older Settings layout and captures globally enabled channels on schedule save.
 
-1. Open **Topics**, select a saved topic, and scroll to **Daily schedule**.
+1. Select the topic in the toolbar menu, choose **Edit current topic**, then **Daily schedule**.
 2. Choose a time, select **Enable for selected topic**, check delivery choices, and click **Save schedule**.
 3. Check that neither **Settings > General > Pause all schedules** nor the topic's pause switch is enabled.
    Saving a schedule does not clear a global pause.
@@ -432,7 +433,8 @@ See the [Keychain authorization notes](usage.md#macos-app-keychain-authorization
 
 ## 7. Troubleshooting
 
-In **Diagnostics**, click **Copy redacted diagnostics** and describe your action,
+In **Settings > Storage & Diagnostics** (**Diagnostics** in the published beta), click
+**Copy redacted diagnostics** and describe your action,
 the visible error, and whether delivery actually arrived.
 Copying uses existing state; it does not run checks, read key values, or resend.
 Inspect screenshots before sharing them for email addresses, keys, private paths, or unpublished reports.

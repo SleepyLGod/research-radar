@@ -7,8 +7,8 @@ drive the research model.
 
 ## Current State
 
-**2026-12-15 checkpoint.** PR #3 merged on December 12. The 14 subsequent commits through
-`af0d5d4` are on the development branch, not part of that merge. No new beta was released.
+**2026-12-15 checkpoint.** PR #3 merged on December 12. The following changes are on the
+development branch, not part of that merge or the published beta.
 
 - **Stage 1 implemented:** shared model budget presets, onboarding and new-topic creation,
   topic schedules with explicit delivery choices, and grouped settings. A planning preset
@@ -30,8 +30,17 @@ drive the research model.
   Recall and 188 in MemoryArena. The latter's four blank cells remain absent; its incomplete
   grid informs reading, not direct comparison approval. Old model decisions were not reused
   for changed bindings.
-- **Still open:** live impact of the table fixes, a normal App report, manual desktop checks and
-  Stage 3A CLI cleanup. See [execution order](#near-term-execution-order).
+- **Stage 3A implemented (CLI):** grouped Reader, Writer and Verifier flags; retained
+  `--localization-*` aliases and independent auxiliary routes. Evaluation previews now show
+  the same Reader fallback as execution when no Verifier is configured. The example YAML
+  keeps the same six routes. Invalid configured routes no longer silently fall back.
+  Scheduled commands still read the referenced YAML at runtime.
+- **Branch review (offline):** printed group labels take precedence over proximity, and
+  a table-wide separator ends inherited row labels in two-column stubs. The 237 and 188
+  cells above were unchanged with both extractors. Public archive export rejects App
+  single-paper drafts, as do email and WeChat.
+- **Still open:** live impact of the table fixes, a normal App report and manual desktop
+  checks. See [execution order](#near-term-execution-order).
 
 ### Historical PR #3 handoff
 
@@ -1737,8 +1746,7 @@ alone is not treated as proof that the frozen research engine can produce a repo
    and reopening it after restart.
 2. Review the post-merge branch against main in a new PR. Before a beta, verify physical input,
    focus return, VoiceOver and real display changes. Packaging and publication are separate.
-3. Stage 3A: simplify CLI examples and repeated route options without breaking existing scripts,
-   custom auxiliary routes or launchd. Revisit LOTUS c35 and the four DocETL comparisons only
-   when the missing evidence affects a research decision.
+3. Revisit LOTUS c35 and the four DocETL comparisons only when the missing evidence affects
+   a research decision.
 4. Defer broader topic and provider comparisons, automated model selection, incremental knowledge
    organization, periodic consolidation and additional scheduled delivery.

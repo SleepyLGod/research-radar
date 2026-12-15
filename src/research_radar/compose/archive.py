@@ -21,7 +21,7 @@ from research_radar.compose.archive_html import (
     render_archive_article,
     render_archive_index,
 )
-from research_radar.compose.draft_io import load_article_draft
+from research_radar.compose.draft_io import load_publication_draft
 from research_radar.compose.public_assets import is_public_image, safe_run_asset_path
 from research_radar.models import ArticleDraft
 from research_radar.storage.files import ensure_dir, read_json, write_json, write_text
@@ -48,7 +48,7 @@ def export_archive_run(
 ) -> ArchiveExportResult:
     """Export one run's article draft into a static archive directory."""
 
-    draft = load_article_draft(run_dir / "article_draft.json")
+    draft = load_publication_draft(run_dir)
     run_id = run_dir.name
     normalized_base_url = _normalized_base_url(base_url)
     archive_language = _bind_archive_identity(
