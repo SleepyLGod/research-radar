@@ -14,7 +14,7 @@ from research_radar.compose.archive_figures import (
     figure_source,
     is_pdf_page_fallback_figure,
 )
-from research_radar.compose.draft_io import load_article_draft
+from research_radar.compose.draft_io import load_publication_draft
 from research_radar.compose.public_assets import is_public_image, safe_run_asset_path
 from research_radar.compose.source_groups import group_source_entries, source_group_label
 from research_radar.models import ArticleDraft, ArticleSection
@@ -51,7 +51,7 @@ def export_zhihu_run(
 ) -> ZhihuExportResult:
     """Export one run as a Zhihu-ready Markdown body and local image assets."""
 
-    draft = load_article_draft(run_dir / "article_draft.json")
+    draft = load_publication_draft(run_dir)
     language = _language(draft)
     normalized_asset_base_url = _normalized_asset_base_url(asset_base_url)
     asset_dir = ensure_dir(run_dir / "zhihu-assets")

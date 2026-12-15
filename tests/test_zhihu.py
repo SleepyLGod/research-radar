@@ -7,6 +7,7 @@ from research_radar import cli
 from research_radar.compose.archive_html import render_archive_article
 from research_radar.compose.wechat import render_wechat_html, render_wechat_publish_html
 from research_radar.compose.zhihu import export_zhihu_run
+from research_radar.exceptions import PublishError
 from research_radar.models import (
     ArticleDraft,
     ArticleSection,
@@ -15,6 +16,17 @@ from research_radar.models import (
     EvidenceAnchor,
 )
 from research_radar.storage.files import read_json, write_json
+
+
+def test_zhihu_rejects_local_paper_before_export(tmp_path: Path) -> None:
+    run_dir = _write_zhihu_draft(tmp_path)
+    path = run_dir / "article_draft.json"
+    draft = read_json(path)
+    draft["metadata"]["draft_type"] = "paper"
+    write_json(path, draft)
+    with pytest.raises(PublishError, match="local only"):
+        export_zhihu_run(run_dir)
+    assert not list(run_dir.glob("zhihu*"))
 
 
 def test_zhihu_export_writes_body_metadata_and_safe_assets(tmp_path: Path) -> None:
