@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import unicodedata
+from collections.abc import Set
 from dataclasses import dataclass, field, replace
 
 from research_radar.analysis.paper_reading import ATTRIBUTION_REVIEW
@@ -167,9 +168,7 @@ def _claim_resolution(
     first = replace(matched[0], claim_index=index, claim_text=claim.text, table=None)
     if len(matched) != len(anchors):
         return replace(first, status="partial", reason="some anchors unmatched")
-    if failure := _numeric_anchor_failure(claim, matched):
-        return replace(first, status="failed", reason=failure)
-    if issue := _key_entity_anchor_failure(claim, matched):
+    if issue := _anchor_issue(claim, matched):
         return replace(first, status="needs_review" if issue.reviewable else "failed",
                        reason=issue.reason)
     return first
@@ -351,27 +350,12 @@ def apply_anchor_repair(
                 },
             },
         )
-        numeric_failure = _numeric_anchor_failure(candidate, [quote_resolution])
-        if numeric_failure is not None:
+        if issue := _anchor_issue(candidate, [quote_resolution]):
             attempt = AnchorRepairAttempt(
                 index,
                 claim.text,
                 "rejected",
-                numeric_failure,
-                quote=quote,
-                location=location,
-                page=quote_resolution.page,
-            )
-            attempts.append(attempt)
-            findings.append(_repair_finding(attempt, "warning"))
-            continue
-        entity_failure = _key_entity_anchor_failure(candidate, [quote_resolution])
-        if entity_failure is not None:
-            attempt = AnchorRepairAttempt(
-                index,
-                claim.text,
-                "rejected",
-                entity_failure.reason,
+                issue.reason,
                 quote=quote,
                 location=location,
                 page=quote_resolution.page,
@@ -694,13 +678,36 @@ def _page_number(text: str, position: int) -> int | None:
     return int(markers[-1].group("page"))
 
 
+def _anchor_issue(claim: Claim, resolutions: list[AnchorResolution]) -> _AnchorIssue | None:
+    numeric = _numeric_anchor_failure(claim, resolutions)
+    if numeric and not numeric.reviewable:
+        return numeric
+    return _key_entity_anchor_failure(claim, resolutions) or numeric
+
+
+def _positioned_cells(positioned: dict) -> list[tuple[dict, set[str]]]:
+    """Local comparison tokens only. The original cell and its unit stay separate."""
+    table = positioned["table"]
+    percent = table["complete_grid"] and "(%)" in table["caption"]
+    selected = set(positioned["selected_cell_ids"])
+    cells = []
+    for cell in table["cells"]:
+        if cell["cell_id"] not in selected:
+            continue
+        numbers = set(_numbers(cell["value"]))
+        if percent and cell["value"] in numbers and not cell["value"].endswith("%"):
+            numbers.add(cell["value"] + "%")
+        cells.append((cell, numbers))
+    return cells
+
+
 def _numeric_anchor_failure(
     claim: Claim,
     resolutions: list[AnchorResolution],
-) -> str | None:
+) -> _AnchorIssue | None:
     for resolution in resolutions:
         if resolution.table and resolution.table.get("error"):
-            return str(resolution.table["error"])
+            return _AnchorIssue(str(resolution.table["error"]))
     claim_text = _retrieval_parameter_text(claim.text)
     anchor_text = _retrieval_parameter_text(" ".join(
         _source_context_text(resolution) for resolution in resolutions))
@@ -730,8 +737,14 @@ def _numeric_anchor_failure(
         text = _METRIC_CUTOFF.sub(metric, text)
         return parameters | set(_numbers(text))
 
-    if not tokens(claim_text).issubset(tokens(anchor_text)):
-        return "numeric anchor missing claim values"
+    missing = tokens(claim_text) - tokens(anchor_text)
+    if missing:
+        # A caption can supply a unit, not establish which metric the author meant.
+        percentages = {n for r in resolutions if r.table and (p := r.table.get("positioned"))
+                       for _, values in _positioned_cells(p) for n in values if n.endswith("%")}
+        if missing <= percentages:
+            return _AnchorIssue("table percentage unit requires semantic review", True)
+        return _AnchorIssue("numeric anchor missing claim values")
     return None
 
 
@@ -806,6 +819,13 @@ def _table_values(clause: str) -> set[str]:
     return set(_numbers(_VERSIONED_MODEL.sub(" ", text)))
 
 
+def _cell_values_match(values: set[str], available: set[str], outside: Set[str]) -> bool:
+    if values <= available:
+        return True
+    # Only separate a count from a percentage when the score itself matches.
+    return any(n.endswith("%") for n in values & available) and values - available <= outside
+
+
 def _table_anchor_row_failure(
     claim: Claim,
     resolutions: list[AnchorResolution],
@@ -813,16 +833,22 @@ def _table_anchor_row_failure(
     positioned = [r for r in resolutions if r.table and r.table.get("positioned")]
     if positioned and not any(_is_table_resolution(r) and _quoted_table_rows(r)
                               for r in resolutions if r not in positioned):
-        column_failure = _table_column_failure(claim, positioned)
+        cells = [pair for r in positioned for pair in _positioned_cells(r.table["positioned"])]
+        # A sample size may be cited separately from a score. Never excuse a
+        # value from a competing row or column, or supply a missing score.
+        grid = {n for r in positioned for c in r.table["positioned"]["table"]["cells"]
+                for n in _numbers(c["value"])}
+        outside = {n for r in resolutions if not r.table for n in _numbers(r.quote or "")
+                   if n.isdigit() and n not in grid}
+        column_failure = _table_column_failure(claim, positioned, outside)
         if column_failure:
             return column_failure
         # Model group + setting name are one row identity, not competing method entities.
-        cells = [c for r in positioned for c in r.table["positioned"]["table"]["cells"]
-                 if c["cell_id"] in r.table["positioned"]["selected_cell_ids"]]
+        mixed_evidence = False
         for clause in re.split(r";|\b(?:versus|vs\.?|whereas|while|and)\b", claim.text,
                                flags=re.IGNORECASE):
             values = _table_values(clause)
-            rows = {tuple(c["row_headers"]) for c in cells
+            rows = {tuple(c["row_headers"]) for c, _ in cells
                     if all(_entity_in_text(part, clause) for part in c["row_headers"])}
             if not values:
                 continue
@@ -830,10 +856,13 @@ def _table_anchor_row_failure(
                 return _AnchorIssue("table assertion has no positioned row identity", True)
             if len(rows) != 1:
                 return _AnchorIssue("table comparison has ambiguous positioned row binding", True)
-            available = {n for c in cells if tuple(c["row_headers"]) in rows
-                         for n in _numbers(c["value"])}
-            if not values <= available:
+            available = {n for c, numbers in cells if tuple(c["row_headers"]) in rows
+                         for n in numbers}
+            if not _cell_values_match(values, available, outside):
                 return _AnchorIssue("table anchor positioned row mismatch")
+            mixed_evidence |= bool(values & outside)
+        if mixed_evidence:
+            return _AnchorIssue("value cited outside the table requires semantic review", True)
         return None
     rows = [
         row
@@ -908,12 +937,13 @@ def _table_anchor_row_failure(
     return None
 
 
-def _table_column_failure(claim: Claim, resolutions: list[AnchorResolution]) -> _AnchorIssue | None:
+def _table_column_failure(
+    claim: Claim, resolutions: list[AnchorResolution], outside: Set[str] = frozenset(),
+) -> _AnchorIssue | None:
     for resolution in resolutions:
         if resolution.table and (positioned := resolution.table.get("positioned")):
-            cells = [c for c in positioned["table"]["cells"]
-                     if c["cell_id"] in positioned["selected_cell_ids"]]
-            paths = {tuple(c["column_headers"]) for c in cells}
+            cells = _positioned_cells(positioned)
+            paths = {tuple(c["column_headers"]) for c, _ in cells}
             for clause in re.split(r";|\b(?:versus|vs\.?|whereas|while|and)\b", claim.text,
                                    flags=re.IGNORECASE):
                 selected = [p for p in paths if all(_entity_in_text(part, clause) for part in p)]
@@ -927,15 +957,15 @@ def _table_column_failure(claim: Claim, resolutions: list[AnchorResolution]) -> 
                     else:
                         return _AnchorIssue(
                             "table assertion has ambiguous or mismatched column group")
-                mentioned = {tuple(c["row_headers"]) for c in cells
+                mentioned = {tuple(c["row_headers"]) for c, _ in cells
                              if all(_entity_in_text(part, clause) for part in c["row_headers"])}
                 if not values or not selected:
                     continue
                 if len(selected) != 1 or len(mentioned) != 1:
                     return _AnchorIssue("table comparison has ambiguous positioned binding", True)
-                available = {n for c in cells if tuple(c["column_headers"]) == selected[0]
-                             and tuple(c["row_headers"]) in mentioned for n in _numbers(c["value"])}
-                if not values <= available:
+                available = {n for c, numbers in cells if tuple(c["column_headers"]) == selected[0]
+                             and tuple(c["row_headers"]) in mentioned for n in numbers}
+                if not _cell_values_match(values, available, outside):
                     return _AnchorIssue("table anchor positioned column mismatch")
             continue
         if not resolution.table or not resolution.table["columns"]:

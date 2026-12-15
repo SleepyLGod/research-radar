@@ -105,7 +105,8 @@ def numeric_failure(text: str, evidence: str) -> str | None:
     resolution = AnchorResolution(0, text, "matched", "source_block",
                                   quote=evidence, resolved_quote=evidence)
     assert not fact_is_reviewed(claim)
-    return _numeric_anchor_failure(claim, [resolution])
+    issue = _numeric_anchor_failure(claim, [resolution])
+    return issue.reason if issue else None
 
 
 @pytest.mark.parametrize("text,evidence", [
