@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field, fields, replace
@@ -23,7 +24,7 @@ from research_radar.analysis.paper_reading import (
 from research_radar.analysis.paper_sections import PaperReadingPacket
 from research_radar.analysis.prompts import verifier_prompt
 from research_radar.analysis.providers import LLMProvider, Message
-from research_radar.analysis.reader_input import ReaderInputError, check_reader_input
+from research_radar.analysis.reader_input import check_reader_input
 from research_radar.analysis.reading_review import (
     apply_explanation_decisions,
     build_reading_review_input,
@@ -184,13 +185,17 @@ class _ReviewBatch:
     schema: dict
     budget: dict[str, object]
 
+    @property
+    def over_estimate(self) -> bool:
+        return self.budget["status"] == "exceeds_estimate"
+
 
 def _plan_review_batches(
     targets: ReviewTargets, reading_context: str, provider: LLMProvider, *,
     model: str, topic_id: str | None, queries: list[str] | None,
     source_packets: dict[str, PaperReadingPacket] | None = None,
 ) -> list[_ReviewBatch]:
-    """Preflight the actual requests before the first provider or cache call."""
+    """Plan requests by source, preserving cross-paper evidence and target IDs."""
     topic = json.dumps({"topic_id": topic_id, "queries": queries or []}, ensure_ascii=False)
     context = json.loads(reading_context) if reading_context else {}
     batches = []
@@ -204,7 +209,7 @@ def _plan_source_batches(
     targets: ReviewTargets, context: dict, provider: LLMProvider, *,
     model: str, topic: str, source_packets: dict[str, PaperReadingPacket] | None,
 ) -> list[_ReviewBatch]:
-    """Fit a single source group by splitting only its review targets."""
+    """Split only review targets, and only when that can help the estimated fit."""
 
     def request(batch: ReviewTargets, *, split: bool = False) -> _ReviewBatch:
         scoped = batch.context_for_batch(context) if split else context
@@ -255,42 +260,30 @@ def _plan_source_batches(
         audit = check_reader_input(messages, provider, model=model, response_schema=schema)
         return _ReviewBatch(batch, messages, schema, audit)
 
-    try:
-        return [request(targets)]
-    except ReaderInputError as error:
-        if error.code != "reader_context_exceeded" or not targets.targets:
-            raise
-    try:
-        return [request(targets, split=True)]
-    except ReaderInputError as error:
-        if error.code != "reader_context_exceeded":
-            raise
-        if len(targets.targets) == 1:
-            error.audit["review_target_ids"] = list(targets.targets)
-            raise
+    whole = request(targets)
+    if not whole.over_estimate or not targets.targets:
+        return [whole]
+    compact = request(targets, split=True)
+    if not compact.over_estimate or len(targets.targets) == 1:
+        return [compact]
+
+    # Splitting cannot shrink the shared source. Never repeat it once per claim in vain.
+    shared = request(targets.select(set()), split=True)
+    if shared.over_estimate:
+        return [compact]
 
     ordered = sorted(
         targets.targets, key=lambda key: targets.select({key}).source_affinity(context))
     result = []
-    pending: _ReviewBatch | None = None
-    for key in ordered:
-        group = {*pending.targets.targets, key} if pending is not None else {key}
-        try:
-            pending = request(targets.select(group), split=True)
-        except ReaderInputError as error:
-            if error.code != "reader_context_exceeded":
-                raise
-            if pending is None:
-                error.audit["review_target_ids"] = [key]
-                raise
+    pending = request(targets.select({ordered[0]}), split=True)
+    for key in ordered[1:]:
+        candidate = request(targets.select({*pending.targets.targets, key}), split=True)
+        if candidate.over_estimate:
             result.append(pending)
-            try:
-                pending = request(targets.select({key}), split=True)
-            except ReaderInputError as singleton:
-                if singleton.code == "reader_context_exceeded":
-                    singleton.audit["review_target_ids"] = [key]
-                raise
-    return [*result, pending] if pending is not None else result
+            pending = request(targets.select({key}), split=True)
+        else:
+            pending = candidate
+    return [*result, pending]
 
 
 def model_review(
@@ -323,6 +316,7 @@ def model_review(
                    if pending.targets or previous_review is None else [])
         receipts = []
         for batch in batches:
+            logging.getLogger(__name__).debug("Review input estimate: %s", batch.budget)
             if isinstance(provider, CachedLLMProvider):
                 response = provider.complete_with_schema(
                     batch.messages, model=model, response_schema=batch.schema,
@@ -350,7 +344,8 @@ def model_review(
                 + amendment_context
                 + (_paragraph_review_contract() + reading_context if reading_context else ""))]
         if reading_context:
-            check_reader_input(messages, provider, model=model)
+            estimate = check_reader_input(messages, provider, model=model)
+            logging.getLogger(__name__).debug("Review input estimate: %s", estimate)
         def validate(content: str) -> None:
             reviewed, _ = apply_model_review_decisions(claims, content)
             if any("requested_status" not in claim.metadata.get("model_review", {})

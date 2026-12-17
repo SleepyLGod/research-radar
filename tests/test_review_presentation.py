@@ -254,6 +254,31 @@ def test_batch_experiment_carries_only_explicit_assertions_but_keeps_comparison_
     assert len(binding["assertions"]) == 2
 
 
+def test_shared_setup_fact_does_not_pull_in_every_dependent_table() -> None:
+    score = mixed_claim()
+    setup = replace(score, text="The experiments use 12 instances.", evidence=score.evidence[:1],
+                    metadata={"paper_reading": {"claim_id": "setup"}})
+    contract = build_review_targets([setup, score], "")
+    setup_id, score_id = contract.targets
+    results = [{"result_id": key, "supporting_claim_ids": ["setup", "c47"],
+                "conditions": ["12 instances"], "binding_status": "text_bound"}
+               for key in ("a", "b")]
+    bindings = [{"result_id": key, "source_evidence": {"cells": [{"table_id": key}]},
+                 "assertions": [{"claim_id": cid, "status": "unresolved"}
+                                for cid in ("setup", "c47")]} for key in ("a", "b")]
+    context = {"table_sources": {"a": {}, "b": {}}, "experimental_result_proposals": [{
+        "source_url": setup.evidence[0].source_url, "results": results, "bindings": bindings}]}
+
+    scoped = contract.select({setup_id}).context_for_batch(context)
+    proposal, = scoped["experimental_result_proposals"]
+    assert proposal["results"] == results and not proposal["bindings"]
+    assert not scoped["table_sources"]
+    assert contract.select({score_id}).context_for_batch(context)["table_sources"] == {
+        "a": {}, "b": {}}
+    results[0]["binding_status"] = "source_conflict"
+    assert contract.select({setup_id}).context_for_batch(context)["table_sources"] == {"a": {}}
+
+
 def test_paragraph_own_text_and_support_are_not_replaced_by_fact_text() -> None:
     claim = mixed_claim()
     context = json.dumps({"paragraphs": [{"paragraph_id": "p1.experiment_interpretation.1",

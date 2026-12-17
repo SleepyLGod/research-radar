@@ -563,11 +563,11 @@
 "error.knowledge_failed" = "本次整理未完成，已有报告和旧快照没有被删除。请先查看诊断再重试。";
 "error.knowledge_no_material" = "请先生成至少有一篇可公开精读的报告，再整理这个主题。";
 "error.knowledge_confirmation_changed" = "主题或报告范围已变化，请核对后重新确认整理。";
-"setting.reader_budget" = "全文阅读容量";
+"setting.reader_budget" = "输入估算与分批（可选）";
 "setting.context_window" = "上下文容量（tokens）";
 "setting.output_reserve" = "输出及 thinking 预留（tokens）";
 "setting.overhead_reserve" = "请求开销预留（tokens）";
-"setting.reader_budget_help" = "内置路线自动采用保守预设，手动保存的值优先。预设不是实测容量；未知路线请按接口说明填写。超限会停止，不截短原文。";
+"setting.reader_budget_help" = "内置模型已有预设，保存的值优先。估算仅用于统计和安排核验批次。未填写或预计超出容量都不会阻止研究，也不会截短原文。";
 "setting.budget_preset" = "使用内置预设";
 "setting.restore_budget" = "恢复内置预设";
 "error.reader_context_unknown" = "尚未声明当前模型的全文阅读容量，请先在设置的“全文阅读容量”中配置。";

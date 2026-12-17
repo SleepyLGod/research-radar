@@ -12,7 +12,7 @@ from research_radar.analysis.paper_reading import (
     ReaderExplanation,
     paper_reading_prompt,
 )
-from research_radar.analysis.reader_input import ReaderContextBudget, check_reader_input
+from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.reading_review import apply_explanation_decisions
 from research_radar.analysis.review import apply_model_review_decisions
 from research_radar.models import (
@@ -148,15 +148,3 @@ def test_facts_only_reader_does_not_request_a_second_article() -> None:
     prompt = paper_reading_prompt(artifact, facts_only=True)
     assert '"reader_explanation":{}' in prompt
     assert FACT in prompt
-
-
-def test_soft_estimate_keeps_full_input_and_reports_warning() -> None:
-    from research_radar.analysis.providers import Message
-
-    provider = Composer({})
-    provider.reader_contexts = {"offline": ReaderContextBudget(100, 20, 10, soft_limit=True)}
-    messages = [Message("user", "完整原文" * 40)]
-    before = messages[0].content
-    audit = check_reader_input(messages, provider, model="offline")
-    assert audit["status"] == "exceeds_estimate"
-    assert messages[0].content == before

@@ -131,6 +131,15 @@ wheels = [
 ]
 
 [[package]]
+name = "deepseek-tokenizer"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/7b/e1563c3d0208cf09c6c68cd5c5161df6f7513329148e0197e6fbdba3cade/deepseek_tokenizer-0.3.0.tar.gz", hash = "sha256:eda5e8cb98776bd72065841d4c51b6749deec1e19f4c6f1c569e6daeed3d5b56", size = 1876784, upload-time = "2026-06-28T11:15:07.186Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/a2/482cd79283a943740e2da16d0e2a0f6c6d00cf8587cd0b35ce17956fdc13/deepseek_tokenizer-0.3.0-py3-none-any.whl", hash = "sha256:b6617d0b92aabaebe71a7be23244b5c602a5b0c1bd2dcdc6fa0dfdaf735f9e88", size = 1918459, upload-time = "2026-06-28T11:15:05.524Z" },
+]
+
+[[package]]
 name = "iniconfig"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -461,10 +470,12 @@ version = "0.4.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
+    { name = "deepseek-tokenizer" },
     { name = "keyring" },
     { name = "pillow" },
     { name = "pypdf" },
     { name = "pyyaml" },
+    { name = "toktok-rs" },
 ]
 
 [package.optional-dependencies]
@@ -479,6 +490,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=42.0.0" },
+    { name = "deepseek-tokenizer", specifier = "==0.3.0" },
     { name = "keyring", specifier = ">=25.0.0" },
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "pyinstaller", marker = "extra == 'app-build'", specifier = ">=6.22,<7" },
@@ -486,6 +498,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pyyaml", specifier = ">=6.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
+    { name = "toktok-rs", specifier = "==0.2.0" },
 ]
 provides-extras = ["app-build", "dev"]
 
@@ -534,4 +547,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/6d/44/f5da03a8ef95d369145c5bb53050e7877c9f3d312e128605fd9504829143/setuptools-84.0.0.tar.gz", hash = "sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73", size = 1168449, upload-time = "2026-08-08T18:27:58.365Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl", hash = "sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670", size = 818216, upload-time = "2026-08-08T18:27:56.719Z" },
+]
+
+[[package]]
+name = "toktok-rs"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/15/4b8631bccdff90253eb0abb0a7bf98ac5f5911731de47a533bfe15602725/toktok_rs-0.2.0.tar.gz", hash = "sha256:04883e0f6976d6467fe34f8374d8ed028a7c3598ace4a525f0fd9f9d28cd6c83", size = 2261687, upload-time = "2026-10-19T18:33:56.048Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/08/1f103ee00f0bce1d35a8101ebc53bcd024a8ca3f1a202f8eb02241576b6a/toktok_rs-0.2.0-cp311-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:39c83a49366ab30b761d4d81e681de6485539462402f132fdde4e00ded75b391", size = 5127619, upload-time = "2026-10-19T18:33:40.923Z" },
+    { url = "https://files.pythonhosted.org/packages/72/44/9731c5a77705c0151400a74e4c2814f6f2ec8067db2830dd40e16a395aa5/toktok_rs-0.2.0-cp311-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:108c8c371e4826e0777b95eea16c10dedea1719c9fa25d62ae8d5c2a2a746554", size = 2580402, upload-time = "2026-10-19T18:33:42.97Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/82/1b63f90989ac365466343fbcd2432076c5e13cd4f471793420eb3552a698/toktok_rs-0.2.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4060574bdde020ac977db323f27608e95b950c9c6162f38193aaa2fa01b4dcae", size = 2588627, upload-time = "2026-10-19T18:33:44.576Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/e2/e36ee379cd36e4bd05071fed6f7e82cc918a0cfedd3d1f52ee019f83f6de/toktok_rs-0.2.0-cp311-abi3-win_amd64.whl", hash = "sha256:f1a65c59c22a0535ebc1fbfe9bb5b25bd70906fab9bfbe49e0a10f7f495b38b5", size = 2478331, upload-time = "2026-10-19T18:33:46.121Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/45/50321893244c0017034eeb280e0f448a3c52bd8c72c5ef5b03fa0bab336b/toktok_rs-0.2.0-cp314-cp314t-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:3735179f8320ba0f8bf941a89fd8bd90db819b3849ecdfd0933a462d9ce5ba18", size = 5122625, upload-time = "2026-10-19T18:33:47.856Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/ac/fd88f4534579dcc3805044e66ca1338007494e2666a87f79237b13253207/toktok_rs-0.2.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:d5fcd7637c6c75487d1adf2fd588cdc0fb3e9237edd2e1357a75785a3239e4f3", size = 2576704, upload-time = "2026-10-19T18:33:49.72Z" },
+    { url = "https://files.pythonhosted.org/packages/61/6f/a5f001ceb45f0ade2ff817dc312755e0d5d0e06c9ab0f09200369bf6c736/toktok_rs-0.2.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:c4ea4b528b2fd168b5ff2d1161f032c5d70ac9ecbfc0ca674eaa61b30bfb8655", size = 2585453, upload-time = "2026-10-19T18:33:52.035Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/59/ecae67bc14ab5b6a0359d64cdd2ac94e3027e0dd20fb6e3ed69203beb465/toktok_rs-0.2.0-cp314-cp314t-win_amd64.whl", hash = "sha256:7e79a7ce19aaff1c1c503c8e3845975aeb5f097dd79489e0b93e390ab82ee232", size = 2472700, upload-time = "2026-10-19T18:33:54.209Z" },
 ]

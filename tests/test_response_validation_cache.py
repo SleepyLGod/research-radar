@@ -23,7 +23,6 @@ from research_radar.analysis.localization import (
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.paper_reading import model_paper_reading_with_attempts
 from research_radar.analysis.providers import Message, ModelResponse
-from research_radar.analysis.reader_input import ReaderInputError
 from research_radar.analysis.review import review_publication_facts
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Artifact, SourceCandidate, SourceType
@@ -139,9 +138,8 @@ def test_reader_rejects_invalid_content_before_caching(tmp_path: Path, schema: b
     run()
     assert underlying.calls == 3 and cache.hit_count == 1
     cache.reader_contexts = {}
-    with pytest.raises(ReaderInputError, match="reader_context_unknown"):
-        run()
-    assert underlying.calls == 3 and cache.hit_count == 1
+    assert run().reading.claim_units
+    assert underlying.calls == 3 and cache.hit_count == 2
 
 
 def test_writer_rejects_invalid_content_before_caching(tmp_path: Path) -> None:

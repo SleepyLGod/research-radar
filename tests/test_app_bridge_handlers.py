@@ -4,7 +4,6 @@ from types import SimpleNamespace
 import pytest
 
 from research_radar.analysis.providers import ModelResponse
-from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.routing import TaskModelRoute
 from research_radar.app_bridge import handlers
 from research_radar.config import ModelProviderConfig, TaskRouteConfig
@@ -30,9 +29,7 @@ def test_probe_failure_is_bounded_redacted_and_retains_diagnostic(monkeypatch) -
     config = SimpleNamespace(research=SimpleNamespace(
         topics=[],
         models=SimpleNamespace(task_routes={"verifier": route}),
-        model_providers={"codex": ModelProviderConfig(kind="codex_cli", reader_contexts={
-            "gpt-6-luna": ReaderContextBudget(200000, 10000, 5000),
-        })},
+        model_providers={"codex": ModelProviderConfig(kind="codex_cli")},
     ))
 
     def fail(*args, **kwargs):
@@ -53,9 +50,7 @@ def test_configured_route_checks_call_shared_provider_probe(monkeypatch) -> None
     route = TaskRouteConfig(provider="deepseek", model="deepseek-flash")
     research = SimpleNamespace(
         topics=[],
-        model_providers={"deepseek": ModelProviderConfig(kind="openai_compatible", reader_contexts={
-            "deepseek-flash": ReaderContextBudget(200000, 10000, 5000),
-        })},
+        model_providers={"deepseek": ModelProviderConfig(kind="openai_compatible")},
         models=SimpleNamespace(
             task_routes={"anchor_repair": route, "deep_reading": route}
         )
@@ -101,7 +96,6 @@ def test_preflight_checks_each_effective_effort_once(monkeypatch) -> None:
         topics=[],
         model_providers={"codex": ModelProviderConfig(
             kind="codex_cli", command=sys.executable, reasoning_effort="high",
-            reader_contexts={model: ReaderContextBudget(200000, 10000, 5000)},
         )},
         models=SimpleNamespace(task_routes={
             "deep_reading": TaskRouteConfig("codex", model, "medium"),
@@ -115,9 +109,7 @@ def test_preflight_checks_each_effective_effort_once(monkeypatch) -> None:
         lambda route, *, probe: calls.append(route.provider.reasoning_effort),
     )
     config = SimpleNamespace(research=research)
-    handlers._configured_route_checks(config, object(), live_probe=False)
-    assert not calls
-    handlers._configured_route_checks(config, object(), live_probe=True)
+    handlers._configured_route_checks(config, object())
     assert calls == ["high", "medium"]
 
 

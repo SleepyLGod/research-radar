@@ -120,11 +120,6 @@ private actor BootstrapRunner: EngineProcessRunning {
             }
             #expect(store.configuration.effectiveEffort(for: route) == expected)
         }
-        for model in [sol.model, astra.model] {
-            #expect(store.researchConfigurationErrorCode == "reader_context_unknown")
-            try store.setReaderContextBudget(providerID: "codex", model: model,
-                budget: .init(contextWindowTokens: 200_000, outputReserveTokens: 10_000, overheadReserveTokens: 5_000))
-        }
         #expect(store.researchConfigurationErrorCode == nil)
         try store.selectModel(flash, for: "deep_reading")
         #expect(store.configuration.routes.first { $0.task == "deep_reading" }?.reasoningEffort == "high")

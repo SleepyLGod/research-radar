@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, fields, replace
@@ -434,7 +435,9 @@ Complete JSON shape (replace placeholder prose, retain nesting):
 {json.dumps(payload, ensure_ascii=False)}"""
     messages = [Message("system", "Write source-bound Chinese research prose; return strict JSON."),
                 Message("user", prompt)]
-    check_reader_input(messages, provider, model=model)
+    estimate = check_reader_input(messages, provider, model=model)
+    logging.getLogger(__name__).debug("Writer input estimate: %s", estimate)
+
     def parse(content: str) -> ReaderExplanation:
         result = _load_json_object(content)
         raw = result.get("reader_explanation")

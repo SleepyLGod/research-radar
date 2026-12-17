@@ -1,4 +1,4 @@
-"""Complete extracted text is delivered intact, or rejected before a model call."""
+"""Complete extracted text is preserved independently of context estimates."""
 
 import json
 import re
@@ -23,7 +23,7 @@ from research_radar.analysis.reader_input import (
     ReaderInputError,
     check_reader_input,
 )
-from research_radar.config import parse_config
+from research_radar.config import DEEPSEEK_ENDPOINT, parse_config
 from research_radar.exceptions import AnalysisError, ConfigError
 from research_radar.models import Artifact, SourceCandidate, SourceType
 
@@ -106,13 +106,6 @@ class RecordingReader:
         return ModelResponse(content="not JSON", model=model)
 
 
-def test_unknown_model_capacity_stops_before_any_request() -> None:
-    provider = RecordingReader()
-    with pytest.raises(AnalysisError, match="reader_context_unknown"):
-        model_paper_reading_with_attempts(artifact("A complete source."), provider, model="unknown")
-    assert provider.calls == []
-
-
 @pytest.mark.parametrize("bad", [True, 0, -1, "1000"])
 def test_context_capacity_configuration_requires_positive_integers(bad: object) -> None:
     with pytest.raises(ConfigError):
@@ -144,56 +137,55 @@ def configure(provider: RecordingReader, window: int = 1_000_000) -> RecordingRe
 def test_capacity_includes_instructions_unicode_output_and_overhead() -> None:
     messages = [Message("system", "Instruction" * 50), Message("user", "论文 Ω" * 30)]
     provider = configure(RecordingReader(), window=2100)
-    with pytest.raises(ReaderInputError, match="reader_context_exceeded") as failure:
-        check_reader_input(messages, provider, model="reader")
-    audit = failure.value.audit
+    audit = check_reader_input(messages, provider, model="reader")
+    assert audit["status"] == "exceeds_estimate"
     assert audit["input_utf8_bytes"] > sum(len(m.content) for m in messages)
     assert audit["planned_total_tokens"] == audit["input_utf8_bytes"] + 2000
     assert provider.calls == []
 
 
-def test_changing_model_does_not_reuse_another_models_capacity() -> None:
-    provider = configure(RecordingReader())
-    with pytest.raises(ReaderInputError, match="reader_context_unknown"):
-        check_reader_input([Message("user", "source")], provider, model="other")
+@pytest.mark.parametrize(("route", "model", "measurement"), [
+    ("codex", "gpt-6-luna", "o200k_base_estimate"),
+    ("deepseek", "deepseek-flash", "deepseek_v4_estimate"),
+])
+def test_catalog_counts_complete_input_against_overridden_limits(
+    route: str, model: str, measurement: str,
+) -> None:
+    messages = [Message("user", "研究结果 Table 1: memory recall 0.42\n" * 100)]
+    provider = RecordingReader()
+    limits = {"context_window_tokens": 3000, "output_reserve_tokens": 500,
+              "overhead_reserve_tokens": 500}
+    endpoint = ({"kind": "codex_cli", "command": "codex"} if route == "codex" else
+                {"kind": "openai_compatible", "base_url": DEEPSEEK_ENDPOINT})
+    config = parse_config({"topics": [], "model_providers": {
+        route: {**endpoint, "reader_contexts": {model: limits}},
+    }}, require_topics=False)
+    provider.reader_contexts = config.model_providers[route].reader_contexts
+    audit = check_reader_input(messages, provider, model=model)
+    assert audit["measurement"] == measurement
+    assert audit["planned_total_tokens"] == audit["input_tokens_estimate"] + 1000
+    assert audit["planned_total_tokens"] <= 3000 < audit["input_utf8_bytes"]
+    larger = check_reader_input(messages, provider, model=model,
+                                response_schema={"description": "source evidence " * 1200})
+    assert larger["status"] == "exceeds_estimate"
 
 
-def test_repair_request_is_rechecked_instead_of_getting_fresh_capacity() -> None:
-    source = artifact("Complete source.")
-    provider = configure(RecordingReader())
-    # One failed parse reveals the exact first request without making real calls.
-    with pytest.raises(AnalysisError, match="after 2 attempts"):
-        model_paper_reading_with_attempts(source, provider, model="reader")
-    audit = check_reader_input(provider.calls[0], provider, model="reader")
-    first_size = audit["planned_total_tokens"]
-    provider.calls.clear()
-    configure(provider, window=first_size)
-    with pytest.raises(ReaderInputError, match="reader_context_exceeded") as failure:
-        model_paper_reading_with_attempts(source, provider, model="reader")
-    assert len(provider.calls) == 1
-    assert len(failure.value.reader_attempts) == 1
-    assert failure.value.reader_attempts[0]["status"] == "failed"
-    assert failure.value.audit["attempt_index"] == 2
-
-
-def test_guard_runs_before_cache_and_rejected_content_is_not_reused(tmp_path: Path) -> None:
-    provider = configure(RecordingReader())
+@pytest.mark.parametrize("declared", [False, True])
+def test_full_source_survives_estimates_and_bad_repairs_are_not_cached(
+    tmp_path: Path, declared: bool,
+) -> None:
+    provider = RecordingReader()
+    if declared:
+        configure(provider, window=3000)
     cached = CachedLLMProvider(provider, cache_dir=tmp_path, task_name="deep_reading")
     source = artifact("Full source." * 3000)
-    # Each explicit run retains its existing two-format-attempt cap, without caching failures.
-    for _ in range(2):
-        with pytest.raises(AnalysisError, match="after 2 attempts"):
-            model_paper_reading_with_attempts(source, cached, model="reader")
-    assert len(provider.calls) == 4
+    with pytest.raises(AnalysisError, match="after 2 attempts"):
+        model_paper_reading_with_attempts(source, cached, model="reader")
+    assert len(provider.calls) == 2
+    for messages in provider.calls:
+        assert source.text in re.sub(r"\nsource_id=b[0-9a-f]{16}:\d+\n", "", messages[1].content)
     assert cached.hit_count == 0
     assert not list(cached.cache_dir.glob("*.json"))
-    cached.reader_contexts = {}
-    with pytest.raises(ReaderInputError, match="reader_context_unknown"):
-        model_paper_reading_with_attempts(source, cached, model="reader")
-    assert cached.hit_count == 0
-    assert len(provider.calls) == 4
-    assert source.text in re.sub(r"\nsource_id=b[0-9a-f]{16}:\d+\n", "",
-                                 provider.calls[0][1].content)
 
 
 def test_mismatched_packet_stops_without_model_or_repair() -> None:
@@ -206,13 +198,6 @@ def test_mismatched_packet_stops_without_model_or_repair() -> None:
             packet=build_reading_packet(artifact("Other text")),
         )
     assert not provider.calls
-
-
-def test_explicit_output_limit_must_fit_reserve() -> None:
-    provider = configure(RecordingReader())
-    provider.max_tokens = 2000
-    with pytest.raises(ReaderInputError, match="reader_output_reserve_insufficient"):
-        check_reader_input([Message("user", "source")], provider, model="reader")
 
 
 def test_capacity_configuration_reaches_cache_without_guessing_other_models(tmp_path: Path) -> None:
@@ -231,69 +216,12 @@ def test_capacity_configuration_reaches_cache_without_guessing_other_models(tmp_
     assert check_reader_input([Message("user", "source")], cached, model="reader")[
         "status"
     ] == "fits_estimate"
-    with pytest.raises(ReaderInputError, match="unknown"):
-        check_reader_input([Message("user", "source")], cached, model="another-model")
+    other = check_reader_input([Message("user", "source")], cached, model="another-model")
+    assert other["status"] == "capacity_unknown"
+    assert other["input_tokens_estimate"] > 0 and "context_window_tokens" not in other
 
 
-@pytest.mark.parametrize("mode", ["daily", "paper"])
-@pytest.mark.parametrize("block_repair", [False, True])
-def test_budget_failure_is_persisted_and_does_not_finish_an_empty_report(
-    mode: str, block_repair: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from reader_fixtures import DEEP_READING_FIXTURE_TEXT, FakeConnector
-
-    from research_radar.pipeline import daily, paper
-
-    class StopRepairReader(RecordingReader):
-        def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
-            audit = check_reader_input(messages, self, model=model)
-            # Pin the fixture to exactly the first request's size, rejecting added repair text.
-            self.reader_contexts[model] = ReaderContextBudget(
-                audit["planned_total_tokens"], 1000, 1000,
-            )
-            return super().complete(messages, model=model)
-
-    provider = configure(StopRepairReader()) if block_repair else RecordingReader()
-    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
-    module = daily if mode == "daily" else paper
-    monkeypatch.setattr(module, "ingest_source", lambda source, _: Artifact(
-        source=source, text=DEEP_READING_FIXTURE_TEXT,
-    ))
-    expected_code = "reader_context_exceeded" if block_repair else "reader_context_unknown"
-    with pytest.raises(ReaderInputError, match=expected_code):
-        if mode == "daily":
-            daily.run_daily(tmp_path, config, "memory", [FakeConnector()], deep_reader=provider,
-                            deep_model="reader", deep_limit=2, verifier=provider)
-        else:
-            paper.run_paper(tmp_path, config, "memory", "https://example.test/paper",
-                            provider, model="reader", verifier=provider)
-    expected_calls = 1 if block_repair else 0
-    assert len(provider.calls) == expected_calls
-    inputs = next(tmp_path.rglob("paper_reading_inputs.jsonl"))
-    record = json.loads(inputs.read_text().splitlines()[-1])
-    assert record["source_text"] == DEEP_READING_FIXTURE_TEXT
-    assert record["input_budget"]["code"] == expected_code
-    attempts = next(tmp_path.rglob("reader_attempts.jsonl"))
-    saved_attempts = [json.loads(line) for line in attempts.read_text().splitlines()]
-    assert len(saved_attempts) == expected_calls
-    if block_repair:
-        assert saved_attempts[0]["attempt_index"] == 1
-        assert saved_attempts[0]["status"] == "failed"
-    assert not list(tmp_path.rglob("article_draft.json"))
-    assert next(tmp_path.rglob("run_error.json")).is_file()
-
-
-def test_over_budget_never_calls_provider_or_populates_cache(tmp_path: Path) -> None:
-    provider = configure(RecordingReader(), window=3000)
-    cached = CachedLLMProvider(provider, cache_dir=tmp_path, task_name="deep_reading")
-    with pytest.raises(ReaderInputError, match="exceeded"):
-        model_paper_reading_with_attempts(artifact("Source " * 1000), cached, model="reader")
-    assert not provider.calls
-    assert cached.hit_count == cached.miss_count == 0
-    assert not list(tmp_path.rglob("*.json"))
-
-
-def test_anthropic_effective_output_limit_cannot_exceed_reserve(tmp_path: Path) -> None:
+def test_output_cap_informs_estimate_without_rejecting_request(tmp_path: Path) -> None:
     from research_radar.analysis.anthropic import AnthropicMessagesProvider
     from research_radar.security.secrets import InMemorySecretBackend, SecretManager
 
@@ -301,5 +229,5 @@ def test_anthropic_effective_output_limit_cannot_exceed_reserve(tmp_path: Path) 
                                          secrets=SecretManager(InMemorySecretBackend()))
     provider.reader_contexts = {"reader": ReaderContextBudget(100_000, 1, 1024)}
     for instance in (provider, CachedLLMProvider(provider, cache_dir=tmp_path, task_name="reader")):
-        with pytest.raises(ReaderInputError, match="reader_output_reserve_insufficient"):
-            check_reader_input([Message("user", "source")], instance, model="reader")
+        audit = check_reader_input([Message("user", "source")], instance, model="reader")
+        assert audit["output_reserve_tokens"] == provider.max_tokens

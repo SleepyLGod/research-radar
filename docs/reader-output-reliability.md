@@ -164,10 +164,10 @@ add one display-translation call when figures exist, not a second Verifier call.
 budget must include that cost explicitly.
 
 The source App can round-trip exact-model capacity declarations through its existing JSON
-configuration and edit them under **Full-paper reading limits**. Swift and Python reject
+configuration and edit them under **Input estimates and batching (optional)**. Swift and Python reject
 invalid reserves and noncanonical model keys. Missing capacities remain unknown; no model
 limits are invented or copied to a different model, and no real settings are migrated here.
-Reader capacity errors retain actionable codes rather than becoming generic research failures.
+Missing capacity and estimated overruns are not admission failures.
 
 The two-paper offline comparison uses MemConflict/MemGuide full sources, historical records,
 and explicitly human-curated Chinese candidates and reviewer fixtures. It demonstrates that
@@ -300,10 +300,8 @@ Verifier call. This adds no review round, search or automatic split. The origina
 evidence/table gates still apply. Full text makes distant exclusions and counterexamples
 available; it does not recover unreadable PDF figures or infer missing table cells.
 
-This larger request must fit the Verifier model's explicit `reader_contexts` declaration
-(the existing configuration name is retained). Unknown/insufficient capacity stops before
-cache/provider access; it does not silently send excerpts. The output reserve must cover
-claim and paragraph decisions. This can cost more tokens, even though call count is unchanged.
+[Input estimates](reader-input-evidence.md) guide structured review batching. Each batch
+retains the full relevant source. Missing or low estimates never authorize dropping facts or prose.
 
 ### Public Prose
 
@@ -326,7 +324,7 @@ paragraphs remain a separate acceptance/design question.
 ### What Offline Acceptance Establishes
 
 Positive and negative tests cover production daily/single-paper outputs, source/ID isolation,
-missing/duplicate decisions, stale approval, translation and budget stops. The saved two-paper
+missing/duplicate decisions, stale approval, translation and complete input under low estimates. The saved two-paper
 replay supplies complete MemConflict/MemGuide texts with previously verified claims and explicit
 fixture paragraph decisions. It proves request delivery and publication handling, not that a
 real Verifier can detect the MemGuide counterexamples. The real invalid two-reading answer is

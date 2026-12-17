@@ -22,9 +22,9 @@ _LUNA = ("low", "medium", "high", "xhigh", "max")
 _SOL = (*_LUNA, "ultra")
 CODEX_EFFORTS = (*_SOL, "persistent")
 # Planning limits, not account entitlements. See docs/reader-input-evidence.md.
-_CODEX_STANDARD = ReaderContextBudget(258_400, 65_536, 8_192)
-_CODEX_LARGE = ReaderContextBudget(475_000, 65_536, 8_192)
-_FLASH = ReaderContextBudget(1_000_000, 131_072, 8_192)
+_CODEX_STANDARD = ReaderContextBudget(258_400, 65_536, 8_192, input_encoding="o200k_base")
+_CODEX_LARGE = ReaderContextBudget(475_000, 65_536, 8_192, input_encoding="o200k_base")
+_FLASH = ReaderContextBudget(1_000_000, 131_072, 8_192, input_encoding="deepseek_v4")
 MODEL_OPTIONS = (
     ModelOption("codex", "gpt-6.3-astra", "GPT-6.3 Astra", CODEX_EFFORTS, _CODEX_STANDARD),
     ModelOption("codex", "gpt-6.2-sol", "GPT-6.2 Sol", _SOL, _CODEX_LARGE),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -441,7 +441,10 @@ def _model_provider_configs(data: dict[str, Any]) -> dict[str, ModelProviderConf
             matches = (option.provider_id == "deepseek" and provider.kind == "openai_compatible"
                        and provider.base_url == DEEPSEEK_ENDPOINT)
         if matches:
-            provider.reader_contexts.setdefault(option.model, option.budget)
+            limits = provider.reader_contexts.get(option.model, option.budget)
+            provider.reader_contexts[option.model] = replace(
+                limits, input_encoding=option.budget.input_encoding,
+            )
     return configs
 
 
