@@ -13,7 +13,7 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
 
 ## 在正文旁边核对原文
 
-下方展示的工作台已包含在 [v0.4.0b1 macOS 测试版](docs/releases/v0.4.0b1.md) 中。
+**[v0.5.0 新增研究综述](docs/releases/v0.5.0.md)**：把多篇论文放在一起读，看看它们共同说明了什么，再点回各篇原文核对依据。
 
 换了会话，编程助手怎么接着上次的工作？以 *SuperLocalMemory* 为例，点 **[1]** 看作者怎样描述这个问题，
 再点 **[2]** 看系统如何从过往经历中提取规律。关掉证据栏，接着往下读。
@@ -46,7 +46,7 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.4.0b1/ResearchRadar-v0.4.0b1-macos26-arm64.dmg) | Beta 版，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.4.0b1.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg) | v0.5.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.5.0.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 

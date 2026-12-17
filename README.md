@@ -14,7 +14,7 @@ passage behind a claim without losing your place.
 
 ## Inside the reader
 
-The workspace shown here is included in the [v0.4.0b1 macOS beta](docs/releases/v0.4.0b1.md).
+**[New in v0.5.0](docs/releases/v0.5.0.md):** Organize papers around a research question, then follow a judgment back to the passages it cites.
 
 How does a coding agent pick up where it left off? In this *SuperLocalMemory* brief,
 **[1]** opens the authors’ description of the problem. **[2]** shows how the system
@@ -51,7 +51,7 @@ from two papers, not a fresh model result.*
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS beta](https://github.com/SleepyLGod/research-radar/releases/download/v0.4.0b1/ResearchRadar-v0.4.0b1-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.4.0b1.md). |
+| [Download macOS v0.5.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.5.0.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 

@@ -58,14 +58,14 @@ schedule captures its delivery choices; review and save the schedule again when 
 independent outcomes, and an unknown result requires checking the inbox or draft box before retrying.
 An empty research outcome does not enqueue automatic delivery.
 
-## Local macOS Beta
+## macOS distribution
 
 The App bundles Python but does not bundle Codex, credentials, reports, or user configuration.
 Its JSON configuration and workspace are separate from the CLI's YAML configuration. Current local
 builds use the development workspace; two copies of the same development App are not isolated user
 profiles. Do not run them concurrently against that workspace.
 
-The beta is locally signed, not notarized, and does not enable App Sandbox. Signature and package
+The v0.5.0 App is locally signed, not notarized, and does not enable App Sandbox. Signature and package
 checks do not establish downloaded/quarantined Gatekeeper acceptance. Do not disable Gatekeeper or
 remove quarantine attributes to work around an unverified installer. Report reading disables
 JavaScript and persistent WebView storage, restricts local resources to the selected run, and

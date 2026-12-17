@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-**2026-12-18 · v0.5 development branch (not in the beta).** Papers now opens a saved
+**2026-12-18 · [v0.5.0](releases/v0.5.0.md).** Papers now opens a saved
 research synthesis when available. Judgments and open questions use the snapshot's
 own references, independent of graph filters and edges. They are not new verified
 paper facts. Older projections without these fields retain classification and ledger access.
@@ -127,7 +127,7 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
    **P2:** evaluate independent semantic review offline before adding any routine model call.
 3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
-4. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
+4. **Outstanding manual checks disclosed for v0.5.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 

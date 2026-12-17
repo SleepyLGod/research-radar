@@ -10,13 +10,13 @@ vendors and local servers, see [Provider Configuration](providers.md).
 
 For the native menu-bar App, use the [App download and guide](macos-app.md). It includes its Python
 engine and does not require the CLI. The steps below install the CLI from the published
-`v0.3.0b1` source tag; no standalone CLI executable, wheel or PyPI package was published for this beta.
+`v0.5.0` source tag; no standalone CLI executable, wheel or PyPI package is included.
 You need Git, Python 3.12+ and `uv`.
 
 Clone into a new directory, install runtime dependencies, and create local config:
 
 ```bash
-git clone --branch v0.3.0b1 --depth 1 https://github.com/SleepyLGod/research-radar.git
+git clone --branch v0.5.0 --depth 1 https://github.com/SleepyLGod/research-radar.git
 cd research-radar
 uv sync --locked
 uv run research-radar init
@@ -25,15 +25,15 @@ uv run research-radar init
 This pins the source version; do not copy these commands into an existing configured checkout.
 For development and tests, use `uv sync --locked --extra dev` in your checkout instead.
 Building the App is a separate developer workflow described in the [App guide](macos-app.md).
-See the [release notes](releases/v0.3.0b1.md) for the published package and known limits.
+See the [release notes](releases/v0.5.0.md) for the published package and known limits.
 
 `config.example.yaml` is a small public template. Put reviewed topics and daily preferences in
 local `config.yaml`. `config.yaml`, `.env`, `runs/`, `data/`, `cache/`, and scheduler outputs are
 local-only runtime state. Do not commit them.
 
-In the **unreleased source checkout**, the built-in model routes have
-[planning presets](reader-input-evidence.md#built-in-planning-budgets-2026-12-13-unreleased).
-For custom routes or overrides see [the configuration fields](#complete-reader-input-unreleased-source).
+In **v0.5.0**, the built-in model routes have
+[planning presets](reader-input-evidence.md#built-in-planning-budgets-2026-12-13).
+For custom routes or overrides see [the configuration fields](#complete-reader-input).
 Declaring capacity is optional. Use `--deep-limit 0` if you only want to skip deep reading.
 
 If an older local config still contains `cadence`, `publishing`, or
@@ -85,7 +85,7 @@ only after checking that the program and credential belong to ResearchRadar; do 
 applications or save keys as plaintext to avoid the dialog.
 
 Builds without an explicitly selected signing identity default to ad-hoc signatures. The published
-`v0.3.0b1` App uses the existing local certificate, not Apple notarization. Rebuilding an ad-hoc App
+`v0.5.0` App uses the existing local certificate, not Apple notarization. Rebuilding an ad-hoc App
 changes its identity, so it can require authorization again. A stable certificate-based
 identity addresses that build-identity problem; it does not bypass first-use permission, locked
 keychains or item access controls. A local self-signed certificate is **not sufficient** to
@@ -147,7 +147,7 @@ the permission prompt, banners and report/Diagnostics click routing; see the che
 ## App Diagnostics
 
 In current source, open **Settings → Storage & Diagnostics → Copy redacted diagnostics**
-(**Diagnostics** in the published beta). Paste the result
+(**Diagnostics** in v0.3.0b1). Paste the result
 when reporting a problem. Copying uses the current in-memory state: it does not run connection
 checks, read credentials, change jobs, upload anything or send a message.
 
@@ -198,7 +198,7 @@ The App writes its own configuration. CLI auxiliary tasks are independent of the
 changing a CLI route does not change the App or global Codex settings. A scheduled CLI
 command reads the referenced YAML at execution time.
 
-| Role | YAML key under `models.task_routes` | One-run flags (unreleased source) |
+| Role | YAML key under `models.task_routes` | One-run flags |
 | --- | --- | --- |
 | Reader | `deep_reading` | `--reader-provider`, `--reader-model` |
 | Chinese Writer | `report_localization` | `--writer-provider`, `--writer-model` |
@@ -243,9 +243,11 @@ uv run research-radar run paper \
   --model-cache
 ```
 
-## Topic Relevance Rules (Unreleased Source)
+<a id="topic-relevance-rules-unreleased-source"></a>
 
-The current unreleased source candidate supports custom `concept_groups`; the published
+## Topic Relevance Rules
+
+ResearchRadar v0.5.0 supports custom `concept_groups`; the published
 `v0.3.0b1` App and source tag do not include this fix. Inside each group, aliases are alternatives.
 For custom groups, each positive group must match at least one alias. Names starting with `negative`
 are exclusions, not requirements; matching one still prevents a source from being accepted.
@@ -314,7 +316,7 @@ anchors, source links, or publication status.
 For repeat smoke runs, `--model-cache` keeps expensive reader/verifier/localization calls local to
 the run root.
 
-Unreleased source adds the full endpoint's SHA-256 digest to OpenAI-compatible cache identity,
+The cache key adds the full endpoint's SHA-256 digest to OpenAI-compatible cache identity,
 alongside existing thinking/effort settings. Switching host, path or query cannot reuse a result
 from another endpoint under the same provider/model name. Old entries are not deleted or migrated,
 but entries created without endpoint identity will miss; a later run may make additional paid
@@ -353,8 +355,8 @@ endpoint may count thinking and visible text against the same budget. A large in
 not imply an equally large answer budget; increasing the timeout cannot fix `finish_reason=length`.
 Truncated answers remain rejected, with no automatic budget increase or repair request.
 
-Optional [streaming reception](providers.md#optional-streaming-unreleased-source) is available in
-unreleased shared source, disabled by default. It passes only a complete, normally finished answer
+Optional [streaming reception](providers.md#optional-streaming) is available in
+v0.5.0, disabled by default. It passes only a complete, normally finished answer
 to the same reader and evidence checks; it does not weaken publication criteria or add live text
 to the App. Existing routes and installed packages are unchanged. Enabling it separates cache
 identity from non-streaming and can cause a new request on the next authorized run. Offline
@@ -373,11 +375,13 @@ only recognized exact codes classify the reported cause, and schema rejection al
 an actual JSON-schema request. Unknown cases stay `unclassified`. Reasoning, raw events,
 answer fragments and embedded model/request bodies are excluded. These errors still fail
 without caching, Reader JSON repair or an automatic retry. Existing saved errors that lack
-the original fields cannot be reconstructed; this is an unreleased source improvement, not
+the original fields cannot be reconstructed; this is a diagnostic change, not
 a new live NVIDIA compatibility result. Frozen acceptance recorders with their own diagnostic
 allowlists must explicitly preserve these new fields before a newly authorized run.
 
-### Complete Reader Input (Unreleased Source)
+<a id="complete-reader-input-unreleased-source"></a>
+
+### Complete Reader Input
 
 Deep reading no longer selects a fixed 24,000-character excerpt. It sends the complete
 available extracted text in one request, or stops explicitly. References, appendices and
@@ -416,7 +420,7 @@ cached-response replay do not establish better live reading quality.
 
 ### Choosing the Chinese Writer
 
-In the unreleased source, use `models.task_routes.report_localization` for Chinese writing.
+Use `models.task_routes.report_localization` for Chinese writing.
 It is independent of `deep_reading` and `verifier`. To preview a
 one-run override without contacting a model:
 
@@ -432,10 +436,10 @@ a model name alone does not select a provider. To use `high` for writing while r
 pair. Switching pairs uses the selected provider's default. A route preview is not a capacity or login check.
 No default route has changed.
 
-### Reader Output (Unreleased Source)
+### Reader Output
 
 The shared reader keeps analysis fields as concise research notes and requests an explanation
-layer retained for review. Unreleased public output retains a paragraph only after an explicit
+layer retained for review. Public output retains a paragraph only after an explicit
 Verifier decision bound to its exact text and same-paper approved claims; otherwise it uses
 verified-claim fallbacks. Valid claim IDs alone do not approve prose. The reader no longer
 requests unused perspective questions or a redundant global
@@ -481,7 +485,7 @@ JSON is rejected, not completed by adding brackets. Syntax diagnostics give line
 without response text. This clarification does not change the existing model repair-request
 policy or guarantee that a model will follow the format.
 
-Optional streaming is available in the unreleased shared provider, off by default; this does not
+Optional streaming is available in the shared provider, off by default; this does not
 update installed Apps or beta packages. A separately authorized diagnostic completed one saved
 paper with the old prompt. A later single request through shared streaming with the revised
 prompt completed transport but returned invalid reader JSON, so it did not yield an accepted
@@ -928,7 +932,7 @@ ResearchRadar separates internal audit material from reader-facing content:
 
 - `sources.jsonl` keeps full discovery records.
 - `claims.jsonl` keeps claim status and evidence anchors.
-- Matched evidence retains its original short quote. Unreleased source also supplies bounded,
+- Matched evidence retains its original short quote. The reader also supplies bounded,
   source-matched context to the verifier, stopping at detected section/caption/page boundaries.
   These literal excerpts retain benchmark labels and headers. Daily and single-paper review now
   also supply the complete extracted texts without truncation. Context is evidence,
@@ -936,7 +940,7 @@ ResearchRadar separates internal audit material from reader-facing content:
 - `review_report.md` keeps verifier findings and follow-up actions.
 - `readings.jsonl` retains original reader explanations and their support IDs for review;
   localized readings, when generated, remain separate audit material.
-- Public reports render supported, complete-anchor claims. In unreleased source, a reader
+- Public reports render supported, complete-anchor claims. A reader
   paragraph does not become publishable merely by naming valid, approved claim IDs: those claims
   may not support its prose. Public sections retain specifically reviewed, still-bound paragraphs
   or use verified atomic-claim text, with empty sections where no approved fallback exists.
@@ -955,7 +959,7 @@ Reader's original matches stay in `deep_claims.jsonl`; without a Verifier they r
 `needs_review` in `claims.jsonl` and cannot make the report `ready`. This does not
 change source-only runs. Structured Chinese writing still requires a Verifier.
 
-Unreleased source does not treat ordinary attribution wording such as `Author-reported` as a
+ResearchRadar does not treat ordinary attribution wording such as `Author-reported` as a
 method name that must appear verbatim in the source. Actual named entities and numerical values
 still need evidence; an attributed claim is not an independently established fact.
 

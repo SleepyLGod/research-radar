@@ -1,6 +1,6 @@
 # Complete Reader Inputs and Table Evidence
 
-Status: unreleased shared Python changes, updated 2026-11-01. Offline verification only;
+Historical offline validation of shared Python changes, updated 2026-11-01. Offline verification only;
 no new model, search, credential or delivery request and no App/package update.
 
 ## Responsibility Boundaries
@@ -88,7 +88,7 @@ Explicit capacity overrides on built-in routes retain the same estimator. Counts
 **not billed usage or a guarantee of acceptance**: hidden prompts, chat framing and
 reasoning still require reserves. Estimates never shorten the input.
 
-### Built-in planning budgets (2026-12-13, unreleased)
+### Built-in planning budgets (2026-12-13)
 
 | Provider and exact model | Context | Output reserve | Overhead reserve |
 | --- | ---: | ---: | ---: |

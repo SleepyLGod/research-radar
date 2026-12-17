@@ -91,7 +91,7 @@ OpenAI-compatible `reasoning_effort` values `none`, `minimal`, `low`, `medium`, 
 `max`; each endpoint may support only a subset. Leave both fields unset unless the provider documents
 them. Configured values are included in provider diagnostics and model-cache identity.
 
-### Optional Streaming (Unreleased Source)
+### Optional Streaming
 
 The shared OpenAI-compatible provider can opt into Chat Completions SSE responses:
 
@@ -131,7 +131,7 @@ confused with an old non-streaming cache hit. Enabling the option can therefore 
 request on a later authorized run. Old cache files are retained. Only complete final answers enter
 the existing cache; stream fragments, reasoning and stream-response body excerpts are not logged.
 HTTP status, allowlisted redacted headers, elapsed time and attempt counts remain available.
-For an SSE `error` event, unreleased source additionally retains only scalar `code`, `type`,
+For an SSE `error` event, the provider additionally retains only scalar `code`, `type`,
 `param` and a redacted error `message`. Identifier strings are limited to 128 characters;
 message text is limited to 500 characters after redaction. Nested payloads, reasoning fields,
 answer deltas and serialized model/request envelopes are not copied. The current request's

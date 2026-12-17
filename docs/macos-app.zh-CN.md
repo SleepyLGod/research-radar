@@ -5,18 +5,19 @@
 ResearchRadar App 把搜索论文、阅读全文、核验证据和阅读报告放进 macOS 菜单栏。
 第一次使用先做一件事：**生成一份本地报告。微信、邮件和定时任务稍后再配。**
 
-**[v0.4.0b1 测试版](https://github.com/SleepyLGod/research-radar/releases/tag/v0.4.0b1)**
-适用于 **macOS 26、Apple Silicon（arm64）**。仅本地签名，未经 Apple 公证，不是稳定版，macOS 可能阻止打开。
-下载后 Gatekeeper、实体键鼠、VoiceOver、换屏、辅助显示设置及从零运行日报尚未完成验收。
-详见[发布说明](releases/v0.4.0b1.md)。
+**[v0.5.0 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v0.5.0)**
+适用于 **macOS 26、Apple Silicon（arm64）**。**仅本地签名，未经 Apple 公证，macOS 可能阻止打开。**
+下载后 Gatekeeper、实体键鼠、焦点返回、VoiceOver、换屏、辅助显示设置及从零运行日报尚未完成验收。
+详见[发布说明](releases/v0.5.0.md)。
 
 ## 1. 打开 App
 
-1. [下载 v0.4.0b1 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.4.0b1/ResearchRadar-v0.4.0b1-macos26-arm64.dmg)。
-   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.4.0b1/SHA256SUMS)，
-   [发布说明](releases/v0.4.0b1.md)也记录了预期校验值。
+1. [下载 v0.5.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg)。
+   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/SHA256SUMS)，
+   [发布说明](releases/v0.5.0.md)也记录了预期校验值。
 2. 打开 DMG，把 `ResearchRadar.app` 复制到选定位置，例如「应用程序」。打开镜像不会自动替换已有 App；
-   替换前先保留旧副本。当前 beta 仍共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
+   升级前先退出旧版，备份 App 和工作区。v0.5.0 与 v0.4 共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
+   旧版可能无法打开新版生成的综述快照，回退时请使用升级前的备份。
 3. 打开复制出的 App，在顶栏找图标。若 macOS 拦截，请先核对来源并让维护者检查签名；
    不要关闭 Gatekeeper 或移除隔离属性来绕过。
 
@@ -70,7 +71,7 @@ App 使用自己的设置，不自动读取 CLI 的 `config.yaml`。
 
 ## 2. 完成首次配置
 
-**v0.4.0b1 的引导分三步：**
+**v0.5.0 的引导分三步：**
 
 1. 选择界面与报告语言，配置所用模型和服务。外观默认跟随系统。
 2. 描述研究方向，生成主题草稿或手动填写，核对检索词后保存。生成草稿会调用模型。
@@ -80,7 +81,7 @@ App 使用自己的设置，不自动读取 CLI 的 `config.yaml`。
 不填写也能运行和定时研究。预估超限只用于安排核验分批，不会截短原文或阻止研究。
 服务端的实际限制和证据核验要求不变。已下载的旧版本不会因此自动更新。
 
-下方步骤编号沿用旧版 v0.3.0b1 的四步引导。v0.4.0b1 请按上面的三步设置，后文的模型默认值和迁移说明适用于 v0.4.0b1。
+下方步骤编号沿用旧版 v0.3.0b1 的四步引导。v0.5.0 请按上面的三步设置，后文的模型默认值和迁移说明适用于 v0.5.0。
 收起面板不等于退出 App；已保存的配置重启后仍在。
 尚未保存的 API key 不会作为表单草稿持久化。
 
@@ -118,7 +119,7 @@ npm 安装目录或常见 Homebrew／本地 bin 目录中寻找 Node；不会加
 也不会扩大整个 engine 的 PATH。找不到时，连接检查会说明缺少 Node.js。
 原生 Codex 可执行文件继续按原来的方式启动。
 
-**v0.4.0b1 的默认模型与迁移。** 默认精读模型是 DeepSeek `deepseek-flash`，显式开启 thinking，强度为 `high`。
+**v0.5.0 的默认模型与迁移。** 默认精读模型是 DeepSeek `deepseek-flash`，显式开启 thinking，强度为 `high`。
 默认核验模型是 Codex `gpt-6-luna` / `xhigh`，可选推理强度取决于所选模型。
 更新后的 App 启动时会迁移原有 `gpt-5.6-luna` 核验路线，保留已选推理强度；
 自定义模型和已选 DeepSeek 核验不变。
@@ -215,9 +216,12 @@ App 不会自动切换；切换后阅读和核验都使用 DeepSeek，不再是�
 在「论文」点击「整理／重新整理」，核对确认框后再执行。它使用当前精读模型，可能产生费用；
 输入是这个主题已保存的公开精读，不会重新搜索、读取 PDF、跑研究或投递。
 每次使用所选主题的全部已保存报告，目前不能按报告或日期缩小范围，也没有自动或增量整理。
-开发版按论文版本组织事实，将所有符合条件的事实和原文证据一次送交模型。即使本地估算
+v0.5.0 按论文版本组织事实，将所有符合条件的事实和原文证据一次送交模型。即使本地估算
 超出模型容量，也不会拦截请求或截断材料。若模型拒绝请求，旧快照仍可阅读。
-v0.4 测试版仍有 512,000 字符的输入上限。
+整理时，本地部分报告中符合条件的事实和引文也可能发送给所选模型。
+
+已有综述时，打开「论文」即可阅读当时的研究问题、综合判断和待验证问题。
+展开依据，可以按论文核对原文引句。综合判断未经独立核验，有出处不代表推断一定正确。
 
 「分类图」按已保存的 AI 分类维度组织论文，可用文字和关键词筛选；同一论文可以属于多个组。
 「关系图」显示已保存的类型化论文关系，点击连线查看关联理由和双方依据。
@@ -346,7 +350,7 @@ App 不会自动删除它们。
 
 ## 8. 本地数据、缓存与当前边界
 
-v0.4.0b1 App 把数据保存在 `~/Library/Application Support/ResearchRadar-Dev/`：
+v0.5.0 App 把数据保存在 `~/Library/Application Support/ResearchRadar-Dev/`：
 
 - `config/app-config.json`：App 设置、主题和收发配置，不含 secret 值。
 - `state/`：队列、报告索引、计划和界面状态。
@@ -365,7 +369,7 @@ v0.4.0b1 App 把数据保存在 `~/Library/Application Support/ResearchRadar-Dev
 
 当前 App 没有 Archive/RSS 或知乎导出的操作页面；这两个现有渠道继续使用
 [CLI 使用说明](usage.md)，不代表 App 已经内置这些按钮。真正的周报聚合不在本版范围内。
-DMG 已作为 Pre-release 提供下载，但仍是本地签名、未公证的 beta，不是正式稳定版。
+DMG 中的 App 仅本地签名，未经 Apple 公证。
 发布下载不代表上述未完成的验收已经通过。
 
 若要卸载，先退出，再把选中的 `.app` 移入废纸篓。默认保留报告、App 数据和钥匙串项目；
