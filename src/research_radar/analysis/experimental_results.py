@@ -309,8 +309,8 @@ def _bound_column(result: ExperimentalResult, claim: Claim) -> dict | None:
             continue
         cells = [dict(c, table_id=table["table_id"], source_url=table["source_url"])
                  for c in table["cells"] if c["cell_id"] in positioned["selected_cell_ids"]]
-        unit = table_comparison_unit(claim, {"metric": result.metric,
-                                            "physical_page": result.physical_page}, cells)
+        unit = table_comparison_unit([claim], {"metric": result.metric,
+                                              "physical_page": result.physical_page}, cells)
         if unit["complete"] and unit["metric_binding"] == "exact":
             column = unit["tables"][0]
             rows = {tuple(c["row_headers"]) for c in column["cells"]}
@@ -328,23 +328,25 @@ def _bound_column(result: ExperimentalResult, claim: Claim) -> dict | None:
     return None
 
 
-def table_comparison_unit(claim: Claim, proposal: dict, source_cells: list[dict]) -> dict:
+def table_comparison_unit(claims: list[Claim], proposal: dict, source_cells: list[dict]) -> dict:
     """Present a closed original metric slice; never infer pairs, aliases or directions."""
     tables: dict[str, dict] = {}
     owned: dict[str, set[str]] = {}
     complete = True
-    for context in claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", []):
-        positioned = context.get("positioned")
-        if not positioned or not any(e.source_url == context.get("source_url")
-                                    and e.quote.strip() == context.get("quote", "").strip()
-                                    for e in claim.evidence):
-            continue
-        table = positioned["table"]
-        identity = table["table_id"]
-        if identity in tables and tables[identity] != table:
-            complete = False
-        tables[identity] = table
-        owned.setdefault(identity, set()).update(positioned["selected_cell_ids"])
+    sources = {e.source_url for claim in claims for e in claim.evidence}
+    for claim in claims:
+        anchors = {(e.source_url, e.quote.strip()) for e in claim.evidence}
+        for context in claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", []):
+            positioned = context.get("positioned")
+            anchor = (context.get("source_url"), context.get("quote", "").strip())
+            if not positioned or anchor not in anchors:
+                continue
+            table = positioned["table"]
+            identity = table["table_id"]
+            if identity in tables and tables[identity] != table:
+                complete = False
+            tables[identity] = table
+            owned.setdefault(identity, set()).update(positioned["selected_cell_ids"])
     available = {(c["table_id"], c["cell_id"]): c for c in source_cells}
     if len(available) != len(source_cells):
         complete = False
@@ -356,7 +358,7 @@ def table_comparison_unit(claim: Claim, proposal: dict, source_cells: list[dict]
                 or not table.get("document_sha256") or not table.get("source_text_sha256")
                 or (proposal.get("physical_page") is not None
                     and proposal["physical_page"] != table.get("physical_page"))
-                or {e.source_url for e in claim.evidence} != {table.get("source_url")}):
+                or sources != {table.get("source_url")}):
             complete = False
             continue
         columns = {tuple(c["column_headers"]) for c in table["cells"]}

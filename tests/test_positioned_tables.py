@@ -96,7 +96,7 @@ def test_reader_column_path_selects_only_that_original_metric(
                   metadata={"anchor_resolution": {"evidence_contexts": [
                       {"quote": quote, "source_url": url, "positioned": positioned_source}]}})
     cells = [dict(c, source_url=url, table_id=grid["table_id"]) for c in source["cells"]]
-    unit = table_comparison_unit(claim, {"metric": " ".join(header)}, cells)
+    unit = table_comparison_unit([claim], {"metric": " ".join(header)}, cells)
     assert unit["complete"] and unit["metric_binding"] == "exact"
     column, = unit["tables"]
     assert column["column_headers"] == [header]
