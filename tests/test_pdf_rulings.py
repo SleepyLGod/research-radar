@@ -30,6 +30,19 @@ def _table(tmp_path: Path, drawing: str, words: list[PdfTextWord], text: str) ->
     return attach_table_evidence(artifact, page_reader=lambda *_: PdfPageBbox(320, 200, words))
 
 
+def test_right_aligned_table_keeps_wide_labels_in_their_own_columns(tmp_path: Path) -> None:
+    words = [_word("Method", 35, 20), _word("Drift", 93, 20, 14),
+             _word("Other-opt", 119, 20, 34), _word("Off-pool", 154, 20, 32)]
+    for y, name, drift, other in [(40, "First", "202", "4"), (60, "Second", "207", "8")]:
+        words.extend([_word(name, 35, y), _word(drift, 94, y, 12),
+                      _word(other, 134, y, 4), _word("32", 166, y, 8)])
+    words.append(_word("Table 1: Counts", 100, 80, 100))
+    grid, = _table(tmp_path, "", words, "Method Drift Other-opt Off-pool\nFirst 202 4 32\n"
+                   "Second 207 8 32\nTable 1: Counts").metadata["table_evidence"]
+    assert [(c["column_headers"], c["value"]) for c in grid["cells"][:3]] == [
+        (["Drift"], "202"), (["Other-opt"], "4"), (["Off-pool"], "32")]
+
+
 @pytest.mark.parametrize("joined", [True, False])
 def test_group_rule_not_word_width_defines_the_column_path(tmp_path: Path, joined: bool) -> None:
     parent = ([_word("MemoryReasoning", 140, 20, 54)] if joined else

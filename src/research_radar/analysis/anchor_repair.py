@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Set
 from dataclasses import dataclass, field, replace
 
 from research_radar.analysis.paper_reading import ATTRIBUTION_REVIEW
@@ -86,6 +85,14 @@ class AnchorResolution:
     location: str | None = None
     page: int | None = None
     table: dict[str, object] | None = None
+    number_breaks: tuple[int, ...] = ()
+
+    def spaced_quote(self) -> str:
+        """Use only PDF spacing within this exact quote for numeric review."""
+        text = self.quote or ""
+        for i in reversed(self.number_breaks):
+            text = text[:i] + " " + text[i:]
+        return text
 
 
 @dataclass(frozen=True)
@@ -511,6 +518,8 @@ def _quote_resolution(
     table = table_source_context(artifact.text, span[0], span[1], limit=_CONTEXT_LIMIT)
     resolution_reason = f"table {reason}" if table_context else reason
     page = _page_number(artifact.text, span[0])
+    start, end = span
+    breaks = artifact.metadata.get("pdf_number_breaks", ())
     return AnchorResolution(
         0,
         "",
@@ -521,6 +530,8 @@ def _quote_resolution(
         location=f"page {page}" if page is not None else None,
         page=page,
         table=table,
+        number_breaks=(tuple(i - start for i in breaks if start < i < end)
+                       if breaks and artifact.text[start:end] == quote else ()),
     )
 
 
@@ -743,6 +754,14 @@ def _numeric_anchor_failure(
 
     missing = tokens(claim_text) - tokens(anchor_text)
     if missing:
+        # A hyphenated identifier is not a measurement. Only defer when the same
+        # name and version occur together in the assertion and its cited text.
+        versions = {
+            version for name, version in re.findall(r"\b([A-Za-z]\w*)-(\d+\.\d+)\b", anchor_text)
+            if re.search(rf"\b{name} {re.escape(version)}\b", claim_text, re.IGNORECASE)
+        }
+        if missing <= versions:
+            return _AnchorIssue("version notation requires semantic review", True)
         # A caption can supply a unit, not establish which metric the author meant.
         percentages = {n for r in resolutions if r.table and (p := r.table.get("positioned"))
                        for _, values in _positioned_cells(p) for n in values if n.endswith("%")}
@@ -752,7 +771,8 @@ def _numeric_anchor_failure(
             # Literal PDF blocks can split the unit from the row, or join "with" to a score.
             # These are candidates for semantic review, never a local value/column binding.
             quoted = "\n".join(r.quote or "" for r in resolutions)
-            spaced = re.sub(r"\bwith(?=\d)", "with ", quoted)
+            spaced = "\n".join(r.spaced_quote() for r in resolutions)
+            spaced = re.sub(r"\bwith(?=\d)", "with ", spaced)
             if spaced != quoted and missing <= tokens(spaced):
                 return _AnchorIssue("PDF number boundary requires semantic review", True)
             if _cited_table_percentages(spaced, missing):
@@ -782,13 +802,8 @@ def _key_entity_anchor_failure(
     if table_failure is not None and not table_failure.reviewable:
         return table_failure
     depths = _retrieval_depths(claim.text)
-    quote = " ".join(r.quote or "" for r in resolutions)
-    quoted_depths = _retrieval_depths(quote)
-    # One literal assignment can stand alone even when its block also lists sensitivity sets.
-    explicit = {m[1] for m in _RETRIEVAL_SCALAR.finditer(_retrieval_notation(quote))}
-    single_assignment = len(depths) == 1 and bool(quoted_depths) and depths == explicit
-    if depths and depths != quoted_depths and not single_assignment:
-        return _AnchorIssue("anchor missing or ambiguous retrieval depth")
+    if depths and depths != _retrieval_depths(" ".join(r.quote or "" for r in resolutions)):
+        return _AnchorIssue("retrieval setting requires semantic review", True)
     entities = _key_entities(claim.text)
     if not entities:
         return table_failure
@@ -805,32 +820,16 @@ def _key_entity_anchor_failure(
 
 
 def _retrieval_depths(text: str) -> set[str]:
-    """Read explicit retrieval depths, not arbitrary equal numbers or model suffixes."""
-    text = _retrieval_notation(text)
+    """Detect explicit settings; defaults and sensitivity roles need semantic review."""
     if not re.search(r"\bretriev\w*\b|\bwhite[- ]box\b", text, re.IGNORECASE):
         return set()
-    depths = {m[1] for m in _RETRIEVAL_SCALAR.finditer(text)}
-    # Expand only explicit finite sets, never ranges, ellipses or nearby numbers.
-    for match in _RETRIEVAL_SET.finditer(text):
-        depths.update(value.strip() for value in match[1].split(","))
-    return depths
-
-
-def _retrieval_notation(text: str) -> str:
-    # Restore the observed preposition/math boundary, never split identifiers such as rec𝐾.
-    text = re.sub(
-        r"\b(with)([^\x00-\x7f])(?=\s*[=∈])",
-        lambda m: f"{m[1]} {m[2]}" if unicodedata.normalize("NFKC", m[2]) == "K" else m[0],
-        text, flags=re.IGNORECASE,
-    )
-    return unicodedata.normalize("NFKC", text)
+    return set(_RETRIEVAL_SCALAR.findall(unicodedata.normalize("NFKC", text)))
 
 
 def _retrieval_parameter_text(text: str) -> str:
-    if not _retrieval_depths(text):
-        return text
-    # Within a finite set a comma separates members, not thousands (e.g. {2,500}).
-    text = _RETRIEVAL_SET.sub(lambda m: m[0].replace(",", " "), _retrieval_notation(text))
+    # Commas inside an explicit set separate members, not thousands.
+    text = unicodedata.normalize("NFKC", text)
+    text = _RETRIEVAL_SET.sub(lambda m: m[0].replace(",", " "), text)
     return re.sub(r"\btop[-‑–—](?=\d)", "top ", text, flags=re.IGNORECASE)
 
 
@@ -845,11 +844,34 @@ def _table_values(clause: str) -> set[str]:
     return set(_numbers(_VERSIONED_MODEL.sub(" ", text)))
 
 
-def _cell_values_match(values: set[str], available: set[str], outside: Set[str]) -> bool:
-    if values <= available:
-        return True
-    # Only separate a count from a percentage when the score itself matches.
-    return any(n.endswith("%") for n in values & available) and values - available <= outside
+def _positioned_issue(
+    text: str, positioned: list[dict], outside: set[str],
+) -> _AnchorIssue | None:
+    """Check a single literal measurement. Never reconstruct comparisons from prose."""
+    values = _table_values(text)
+    if not values:
+        return None
+    if len(positioned) != 1 or len(values - outside) != 1:
+        return _AnchorIssue("table comparison requires semantic review", True)
+    cells = _positioned_cells(positioned[0])
+    rows = {tuple(c["row_headers"]) for c, _ in cells
+            if all(_entity_in_text(part, text) for part in c["row_headers"])}
+    paths = {tuple(c["column_headers"]) for c, _ in cells}
+    columns = [p for p in paths if all(_entity_in_text(part, text) for part in p)]
+    if not columns:
+        leaves = [p for p in paths if _entity_in_text(p[-1], text)]
+        if leaves and any(_entity_in_text(part, text) for p in paths for part in p[:-1]):
+            return _AnchorIssue("table assertion has mismatched column group")
+        columns = leaves
+    if len(rows) != 1 or len(columns) > 1:
+        return _AnchorIssue("table comparison has ambiguous positioned binding", True)
+    available = {n for c, numbers in cells if tuple(c["row_headers"]) in rows
+                 and (not columns or tuple(c["column_headers"]) in columns) for n in numbers}
+    if not (values - outside) <= available:
+        return _AnchorIssue("table anchor positioned cell mismatch")
+    if values & outside or not columns:
+        return _AnchorIssue("table comparison requires semantic review", True)
+    return None
 
 
 def _table_anchor_row_failure(
@@ -859,44 +881,14 @@ def _table_anchor_row_failure(
     positioned = [r for r in resolutions if r.table and r.table.get("positioned")]
     if positioned and not any(_is_table_resolution(r) and _quoted_table_rows(r)
                               for r in resolutions if r not in positioned):
-        cells = [pair for r in positioned for pair in _positioned_cells(r.table["positioned"])]
-        # A sample size may be cited separately from a score. Never excuse a
-        # value from a competing row or column, or supply a missing score.
-        grid = {n for r in positioned for c in r.table["positioned"]["table"]["cells"]
-                for n in _numbers(c["value"])}
+        tables = [r.table["positioned"] for r in positioned]
+        grid = {n for p in tables for c in p["table"]["cells"] for n in _numbers(c["value"])}
         outside = {n for r in resolutions if not r.table for n in _numbers(r.quote or "")
                    if n.isdigit() and n not in grid}
-        column_failure = _table_column_failure(claim, positioned, outside)
-        if column_failure:
-            return column_failure
-        # Model group + setting name are one row identity, not competing method entities.
-        mixed_evidence = False
-        for clause in re.split(r";|\b(?:versus|vs\.?|whereas|while|and)\b", claim.text,
-                               flags=re.IGNORECASE):
-            values = _table_values(clause)
-            rows = {tuple(c["row_headers"]) for c, _ in cells
-                    if all(_entity_in_text(part, clause) for part in c["row_headers"])}
-            if not values:
-                continue
-            if not rows:
-                return _AnchorIssue("table assertion has no positioned row identity", True)
-            if len(rows) != 1:
-                return _AnchorIssue("table comparison has ambiguous positioned row binding", True)
-            available = {n for c, numbers in cells if tuple(c["row_headers"]) in rows
-                         for n in numbers}
-            if not _cell_values_match(values, available, outside):
-                return _AnchorIssue("table anchor positioned row mismatch")
-            mixed_evidence |= bool(values & outside)
-        if mixed_evidence:
-            return _AnchorIssue("value cited outside the table requires semantic review", True)
-        return None
-    rows = [
-        row
-        for resolution in resolutions
-        if _is_table_resolution(resolution)
-        for row in _quoted_table_rows(resolution)
-    ]
-    if not rows:
+        return _positioned_issue(claim.text, tables, outside)
+    selected = [row for r in resolutions if _is_table_resolution(r)
+                for line in _quoted_table_rows(r) if (row := _assertion_row(line))]
+    if not selected:
         return None
     column_failure = _table_column_failure(claim, resolutions)
     if column_failure:
@@ -908,7 +900,6 @@ def _table_anchor_row_failure(
         for segment in resolution.table["segments"] if segment["role"] == "rows"
         for line in segment["text"].splitlines() if (parsed := _assertion_row(line))
     ]
-    selected = [parsed for row in rows if (parsed := _assertion_row(row))]
     entities = _key_entities(claim.text) + _VERSIONED_MODEL.findall(claim.text)
     names = [name for name in entities if not _entity_in_text(name, headers)]
     labels = [*offered_labels, *(label for label, _ in selected)]
@@ -945,17 +936,17 @@ def _table_anchor_row_failure(
         if len(active) != 1:
             return _AnchorIssue("table comparison has ambiguous method-value binding", True)
         entity = active[0]
-        if not any(values.issubset(_numbers(" ".join(row))) for row in method_rows[entity]):
-            # A paper can report an aggregate in prose alongside its component rows.
-            # A value found in a different row is still a mismatch, not an aggregate.
-            row_values = {n for _, cells in selected for n in _numbers(" ".join(cells))}
-            if values.isdisjoint(row_values) and any(
-                not _quoted_table_rows(r) and values <= set(_numbers(r.quote or ""))
-                for r in resolutions
-            ):
-                mixed_evidence = True
-                continue
-            return _AnchorIssue(f"table anchor row missing method values: {entity}")
+        if any(values.issubset(_numbers(" ".join(row))) for row in method_rows[entity]):
+            continue
+        # A cited row can be separated from its header. It can support review, not
+        # establish a column binding. Never borrow the score from another method.
+        row_values = {n for _, cells in selected for n in _numbers(" ".join(cells))}
+        if values.isdisjoint(row_values) and any(
+            _supplementary_support(r, entity, values) for r in resolutions
+        ):
+            mixed_evidence = True
+            continue
+        return _AnchorIssue(f"table anchor row missing method values: {entity}")
     if mixed_evidence:
         return _AnchorIssue("value cited outside the table requires semantic review", True)
     if set(names) - method_rows.keys():
@@ -963,37 +954,21 @@ def _table_anchor_row_failure(
     return None
 
 
+def _supplementary_support(r: AnchorResolution, entity: str, values: set[str]) -> bool:
+    if not r.table:
+        for line in r.spaced_quote().splitlines():
+            row = _assertion_row(line)
+            if (row and _entity_in_text(entity, row[0])
+                    and values.issubset(_numbers(" ".join(row[1])))):
+                return True
+    # An aggregate may instead be reported in prose.
+    return not _quoted_table_rows(r) and values.issubset(_numbers(r.quote or ""))
+
+
 def _table_column_failure(
-    claim: Claim, resolutions: list[AnchorResolution], outside: Set[str] = frozenset(),
+    claim: Claim, resolutions: list[AnchorResolution],
 ) -> _AnchorIssue | None:
     for resolution in resolutions:
-        if resolution.table and (positioned := resolution.table.get("positioned")):
-            cells = _positioned_cells(positioned)
-            paths = {tuple(c["column_headers"]) for c, _ in cells}
-            for clause in re.split(r";|\b(?:versus|vs\.?|whereas|while|and)\b", claim.text,
-                                   flags=re.IGNORECASE):
-                selected = [p for p in paths if all(_entity_in_text(part, clause) for part in p)]
-                values = _table_values(clause)
-                leaves = [p for p in paths if _entity_in_text(p[-1], clause)]
-                if not selected and leaves and values:
-                    parents = {part for p in paths for part in p[:-1]
-                               if _entity_in_text(part, clause)}
-                    if len(leaves) == 1 and not parents:
-                        selected = leaves
-                    else:
-                        return _AnchorIssue(
-                            "table assertion has ambiguous or mismatched column group")
-                mentioned = {tuple(c["row_headers"]) for c, _ in cells
-                             if all(_entity_in_text(part, clause) for part in c["row_headers"])}
-                if not values or not selected:
-                    continue
-                if len(selected) != 1 or len(mentioned) != 1:
-                    return _AnchorIssue("table comparison has ambiguous positioned binding", True)
-                available = {n for c, numbers in cells if tuple(c["column_headers"]) == selected[0]
-                             and tuple(c["row_headers"]) in mentioned for n in numbers}
-                if not _cell_values_match(values, available, outside):
-                    return _AnchorIssue("table anchor positioned column mismatch")
-            continue
         if not resolution.table or not resolution.table["columns"]:
             continue
         columns = resolution.table["columns"]

@@ -1,12 +1,17 @@
 """Offline regressions for experimental evidence lost to PDF layout noise."""
 
+from pathlib import Path
+
 import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from research_radar.analysis.anchor_repair import (
     apply_anchor_resolution,
     is_evidence_review_candidate,
 )
 from research_radar.analysis.prompts import verifier_prompt
+from research_radar.ingestion.pdf import extract_pdf
 from research_radar.models import (
     Artifact,
     Claim,
@@ -101,6 +106,34 @@ def test_percentage_cannot_use_another_table_or_a_different_value(quote: str) ->
     _, (resolution,), _ = apply_anchor_resolution(
         [claim("Question accuracy was 93.83%.", quote)], artifact(quote))
     assert resolution.status == "failed"
+
+
+def test_positioned_number_is_reviewable_but_identifier_and_wrong_score_are_not(
+    tmp_path: Path,
+) -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(400, 200)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                             NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Times-Roman")})
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+    stream = DecodedStreamObject()
+    # pypdf skips a TJ without operands; collecting spacing must preserve the page.
+    stream.set_data(b"BT /F1 10 Tf 20 100 Td TJ [(confirm)] TJ /F1 10 Tf "
+                    b"[-201 (44.4%)] TJ /F1 10 Tf [( and Model123)] TJ ET")
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    path = tmp_path / "study.pdf"
+    writer.write(path)
+    source = extract_pdf(artifact("").source, path)
+    quote = "confirm44.4% and Model123"
+    assert quote in source.text
+    claims = [claim(f"The rate is {value}.", quote) for value in ("44.4%", "44.5%", "123")]
+    claims[0].metadata["paper_reading"] = {"claim_id": "c1"}
+    checked, resolutions, _ = apply_anchor_resolution(claims, source)
+    assert [r.status for r in resolutions] == ["needs_review", "failed", "failed"]
+    assert not checked[0].is_publishable() and is_evidence_review_candidate(checked[0], source)
+    assert checked[0].evidence[0].quote == quote
 
 
 def test_same_section_context_reaches_verifier_without_losing_original_anchor() -> None:
