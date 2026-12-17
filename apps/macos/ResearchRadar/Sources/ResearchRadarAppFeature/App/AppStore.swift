@@ -167,14 +167,6 @@ public final class AppStore {
         if !failedSecretLookups.isDisjoint(with: required) { return "keychain_lookup_failed" }
         guard paper || secretPresenceLoaded else { return "credentials_unchecked" }
         if required.contains(where: { secretPresence[$0] != true }) { return "credentials_missing" }
-        for route in readerBudgetRoutes where tasks.contains(route.task) {
-            guard let provider = configuration.providers.first(where: { $0.id == route.providerID }) else {
-                return "invalid_configuration"
-            }
-            if provider.kind != "local", readerBudget(for: route) == nil {
-                return "reader_context_unknown"
-            }
-        }
         return nil
     }
 

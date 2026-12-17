@@ -563,11 +563,11 @@
 "error.knowledge_failed" = "The topic could not be organized. Existing reports and the previous snapshot have not been removed. Check Diagnostics before retrying.";
 "error.knowledge_no_material" = "Generate a report with a public deep read before organizing this topic.";
 "error.knowledge_confirmation_changed" = "The topic or report scope changed. Review it and confirm organization again.";
-"setting.reader_budget" = "Full-paper reading limits";
+"setting.reader_budget" = "Input estimates and batching (optional)";
 "setting.context_window" = "Context capacity (tokens)";
 "setting.output_reserve" = "Output and thinking reserve (tokens)";
 "setting.overhead_reserve" = "Request overhead reserve (tokens)";
-"setting.reader_budget_help" = "Built-in routes use planning presets, not measured limits. Saved values take precedence. For other routes enter documented limits. Oversized requests stop without truncation.";
+"setting.reader_budget_help" = "Saved values override built-in presets. Estimates guide review batching only. Missing or exceeded estimates never block research or shorten the source.";
 "setting.budget_preset" = "Using built-in preset";
 "setting.restore_budget" = "Restore built-in preset";
 "error.reader_context_unknown" = "This model's full-paper capacity has not been declared. Open Settings → Full-paper reading limits before trying again.";

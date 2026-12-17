@@ -125,14 +125,14 @@ def test_amendment_cannot_retry_an_uncertain_second_decision(monkeypatch) -> Non
     assert len(reviser.requests) == 1 and len(reviewer.requests) == 2
 
 
-def test_complete_revision_budget_is_checked_before_any_new_call() -> None:
+def test_missing_capacity_keeps_revision_and_review() -> None:
     artifact, initial, reviewer, reviser = setup_review()
     reviser.reader_contexts = {}
-    with pytest.raises(AnalysisError, match="reader_context_unknown") as failed:
-        revise(initial, reviser, reviewer, artifact)
-    assert not reviser.requests
-    assert len(reviewer.requests) == 1
-    assert failed.value.fact_revision_audit["status"] == "failed"
+    result = revise(initial, reviser, reviewer, artifact)
+    attempt, = result.revision_audit["attempts"]
+    assert attempt["input_budget"]["status"] == "capacity_unknown"
+    assert result.revision_audit["status"] == "reviewed"
+    assert len(reviewer.requests) == 2
 
 
 def test_invalid_amendment_does_not_enter_the_existing_model_cache(tmp_path) -> None:

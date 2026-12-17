@@ -12,7 +12,6 @@ def test_catalog_budgets_apply_only_to_builtin_routes() -> None:
     }
     flash = providers["deepseek"].reader_contexts["deepseek-flash"]
     assert flash.context_window_tokens == 1_000_000
-    assert not any(b.soft_limit for b in [flash, *codex.values()])
     custom = parse_config({"topics": [], "model_providers": {
         "deepseek": {"kind": "openai_compatible", "base_url": "https://example.org/custom"},
         "codex": {"kind": "codex_cli", "command": "/opt/wrapper"},

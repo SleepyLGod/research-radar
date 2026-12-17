@@ -171,11 +171,10 @@ def handle_preflight(
     dependencies = dependency_report()
     if not all(item.get("available") for item in dependencies.values()):
         checks[0]["status"] = "unavailable"
-    if config is not None:
-        checks.extend(_configured_route_checks(
-            config, cast(SecretManager, secrets), cancellation_event, live_probe=payload.live_probe,
-        ))
     if payload.live_probe and config is not None:
+        checks.extend(_configured_route_checks(
+            config, cast(SecretManager, secrets), cancellation_event,
+        ))
         search = config.research.discovery.web_search
         search_status = "optional"
         search_message = "Search not checked: this connectivity probe supports Tavily only."
@@ -507,25 +506,15 @@ def _configured_route_checks(
     config: LoadedAppConfigurationV1,
     secrets: SecretManager,
     cancellation_event: Event | None = None,
-    *,
-    live_probe: bool = True,
 ) -> list[dict[str, object]]:
     checks: list[dict[str, object]] = []
     probe_status: dict[tuple[str, str, str | None], str | None] = {}
-    budget_tasks = {"deep_reading", "verifier"}
-    if any(topic.report_language == "zh" for topic in config.research.topics):
-        budget_tasks.add("report_localization")
     for task, route in sorted(config.research.models.task_routes.items()):
         preview = resolve_task_route_preview(config.research, task)
         key = (route.provider, route.model, preview.reasoning_effort)
         provider = config.research.model_providers[route.provider]
         failure = None
-        if (task in budget_tasks and provider.kind != "local"
-                and route.model not in provider.reader_contexts):
-            failure = "reader_context_unknown: Declare reader_contexts for this exact model."
-        elif not live_probe:
-            continue
-        elif provider.kind != "local":
+        if provider.kind != "local":
             if key not in probe_status:
                 try:
                     resolved = resolve_task_route(

@@ -36,8 +36,7 @@ setting is not automatically an action. See the
   A caller-supplied packet with different source text is rejected before a model call.
 - Daily and single-paper pipelines save `paper_reading_inputs.jsonl` before invoking
   the Reader, including on a later reading failure. It records source identity, full
-  text, warnings and section coverage. A context rejection also records the budget
-  decision; completed Reader attempts carry their request estimate in existing records.
+  text, warnings and section coverage. Completed Reader attempts include their input estimates.
   It contains no credentials and adds no model call.
 
 Complete extracted text is not visual PDF inspection or proof of semantic coverage.
@@ -59,20 +58,35 @@ characters. These counts describe the current extracted input, not measured mode
 The existing Verifier still receives the complete source: selecting a real block establishes
 provenance, not the truth of an assertion or the semantic role of a named material.
 
-Every Reader request, including the existing JSON-repair attempt, is checked before the
-cache/provider boundary. Overrides in `model_providers.<provider>.reader_contexts.<exact-model>` must
-declare positive integer `context_window_tokens`, `output_reserve_tokens` and
-`overhead_reserve_tokens`. Reserves must leave room for input; an explicit provider
-`max_tokens` cannot exceed the output reserve. Switching model does not inherit the old
-model's capacity. Unknown capacity or an over-limit request stops the daily/paper run,
-saves the failure and does not continue into Verifier, translation, or an empty report.
+Reader requests, including format repairs, are measured without truncation. A missing
+capacity (`capacity_unknown`) or an estimate above it (`exceeds_estimate`) is **not** an
+admission failure. Optional `model_providers.<provider>.reader_contexts.<exact-model>`
+overrides require positive integer capacity and reserves that leave room for input.
+Planning uses the larger of the output reserve and configured `max_tokens`; it never
+changes the requested output limit.
 
-The current estimator counts UTF-8 bytes of the complete rendered messages as a
-conservative input-token planning estimate, plus the declared output and overhead
-reserves. It is **not an exact tokenizer measurement** or proof a remote service will
-accept the request. Reserves cover framing, provider/CLI-added instructions and applicable
-reasoning budget; declared capacities must come from the actual endpoint/model, not from
-a successful short prompt. Underestimation of hidden overhead remains possible.
+Structured review groups targets by their exact sources. When a group looks too large,
+it first shares repeated evidence, then packs smaller target batches with the same full
+sources. A single indivisible target stays intact. If the common input alone exceeds
+the estimate, send one compact group rather than repeating the source per target.
+Unstructured review keeps its single request. Provider failures, truncated answers and
+missing decisions remain failures; an estimate cannot authorize a claim.
+
+The estimator counts complete rendered messages and any response-format constraint
+before adding the declared output and overhead reserves. The audit separates
+`input_utf8_bytes` from `input_tokens_estimate` and identifies the `measurement`:
+
+- Built-in Codex routes use [o200k_base](https://github.com/openai/tiktoken/blob/main/tiktoken/model.py)
+  as a planning proxy, not a confirmed vocabulary for every CLI model.
+- Hosted DeepSeek Flash uses a local DeepSeek V4 text tokenizer. The
+  [official V4.1 reference](https://github.com/deepseek-ai/DeepSeek-Recipe/tree/main/static/tokenizers/v41)
+  shares its base vocabulary and merges; special tokens and segmentation can differ.
+- Other models and custom endpoints retain the conservative UTF-8 byte estimate.
+
+Both vocabularies ship with the engine; counting needs no network or credentials.
+Explicit capacity overrides on built-in routes retain the same estimator. Counts are
+**not billed usage or a guarantee of acceptance**: hidden prompts, chat framing and
+reasoning still require reserves. Estimates never shorten the input.
 
 ### Built-in planning budgets (2026-12-13, unreleased)
 
@@ -94,14 +108,14 @@ override for a smaller deployment or a different output setting.
 
 The CLI and App engine resolve presets in memory; the offline model catalog
 also supplies them to the App. An explicit pair wins, including on upgrade.
-Unknown routes without declarations still stop. No configuration is rewritten.
+No configuration is rewritten. A model without a preset or override has no assumed capacity.
 
 Codex receives UTF-8 input through `codex exec -` stdin, not a large command argument;
 its configured executable/arguments, sandbox, timeout and process-group behavior remain.
 Full-input messages naturally have different cache keys from old excerpt messages;
 identical complete requests still hit, and existing cache files are not changed/deleted.
 
-## Complete-Input Offline Acceptance
+## Complete-Input Offline Acceptance (historical, before advisory estimates)
 
 Both saved full texts were passed through the production Reader and local evidence chain
 with fixed historical responses, then repeated through the existing cache. MemConflict's
@@ -111,9 +125,9 @@ were 141,696 and 94,913 UTF-8 bytes, respectively, with the current instructions
 These are bytes, **not billed tokens**. Tests used explicitly synthetic capacity/reserve
 declarations; they are not claims about GLM, Codex or DeepSeek limits.
 
-Unknown/insufficient capacity produced zero Reader requests; oversized Codex Unicode input
+Under the former hard gate, unknown/insufficient capacity produced zero Reader requests; oversized Codex Unicode input
 was delivered unchanged to a local test executable through stdin. Production daily/paper
-tests cover initial budget rejection and repair rejection after one malformed response:
+tests then covered initial budget rejection and repair rejection after one malformed response:
 the latter retains the preceding attempt and never claims the run made zero calls. The
 existing Anthropic 4,096-token output setting also participates in the reserve check,
 including through the cache, without changing its requested output limit.
@@ -163,9 +177,9 @@ Existing status values, failure handling and non-promoting decision rules are re
 
 The subsequent [structure/context/paragraph-review slice](reader-output-reliability.md)
 supplies full source-addressed extracted texts and exact paragraphs in that same Verifier
-call, subject to an explicit capacity check for its model. Reader evaluation conditions
+stage. Local estimates guide batching, not admission. Reader evaluation conditions
 are unverified proposals, not public facts. Only explicitly reviewed, still-bound paragraphs
-may supplement the conservative claim fallback. This is not automatic cross-paper reasoning
+appear as structured Chinese report prose. This is not automatic cross-paper reasoning
 or a guarantee of model accuracy; translation does not inherit paragraph approval.
 
 ## Earlier Bounded-Input Acceptance (Historical)

@@ -12,7 +12,7 @@ from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.localization import _localized_reader_explanation
 from research_radar.analysis.paper_reading import parse_paper_reading
 from research_radar.analysis.providers import ModelResponse
-from research_radar.analysis.reader_input import ReaderContextBudget, ReaderInputError
+from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.review import model_review_publishable_claims
 from research_radar.compose.draft import _deep_read_entries
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor
@@ -57,8 +57,10 @@ def review(provider: ReviewingProvider, text: str = FACT):
     )
 
 
-def test_one_call_reviews_claim_and_exact_paragraph_with_complete_source() -> None:
+@pytest.mark.parametrize("contexts", [{}, {"offline-model": ReaderContextBudget(2000, 100, 100)}])
+def test_one_call_reviews_claim_and_exact_paragraph_with_complete_source(contexts: dict) -> None:
     provider = ReviewingProvider()
+    provider.reader_contexts = contexts
     result = review(provider)
     assert len(provider.messages) == 1
     prompt = provider.messages[0][1].content
@@ -163,22 +165,6 @@ def test_approval_is_not_reusable_after_content_or_support_changes(change: str) 
     explanation = replace(result.readings[0].reader_explanation, opening_context=[paragraph])
     public, _ = public_explanation(explanation, claims, source_url=_artifact().source.url)
     assert public["opening_context"] == ""
-
-
-def test_full_context_review_stops_before_call_when_capacity_is_unknown() -> None:
-    provider = ReviewingProvider()
-    provider.reader_contexts = {}
-    with pytest.raises(ReaderInputError, match="context_unknown"):
-        review(provider)
-    assert not provider.messages
-
-
-def test_full_context_review_never_truncates_to_fit_a_small_window() -> None:
-    provider = ReviewingProvider()
-    provider.reader_contexts = {"offline-model": ReaderContextBudget(2000, 100, 100)}
-    with pytest.raises(ReaderInputError, match="context_exceeded"):
-        review(provider)
-    assert not provider.messages
 
 
 def test_missing_source_cannot_authorize_a_paragraph() -> None:

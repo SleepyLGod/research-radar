@@ -34,8 +34,7 @@ local-only runtime state. Do not commit them.
 In the **unreleased source checkout**, the built-in model routes have
 [planning presets](reader-input-evidence.md#built-in-planning-budgets-2026-12-13-unreleased).
 For custom routes or overrides see [the configuration fields](#complete-reader-input-unreleased-source).
-A Reader with neither a preset nor a declaration stops the daily CLI before
-credentials or discovery. Use `--deep-limit 0` if you only want to skip deep reading.
+Declaring capacity is optional. Use `--deep-limit 0` if you only want to skip deep reading.
 
 If an older local config still contains `cadence`, `publishing`, or
 `security.encrypt_storage`, remove those keys before running ResearchRadar. Schedule time now comes
@@ -384,7 +383,7 @@ Deep reading no longer selects a fixed 24,000-character excerpt. It sends the co
 available extracted text in one request, or stops explicitly. References, appendices and
 page markers remain; this does not repair PDF extraction or prove visual/table understanding.
 
-For routes without a preset, declare capacity and reserves under the provider using the **exact**
+To guide batching, optionally declare capacity and reserves under the provider using the **exact**
 model name. This example shows syntax only: the numbers are illustrative, not verified
 limits for any service. Use the actual endpoint/model capacity and suitable reserves.
 
@@ -402,22 +401,13 @@ model_providers:
         overhead_reserve_tokens: 4096
 ```
 
-These declarations apply to Codex and other configured Reader providers too. Every value
-must be a positive integer, reserves must leave room for input, and `max_tokens` must fit
-the output reserve. An output reserve is a planning allowance, not a new generation cap;
-for OpenAI-compatible routes use the existing `max_tokens` to bound requested output.
-Provider/CLI framing, extra instructions and applicable reasoning need overhead reserves.
+These settings are optional for all routes. Use positive integers and leave room for input.
+The larger of the output reserve and `max_tokens` informs planning; only the latter is a
+requested output cap. Local estimates can trigger structured review batching, never
+rejection, skipped targets or shorter papers. A provider may still reject the full request.
+The source App exposes overrides under **Input estimates and batching (optional)**.
 
-Checks include complete messages, instructions and reserves, before cache lookup or a
-request, including JSON repair. Input tokens are conservatively **estimated from UTF-8
-bytes**, not measured with the model tokenizer; a passing estimate cannot guarantee remote
-acceptance. Unknown model capacity or insufficient estimated room stops the run, saves a
-diagnostic, and does not try excerpts, split the paper, or call downstream stages.
-
-The daily CLI checks for the selected Reader declaration before discovery when deep reading
-is enabled. Request sizes and the budgets used by later stages are still checked at use.
-Existing configurations are not migrated. The source App can save the same exact-model
-declarations under **Full-paper reading limits**; installed Apps/packages are unchanged. Full-input cache
+Full-input cache
 keys differ from old excerpt keys, so future authorized runs may incur new calls; existing
 cache files stay intact. Codex now receives the full prompt on stdin instead of argv.
 
@@ -439,8 +429,7 @@ Use the same two flags on `run paper --language zh` or `run daily --language zh`
 The older `--localization-provider` and `--localization-model` names remain aliases. Specify both:
 a model name alone does not select a provider. To use `high` for writing while retaining
 `xhigh` for verification, set each task's `reasoning_effort` on its configured provider/model
-pair. Switching pairs uses the selected provider's default. Declare `reader_contexts` for
-models without a preset. A route preview is not a capacity or login check.
+pair. Switching pairs uses the selected provider's default. A route preview is not a capacity or login check.
 No default route has changed.
 
 ### Reader Output (Unreleased Source)
@@ -457,8 +446,9 @@ records, never promoted to public claims.
 The Reader marks source-backed data construction, available inputs and outcome measurement on
 the facts themselves. These roles guide review and prose coverage, not automatic approval. The existing
 Verifier call now receives full extracted paper text and exact paragraphs as well as eligible
-claims. Its exact model therefore needs a sufficient preset or override too; missing
-capacity stops rather than truncating. Larger complete inputs can increase request cost.
+claims. Capacity estimates guide how review targets are batched. An unknown or exceeded
+estimate does not stop the request or truncate the source. The provider can still reject
+an oversized request. Larger complete inputs can increase request cost.
 
 Single-paper JSON Schema preparation is opt-in on a dedicated OpenAI-compatible Reader instance;
 normal configuration/routing does not enable it. Hosted NVIDIA enforcement remains unconfirmed.
@@ -941,7 +931,7 @@ ResearchRadar separates internal audit material from reader-facing content:
 - Matched evidence retains its original short quote. Unreleased source also supplies bounded,
   source-matched context to the verifier, stopping at detected section/caption/page boundaries.
   These literal excerpts retain benchmark labels and headers. Daily and single-paper review now
-  also supply the complete extracted texts under explicit context budgets. Context is evidence,
+  also supply the complete extracted texts without truncation. Context is evidence,
   not an additional approved claim or a reconstruction of an unreadable figure.
 - `review_report.md` keeps verifier findings and follow-up actions.
 - `readings.jsonl` retains original reader explanations and their support IDs for review;

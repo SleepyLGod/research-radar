@@ -25,17 +25,7 @@ struct ReaderBudgetSettingsView: View {
         } label: {
             HStack {
                 Text(localization.text("setting.reader_budget"))
-                if routes.contains(where: { route in
-                    if language == nil && route.task == "report_localization" && !store.configuration.topics.contains(where: { $0.reportLanguage == .chinese }) {
-                        return false
-                    }
-                    guard let provider = store.configuration.providers.first(where: { $0.id == route.providerID })
-                    else { return false }
-                    return provider.kind != "local" && store.readerBudget(for: route) == nil
-                }) {
-                    Label(localization.text("status.not_configured"), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary).font(.radar(12))
-                } else if !models.isEmpty && models.allSatisfy({ route in
+                if !models.isEmpty && models.allSatisfy({ route in
                     store.budgetPreset(for: route) != nil && store.budgetOverride(for: route) == nil
                 }) {
                     Text(localization.text("setting.budget_preset")).font(.radar(12)).foregroundStyle(.secondary)

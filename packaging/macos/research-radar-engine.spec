@@ -1,10 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import plistlib
+from importlib.util import find_spec
 from pathlib import Path
 from runpy import run_path
 
 project_root = Path(SPECPATH).parents[1]
+tokenizer_dir = Path(find_spec("deepseek_tokenizer").origin).parent
 app_info = plistlib.loads((Path(SPECPATH) / "Info.plist").read_bytes())
 frozen_stdlib = run_path(str(Path(SPECPATH) / "frozen_sysconfig.py"))["prepare_sysconfig"](Path(workpath))
 hidden_imports = [
@@ -21,7 +23,7 @@ analysis = Analysis(
     [str(project_root / "packaging/macos/engine_entry.py")],
     pathex=[str(frozen_stdlib), str(project_root / "src")],
     binaries=[],
-    datas=[],
+    datas=[(str(tokenizer_dir / "*.json"), "deepseek_tokenizer")],
     hiddenimports=hidden_imports,
     hookspath=[],
     hooksconfig={},

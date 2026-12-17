@@ -84,17 +84,13 @@ def test_joint_fact_keeps_both_sources_and_cannot_be_split_to_fit() -> None:
     context = json.dumps({"full_sources": [
         {"source_url": e.source_url, "reading_packet": "Full source. " * 500}
         for e in joint.evidence]})
-    provider = SchemaReviewer()
+    provider = LimitedReviewer()
     model_review([claim, joint], provider, model="offline", reading_context=context)
     sources = []
     for messages, _, _ in provider.requests:
         scoped = _context(messages[-1].content)["source_context"]
         sources.append([s["source_url"] for s in scoped["full_sources"]])
     assert sources == [[anchor.source_url], [anchor.source_url, other.source_url]]
-    limited = LimitedReviewer()
-    with pytest.raises(ReaderInputError, match="reader_context_exceeded"):
-        model_review([claim, joint], limited, model="offline", reading_context=context)
-    assert not limited.requests
 
 
 def test_oversize_review_splits_targets_without_losing_full_context_or_evidence() -> None:
@@ -117,14 +113,27 @@ def test_oversize_review_splits_targets_without_losing_full_context_or_evidence(
     assert len(json.loads(raw)["structured_review"]["receipts"]) == 2
 
 
-def test_all_batches_are_budget_checked_before_first_request() -> None:
+def test_indivisible_target_is_kept_in_its_own_batch() -> None:
     claims, context = _inputs()
     del context["paragraphs"]
     claims[-1] = replace(claims[-1], text="Indivisible assertion. " * 2000)
     provider = LimitedReviewer()
-    with pytest.raises(ReaderInputError, match="reader_context_exceeded"):
-        model_review(claims, provider, model="offline", reading_context=json.dumps(context))
-    assert provider.requests == []
+    reviewed, *_ = model_review(claims, provider, model="offline",
+                                reading_context=json.dumps(context))
+    assert len(provider.requests) == 2
+    assert [claim.text for claim in reviewed] == [claim.text for claim in claims]
+    assert all(len(targets) == 1 for _, _, targets in provider.requests)
+
+
+def test_oversize_shared_source_is_not_repeated_per_claim() -> None:
+    claims, context = _inputs()
+    del context["paragraphs"]
+    context["full_sources"][0]["reading_packet"] = "Full source. " * 3000
+    provider = LimitedReviewer()
+    model_review(claims, provider, model="offline", reading_context=json.dumps(context))
+    (messages, _, targets), = provider.requests
+    assert len(targets) == len(claims)
+    assert _context(messages[-1].content)["source_context"] == context
 
 
 def test_packing_reuses_shared_table_across_nonadjacent_targets(

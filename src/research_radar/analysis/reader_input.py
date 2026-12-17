@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Literal
 
+from research_radar.analysis.cli_providers import messages_to_prompt
 from research_radar.analysis.providers import LLMProvider, Message
 from research_radar.exceptions import AnalysisError
 
@@ -16,7 +18,8 @@ class ReaderContextBudget:
     context_window_tokens: int
     output_reserve_tokens: int
     overhead_reserve_tokens: int
-    soft_limit: bool = False
+    # Set by the built-in route catalog, not by user-supplied capacity overrides.
+    input_encoding: Literal["o200k_base", "deepseek_v4"] | None = None
 
     def __post_init__(self) -> None:
         values = (
@@ -26,8 +29,6 @@ class ReaderContextBudget:
         )
         if any(type(value) is not int or value <= 0 for value in values):
             raise ValueError("Reader context limits must be positive integers.")
-        if type(self.soft_limit) is not bool:
-            raise ValueError("Reader soft_limit must be a boolean.")
         if self.output_reserve_tokens + self.overhead_reserve_tokens >= self.context_window_tokens:
             raise ValueError("Reader context reserves must leave room for input.")
 
@@ -42,6 +43,20 @@ class ReaderInputError(AnalysisError):
         self.reader_attempts: list[dict[str, object]] = []
 
 
+def _estimate(parts: list[str], encoding: str | None, input_bytes: int) -> tuple[int, str]:
+    """Count ordinary text with bundled vocabularies, without a runtime download."""
+    if encoding == "o200k_base":
+        from toktok import batch_count
+
+        return sum(batch_count(parts, encoding, threads=1)), "o200k_base_estimate"
+    if encoding == "deepseek_v4":
+        from deepseek_tokenizer import ds_token
+
+        count = sum(len(ds_token.encode(part, add_special_tokens=False)) for part in parts)
+        return count, "deepseek_v4_estimate"
+    return input_bytes, "utf8_bytes_conservative_estimate"
+
+
 def check_reader_input(
     messages: list[Message],
     provider: LLMProvider,
@@ -49,62 +64,42 @@ def check_reader_input(
     model: str,
     response_schema: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    """Check every actual request, including repairs, before reaching the cache/provider.
+    """Measure a complete request for auditing and batch planning, never admission.
 
-    UTF-8 bytes are a deliberately conservative planning estimate, NOT a tokenizer
-    measurement or proof that a remote service will accept the context. Provider-side
-    instructions, framing and reasoning need the separately declared reserves.
+    Local estimates exclude hidden instructions, framing and reasoning. These
+    still need the separately declared reserves.
     """
 
-    rendered = "\n\n".join(f"{m.role.upper()}:\n{m.content}" for m in messages)
-    input_bytes = len(rendered.encode("utf-8"))
+    parts = [messages_to_prompt(messages)]
     schema = (response_schema if response_schema is not None
               else getattr(provider, "response_schema", None))
     if schema is not None:
-        input_bytes += len(json.dumps({
+        parts.append(json.dumps({
             "response_format": {"type": "json_schema", "json_schema": {
                 "name": "paper_reading", "strict": True, "schema": schema,
             }},
-        }, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        }, sort_keys=True, ensure_ascii=False))
     elif getattr(provider, "json_output", False):
-        input_bytes += len(json.dumps({"response_format": {"type": "json_object"}}).encode())
+        parts.append(json.dumps({"response_format": {"type": "json_object"}}))
+    budget = getattr(provider, "reader_contexts", {}).get(model)
+    input_bytes = sum(len(part.encode("utf-8")) for part in parts)
+    tokens, measurement = _estimate(parts, getattr(budget, "input_encoding", None), input_bytes)
     audit: dict[str, object] = {
         "model": model,
         "input_utf8_bytes": input_bytes,
-        "input_tokens_estimate": input_bytes,
-        "measurement": "utf8_bytes_conservative_estimate",
+        "input_tokens_estimate": tokens,
+        "measurement": measurement,
     }
-    budgets = getattr(provider, "reader_contexts", {})
-    budget = budgets.get(model)
-    if not isinstance(budget, ReaderContextBudget):
-        raise ReaderInputError(
-            "reader_context_unknown",
-            "Configure reader_contexts for this exact model; this request was not sent.",
-            audit,
-        )
-    maximum = getattr(provider, "max_tokens", None)
-    if maximum is not None and maximum > budget.output_reserve_tokens:
-        raise ReaderInputError(
-            "reader_output_reserve_insufficient",
-            "Output reserve is smaller than configured max_tokens.",
-            audit,
-        )
-    total = input_bytes + budget.output_reserve_tokens + budget.overhead_reserve_tokens
-    audit.update(
-        {
-            "context_window_tokens": budget.context_window_tokens,
-            "output_reserve_tokens": budget.output_reserve_tokens,
-            "overhead_reserve_tokens": budget.overhead_reserve_tokens,
-            "planned_total_tokens": total,
-        }
-    )
-    if total > budget.context_window_tokens:
-        if budget.soft_limit:
-            return {**audit, "status": "exceeds_estimate", "soft_limit": True}
-        raise ReaderInputError(
-            "reader_context_exceeded",
-            f"Complete request estimate {total} exceeds declared capacity "
-            f"{budget.context_window_tokens}; this request was not sent.",
-            audit,
-        )
-    return {**audit, "status": "fits_estimate"}
+    if budget is None:
+        return {**audit, "status": "capacity_unknown"}
+
+    output = max(budget.output_reserve_tokens, getattr(provider, "max_tokens", None) or 0)
+    total = tokens + output + budget.overhead_reserve_tokens
+    return {
+        **audit,
+        "context_window_tokens": budget.context_window_tokens,
+        "output_reserve_tokens": output,
+        "overhead_reserve_tokens": budget.overhead_reserve_tokens,
+        "planned_total_tokens": total,
+        "status": "exceeds_estimate" if total > budget.context_window_tokens else "fits_estimate",
+    }

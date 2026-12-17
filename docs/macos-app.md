@@ -91,17 +91,11 @@ English reports skip the Chinese writer. Next, describe a topic and generate a d
 save. The last screen offers **Finish without running** or **Start first research**.
 The toolbar topic menu's **New topic** uses the same editor; saving a second topic does not start research.
 
-Built-in models have [planning presets](reader-input-evidence.md). Custom Reader,
-Verifier and Chinese writer limits and explicit overrides can be declared under
-**Settings > Models & Services > Full-paper reading limits**, separately for each exact model. Use documented
-context capacity and output/thinking/overhead reserves; unknown or insufficient capacity
-stops rather than shortening papers. A connection check does not establish these limits.
-The App passes declarations through to the same CLI research configuration; it does
-not guess capacities or migrate old settings automatically; changes require an explicit save.
-Chinese topics also check the writer's exact model before admission. English topics do not
-require a capacity declaration for an unused Chinese writer; local routes remain exempt.
-This is not included in the downloadable
-v0.3.0b1 package. [Publication integration and limitations](chinese-publication.md).
+In the current source, **Settings > Models & Services > Input estimates and batching (optional)**
+lets you override [planning presets](reader-input-evidence.md) per model. You can run or
+schedule research without these values. Estimates help group review requests; they never
+shorten papers or block research. Provider limits and response validation still apply.
+This change does not update previously downloaded packages.
 
 The step numbers below follow the older v0.3.0b1 setup. In v0.4.0b1, use the setup
 flow above. The model defaults and migration notes below apply to v0.4.0b1.

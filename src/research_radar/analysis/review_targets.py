@@ -537,6 +537,7 @@ class ReviewTargets:
     def context_for_batch(self, context: dict) -> dict:
         """Keep whole prose and source packets; scope auxiliary evidence by exact dependencies."""
         claim_keys: set[tuple[str, str | None]] = set()
+        binding_keys: set[tuple[str, str | None]] = set()
         table_ids: set[str] = set()
 
         def collect_tables(value: object) -> None:
@@ -551,10 +552,16 @@ class ReviewTargets:
 
         for target in self.targets.values():
             if target["kind"] == "fact":
-                claim_keys.update((url, target.get("claim_id")) for url in target["source_urls"])
+                keys = {(url, target.get("claim_id")) for url in target["source_urls"]}
+                if target.get("comparison_units") or any(
+                    "table_id" in proof for proof in target["direct_evidence"].values()
+                ):
+                    binding_keys.update(keys)
             else:
-                claim_keys.update((target["source_url"], claim["claim_id"])
-                                  for claim in target.get("supporting_claims", []))
+                keys = {(target["source_url"], claim["claim_id"])
+                        for claim in target.get("supporting_claims", [])}
+                binding_keys.update(keys)
+            claim_keys.update(keys)
             collect_tables(target)
 
         projected = dict(context)
@@ -569,19 +576,29 @@ class ReviewTargets:
         if "experimental_result_proposals" in context:
             experiments = []
             for source in context["experimental_result_proposals"]:
-                ids = {result["result_id"] for result in source["results"]
-                       if any((source["source_url"], claim) in claim_keys
-                              for claim in result["supporting_claim_ids"])}
-                if ids:
-                    # The original binding digest, observations and comparison scope stay intact.
-                    related = {**source,
-                               "results": [r for r in source["results"] if r["result_id"] in ids],
-                               "bindings": [
-                                   {**r, "assertions": [a for a in r["assertions"]
-                                    if (source["source_url"], a["claim_id"]) in claim_keys]}
-                                   for r in source["bindings"] if r["result_id"] in ids]}
-                    collect_tables(related)
-                    experiments.append(related)
+                url = source["source_url"]
+                results = {r["result_id"]: r for r in source["results"]
+                           if any((url, cid) in claim_keys for cid in r["supporting_claim_ids"])}
+                if not results:
+                    continue
+                bindings = []
+                for record in source["bindings"]:
+                    result = results.get(record["result_id"])
+                    if not result:
+                        continue
+                    assertions = [a for a in record["assertions"]
+                                  if (url, a["claim_id"]) in claim_keys]
+                    # A setup fact supports a result, not the reverse. Keep the proposal and
+                    # quotes, without expanding its proofs for a text fact with no bound cell.
+                    if result.get("binding_status") == "text_bound" and all(
+                        a["status"] == "unresolved" and (url, a["claim_id"]) not in binding_keys
+                        for a in assertions
+                    ):
+                        continue
+                    bindings.append({**record, "assertions": assertions})
+                related = {**source, "results": list(results.values()), "bindings": bindings}
+                collect_tables(related)
+                experiments.append(related)
             projected["experimental_result_proposals"] = experiments
         if "table_sources" in context:
             projected["table_sources"] = {
