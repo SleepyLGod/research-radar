@@ -17,7 +17,7 @@ from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
 _CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 7
+_TABLE_EVIDENCE_VERSION = 8
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -303,6 +303,15 @@ def _bind_grid(
     spans = _header_spans([lines[i] for i in header_indices], centers, rulings, bands)
     if spans is None:
         return {**record, "reason": "ambiguous column groups"}
+    # Wide leaf labels can cross their neighbours' midpoints. Prefer an exact
+    # right edge only when the entire header and every data row agree.
+    if header_indices and counts == {count}:
+        labels = lines[header_indices[-1]][-count:]
+        if len(labels) == count and all(
+            abs(label.x_max - values[c].x_max) < 0.05
+            for c, label in enumerate(labels) for _, values in rows
+        ):
+            spans.update({word: range(c, c + 1) for c, word in enumerate(labels)})
     for i in header_indices:
         for c in range(count):
             words = [w for w in lines[i] if (c in spans[w] if w in spans else

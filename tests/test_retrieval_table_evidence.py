@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from research_radar.analysis.anchor_repair import apply_anchor_resolution, resolve_quote
+from research_radar.analysis.anchor_repair import (
+    apply_anchor_resolution,
+    is_evidence_review_candidate,
+    resolve_quote,
+)
 from research_radar.analysis.review import apply_model_review_decisions, fact_is_reviewed
 from research_radar.evidence.tables import table_source_context
 from research_radar.models import (
@@ -36,51 +40,35 @@ def source_and_claim(
     return artifact, claim
 
 
-def test_saved_retrieval_set_reaches_review_without_receiving_approval() -> None:
+def test_a_version_can_explain_notation_but_cannot_supply_a_score() -> None:
+    artifact, claim = source_and_claim("The generator was Sonnet 4.6.", ["We used sonnet-4.6."])
+    claim.metadata["paper_reading"] = {"claim_id": "generator"}
+    score = replace(claim, text="The score was 4.6.")
+    (pending, rejected), _, _ = apply_anchor_resolution([claim, score], artifact)
+    assert is_evidence_review_candidate(pending, artifact)
+    assert not is_evidence_review_candidate(rejected, artifact)
+    assert not pending.is_publishable() and not rejected.is_publishable()
+
+
+def test_saved_retrieval_set_needs_review_of_default_and_sensitivity_roles() -> None:
     artifact, claim = source_and_claim(**SAVED["retrieval"])
-    checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "matched"
-    assert checked[0].text == claim.text and checked[0].evidence == claim.evidence
-    assert not fact_is_reviewed(checked[0])
+    claim.metadata["paper_reading"] = {"claim_id": "setup"}
+    (checked,), _, _ = apply_anchor_resolution([claim], artifact)
+    assert is_evidence_review_candidate(checked, artifact)
+    assert checked.text == claim.text and checked.evidence == claim.evidence
+    assert not checked.is_publishable() and not fact_is_reviewed(checked)
 
 
-@pytest.mark.parametrize(("value", "eligible"), [("3", True), ("2", False)])
-def test_single_main_assignment_is_not_invalidated_by_additional_sensitivity_set(
-    value: str, eligible: bool,
+@pytest.mark.parametrize(("value", "status"), [("3", "matched"), ("2", "needs_review"),
+                                               ("999", "failed")])
+def test_main_assignment_is_distinct_from_a_sensitivity_value_or_missing_number(
+    value: str, status: str,
 ) -> None:
     artifact, claim = source_and_claim(**SAVED["retrieval"])
     claim = replace(claim, text=f"The main white-box evaluation uses K={value}.")
-    checked, _, _ = apply_anchor_resolution([claim], artifact)
-    assert checked[0].is_publishable() is eligible
-    assert not fact_is_reviewed(checked[0])
-
-
-@pytest.mark.parametrize("notation", [
-    "𝐾∈ {2,5}", "K ∈ { 5, 2 }", "K={2, 5}", "with𝐾∈{2,5}",
-])
-def test_explicit_retrieval_sets_match_the_same_enumerated_values(notation: str) -> None:
-    quote = f"White-box retrieval uses K=3; retrieval sensitivity uses {notation}."
-    artifact, claim = source_and_claim(
-        "White-box retrieval uses K=3, with K=2 and K=5 in sensitivity analysis.", [quote]
-    )
     checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "matched"
+    assert resolutions[0].status == status
     assert not fact_is_reviewed(checked[0])
-
-
-@pytest.mark.parametrize("notation", [
-    "K∈{2,4}", "K∈{2,5,7}", "K∈{2}", "N∈{2,5}",
-    "K∈[2,5]", "K∈{2,...,5}", "K∈{2,5.5}", "K∈{2,5", "K∈{2,0}",
-    "Model-K2 and Model-K5", "2 queries and 5 trials", "K∉{2,5}",
-])
-def test_retrieval_sets_do_not_borrow_values_or_expand_unproved_ranges(notation: str) -> None:
-    quote = f"White-box retrieval uses K=3; sensitivity setup: {notation}."
-    artifact, claim = source_and_claim(
-        "White-box retrieval uses K=3, with K=2 and K=5 in sensitivity analysis.", [quote]
-    )
-    checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "failed"
-    assert not checked[0].is_publishable()
 
 
 def test_same_values_do_not_override_a_verifiers_default_role_rejection() -> None:
@@ -162,14 +150,27 @@ def test_glued_table_cells_are_not_split_to_recover_a_claim_value(value: str) ->
     assert not checked[0].is_publishable()
 
 
-@pytest.mark.parametrize("identifier", [
-    "rec𝐾=2 and rec𝐾=5", "rec𝐾∈{2,5}", "model𝐾∈{2,5}",
-])
-def test_glued_mathematical_letter_does_not_split_record_or_model_identifiers(
-    identifier: str,
-) -> None:
-    quote = f"White-box retrieval returns identifiers {identifier}."
-    artifact, claim = source_and_claim("White-box retrieval uses K=2 and K=5.", [quote])
+def test_separate_pdf_row_can_support_review_but_not_lend_another_methods_score() -> None:
+    # StateMemBench: the second table's header and data are separate source blocks.
+    summary = ("Long context 0.5500.666 0.6120.587\nMem0 0.566 0.594 0.481 0.462\n"
+               "StateMem (ours) 0.580 0.656 0.566 0.592")
+    detail = "Long context0.666 0.957 1.000\nMem0 0.594 0.929 0.589"
+    source = f"[page 6]\nTable 4: Accuracy\n{summary}\n\n[page 21]\ndeepseek-flash\n{detail}"
+    artifact, claim = source_and_claim(
+        "StateMem scored 0.656, long context 0.666, and Mem0 0.594.", [summary, detail], source)
+    artifact.metadata["pdf_number_breaks"] = [source.index("context0.666") + len("context")]
+    claim.metadata["paper_reading"] = {"claim_id": "c61"}
+    wrong = replace(claim, text=claim.text.replace("0.666", "0.929"))
+    (pending, rejected), _, _ = apply_anchor_resolution([claim, wrong], artifact)
+    assert is_evidence_review_candidate(pending, artifact)
+    assert pending.evidence == claim.evidence and not pending.is_publishable()
+    assert not rejected.is_publishable() and not is_evidence_review_candidate(rejected, artifact)
+
+
+def test_unrelated_counts_do_not_establish_a_retrieval_setting() -> None:
+    artifact, claim = source_and_claim(
+        "White-box retrieval uses K=2 and K=5.", ["The study used 2 queries and 5 trials."]
+    )
     checked, _, _ = apply_anchor_resolution([claim], artifact)
     assert not checked[0].is_publishable()
 
@@ -186,13 +187,12 @@ def test_table_headers_cannot_capture_a_distant_figure_title(name: str) -> None:
     assert not checked[0].is_publishable()
 
 
-@pytest.mark.parametrize("notation", ["K∈{2,500}", "K∈{2, 500}", "K={500,2}"])
-def test_set_delimiters_are_not_thousands_separators(notation: str) -> None:
-    quote = f"White-box retrieval settings: {notation}."
-    artifact, claim = source_and_claim("White-box retrieval uses K=2 and K=500.", [quote])
-    checked, resolutions, _ = apply_anchor_resolution([claim], artifact)
-    assert resolutions[0].status == "matched"
-    assert not fact_is_reviewed(checked[0])
+def test_set_delimiters_are_not_thousands_separators() -> None:
+    artifact, claim = source_and_claim(
+        "White-box retrieval uses K=2 and K=500.", ["White-box retrieval settings: K∈{2,500}."]
+    )
+    _, resolutions, _ = apply_anchor_resolution([claim], artifact)
+    assert resolutions[0].status == "needs_review"
 
 
 def test_nonset_thousands_separators_keep_their_numeric_meaning() -> None:

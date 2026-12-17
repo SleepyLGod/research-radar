@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.request import Request, urlopen
 
 from research_radar.discovery.dedupe import openreview_id
 from research_radar.exceptions import IngestionError
 from research_radar.models import Artifact, SourceCandidate
 from research_radar.storage.files import ensure_dir
+
+if TYPE_CHECKING:
+    from pypdf import PageObject
 
 
 def ingest_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact:
@@ -27,6 +31,34 @@ def ingest_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact:
     return extract_pdf(source, path)
 
 
+def _page_text(page: PageObject) -> tuple[str, list[int]]:
+    """Keep the original text and record forward PDF spacing before glued numbers."""
+    runs: list[str] = []
+    gaps: set[int] = set()
+
+    def operand(op: bytes, args: list, *_: object) -> None:
+        # A negative leading TJ adjustment advances the next run along the line.
+        if op != b"TJ" or not args or not isinstance(args[0], list) or not args[0]:
+            return
+        if isinstance(args[0][0], (int, float)) and args[0][0] < 0:
+            gaps.add(len(runs))
+
+    def visit(text: str, *_: object) -> None:
+        if text:
+            runs.append(text)
+
+    text = page.extract_text(visitor_operand_before=operand, visitor_text=visit) or ""
+    if "".join(runs) != text:
+        return text.strip(), []
+    breaks = []
+    offset = len(text.lstrip()) - len(text)
+    for i, run in enumerate(runs):
+        if i and i in gaps and runs[i - 1][-1].isalpha() and run[0].isdigit():
+            breaks.append(offset)
+        offset += len(run)
+    return text.strip(), breaks
+
+
 def extract_pdf(source: SourceCandidate, path: Path) -> Artifact:
     """Extract text from an existing PDF file."""
 
@@ -37,10 +69,15 @@ def extract_pdf(source: SourceCandidate, path: Path) -> Artifact:
     try:
         reader = PdfReader(str(path))
         page_text = []
+        number_breaks = []
+        offset = 0
         for index, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""
-            if text.strip():
-                page_text.append(f"[page {index}]\n{text.strip()}")
+            text, breaks = _page_text(page)
+            if text:
+                prefix = f"[page {index}]\n"
+                number_breaks.extend(offset + len(prefix) + i for i in breaks)
+                page_text.append(prefix + text)
+                offset += len(page_text[-1]) + 2
     except Exception as exc:  # pypdf raises several specific parser exceptions.
         raise IngestionError(f"Failed to parse PDF: {path}") from exc
     if not page_text:
@@ -50,7 +87,8 @@ def extract_pdf(source: SourceCandidate, path: Path) -> Artifact:
         text="\n\n".join(page_text),
         artifact_path=str(path),
         content_type="application/pdf",
-        metadata={"page_count": len(page_text), "acquisition_kind": "pdf"},
+        metadata={"page_count": len(page_text), "acquisition_kind": "pdf",
+                  "pdf_number_breaks": number_breaks},
     )
 
 
