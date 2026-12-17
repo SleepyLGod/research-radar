@@ -76,7 +76,7 @@ def test_invalid_citations_cannot_authorize_a_target(refs: object, code: str) ->
         validate_review_response(json.dumps(reply), contract.schema)
 
 
-@pytest.mark.parametrize("bad", ["duplicate", "foreign", "missing"])
+@pytest.mark.parametrize("bad", ["foreign", "missing"])
 def test_bad_paragraph_refs_never_approve_cache_or_poison_another_batch(bad: str) -> None:
     claim = mixed_claim()
     paragraph = {"paragraph_id": "p1.experiment_interpretation.10",
@@ -88,8 +88,7 @@ def test_bad_paragraph_refs_never_approve_cache_or_poison_another_batch(bad: str
     answer = selection_reply(last)
     row = answer["decisions"][prose]
     row["covered_claim_ids"] = ["c47"]
-    row["evidence_refs"] = {"duplicate": row["evidence_refs"][:1] * 2,
-                            "foreign": ["s1"], "missing": []}[bad]
+    row["evidence_refs"] = row["evidence_refs"] * 2 + ["s1"] if bad == "foreign" else []
     raw = json.dumps(answer)
     assert not last.cacheable(raw)
     rejected = json.loads(last.normalize(raw))
@@ -102,19 +101,27 @@ def test_bad_paragraph_refs_never_approve_cache_or_poison_another_batch(bad: str
     assert set(contract.reuse_supported(merged)) == {fact}
 
 
-def test_duplicate_fact_citations_are_not_deduplicated_or_reusable() -> None:
-    contract = build_review_targets([mixed_claim()], "")
+def test_repeated_citations_keep_the_same_evidence_and_raw_receipt() -> None:
+    claim = mixed_claim()
+    paragraph = {"paragraph_id": "p1.experiment_interpretation.1",
+                 "source_url": claim.evidence[0].source_url, "text": "One comparison.",
+                 "supporting_claim_ids": ["c47"]}
+    contract = build_review_targets([claim], json.dumps({"paragraphs": [paragraph]}))
     reply = selection_reply(contract)
-    (key, row), = reply["decisions"].items()
-    row["evidence_refs"] = [row["evidence_refs"][0]] * 2
+    fact, prose = contract.targets
+    reply["decisions"][prose]["covered_claim_ids"] = ["c47"]
+    expected = copy.deepcopy(reply["decisions"])
+    for row in reply["decisions"].values():
+        row["evidence_refs"] += row["evidence_refs"][:1]
     raw = json.dumps(reply)
-    assert not contract.cacheable(raw)
     receipt = json.loads(contract.normalize(raw))
-    assert not receipt["decisions"] and not contract.reuse_supported(receipt)
     audit = receipt["structured_review"]
     assert audit["raw_response"] == raw
-    assert audit["invalid_facts"] == {key: "duplicate_reference"}
-    assert not audit["selected_evidence"]
+    assert contract.reuse_supported(receipt) == expected
+    assert receipt["explanation_decisions"][0]["covered_claim_ids"] == ["c47"]
+    for key in (fact, prose):
+        assert audit["selected_evidence"][key] == [
+            contract.evidence_bindings[key][ref] for ref in expected[key]["evidence_refs"]]
 
 
 @pytest.mark.parametrize("status", ["needs_review", "unsupported", "speculative"])
@@ -286,7 +293,7 @@ def test_invalid_current_and_legacy_reviews_never_enter_cache(tmp_path: Path, le
 
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])
-@pytest.mark.parametrize("bad", ["empty", "duplicate", "foreign"])
+@pytest.mark.parametrize("bad", ["empty", "foreign"])
 def test_invalid_final_fact_citations_withhold_only_dependent_prose(
     name: str, bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -307,8 +314,7 @@ def test_invalid_final_fact_citations_withhold_only_dependent_prose(
                 key, = [k for k, t in self.requests[-1][2].items()
                         if t["kind"] == "fact" and t["claim_id"] == "e1"]
                 row = payload["decisions"][key]
-                row["evidence_refs"] = ([] if bad == "empty" else ["s1"] if bad == "foreign"
-                                        else [row["evidence_refs"][0]] * 2)
+                row["evidence_refs"] = [] if bad == "empty" else ["s1"]
                 return replace(answer, content=json.dumps(payload))
             return answer
 

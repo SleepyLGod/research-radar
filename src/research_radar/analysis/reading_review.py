@@ -150,6 +150,7 @@ class PublicationReadingPlan:
 
 def plan_publication_reading(
     approved: list[Claim], reading: PaperReading, *, source_claims: list[Claim],
+    unconfirmed_results: set[str] | None = None,
 ) -> PublicationReadingPlan:
     """Plan Chinese prose from approved facts without treating role tags as approval."""
     refs = reading.evaluation_context.claim_references
@@ -167,7 +168,9 @@ def plan_publication_reading(
     referenced = {i for result in results for i in result.supporting_claim_ids}
     if any(catalog.get(i) != 1 for i in set(roles) | referenced):
         raise AnalysisError("Publication has missing or ambiguous same-paper fact identities.")
-    missing = tuple(result.result_id for result in results if not result.supporting_claim_ids
+    blocked = unconfirmed_results or set()
+    missing = tuple(result.result_id for result in results
+                    if result.result_id in blocked or not result.supporting_claim_ids
                     or not ids.issuperset(result.supporting_claim_ids))
     has_experiments = bool(results or reading.rejected_experiments) or any(
         canonical_claim_section(unit.section) == "experiment" and unit.claim_id in ids

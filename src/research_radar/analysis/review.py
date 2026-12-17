@@ -81,6 +81,8 @@ class ModelReviewResult:
     revision_audit: dict | None = None
     omitted_sections: dict[str, list[str]] = field(default_factory=dict)
     missing_coverage: dict[str, list[str]] = field(default_factory=dict)
+    confirmed_comparisons: set[str] = field(default_factory=set)
+    unconfirmed_results: dict[str, set[str]] = field(default_factory=dict)
 
 
 class PublicationReviewError(AnalysisError):
@@ -297,6 +299,7 @@ def model_review(
     method_sources: set[str] | None = None,
     source_claims: list[Claim] | None = None,
     previous_review: dict | None = None,
+    confirmed_comparisons: set[str] | None = None,
     source_packets: dict[str, PaperReadingPacket] | None = None,
 ) -> tuple[list[Claim], list[ReviewFinding], str, list[VerificationAction]]:
     """Run a model review pass and apply structured claim decisions."""
@@ -308,7 +311,7 @@ def model_review(
     contract = None
     if getattr(provider, "supports_response_schema", False):
         contract = build_review_targets(claims, reading_context, method_sources=method_sources,
-                                        source_claims=source_claims)
+            source_claims=source_claims, confirmed_comparisons=confirmed_comparisons)
         reused = contract.reuse_supported(previous_review) if previous_review is not None else {}
         pending = contract.select(contract.targets.keys() - reused.keys())
         batches = (_plan_review_batches(pending, reading_context, provider, model=model,
@@ -372,6 +375,7 @@ def model_review_publishable_claims(
     artifacts: list[Artifact] | None = None,
     analysis_claims: list[Claim] | None = None,
     previous_review: dict | None = None,
+    confirmed_comparisons: set[str] | None = None,
     require_fact_receipts: bool = True,
     required_coverage: dict[str, dict[str, list[str]]] | None = None,
     allow_partial_prose: bool = False,
@@ -448,10 +452,21 @@ def model_review_publishable_claims(
                         if not final_review or not r.method_flow.has_role_review},
         source_claims=claims,
         previous_review=previous_review,
+        confirmed_comparisons=confirmed_comparisons,
     )
     reviewed = list(claims)
     for subset_index, original_index in enumerate(review_indexes):
         reviewed[original_index] = reviewed_subset[subset_index]
+    feedback = _parse_payload(raw_feedback)
+    confirmed: set[str] = set()
+    unconfirmed: dict[str, set[str]] = {}
+    if getattr(provider, "supports_response_schema", False):
+        confirmed = {d["target_id"] for d in feedback.get("comparison_decisions", [])
+                     if d["status"] == "supported"}
+        # A withheld citation leaves no usable decision for its comparison.
+        for key, target in feedback["structured_review"]["targets"].items():
+            if target["kind"] == "comparison" and key not in confirmed:
+                unconfirmed.setdefault(target["source_url"], set()).add(target["result_id"])
     method_readings = readings or []
     if final_review:
         fresh_facts = [c for c in reviewed if c.is_publishable()
@@ -461,12 +476,12 @@ def model_review_publishable_claims(
         for reading in readings or []:
             if not reading.method_flow.has_role_review and method_claim_ids(reading.method_flow):
                 flow = apply_method_decisions(reading.method_flow, fresh_facts,
-                    _parse_payload(raw_feedback), source_url=reading.source_url)
+                    feedback, source_url=reading.source_url)
                 reviewed_method_flow(flow, fresh_facts, source_url=reading.source_url)
                 reading = replace(reading, method_flow=flow)
             method_readings.append(reading)
     reviewed_readings = apply_explanation_decisions(
-        method_readings, reviewed, _parse_payload(raw_feedback), source_urls=source_urls,
+        method_readings, reviewed, feedback, source_urls=source_urls,
         required_coverage=required_coverage)
     omitted_sections: dict[str, list[str]] = {}
     missing_coverage: dict[str, list[str]] = {}
@@ -475,8 +490,12 @@ def model_review_publishable_claims(
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
                   for s in fields(ReaderExplanation)}
         required = required_coverage.get(reading.source_url, {})
+        blocked = unconfirmed.get(reading.source_url, set())
         if allow_partial_prose:
-            final_reading, public = _scope_final_results(reading, public, required)
+            final_reading, public = _scope_final_results(reading, public, required, blocked)
+        elif final_review and blocked:
+            raise PublicationReviewError("Unconfirmed experimental comparisons.",
+                raw_feedback=raw_feedback, claims=reviewed, readings=reviewed_readings)
         missing = uncovered_context(required, public, confirmed_only=True)
         has_prose = any(public.values())
         if allow_partial_prose and (has_prose or len(reviewed_readings) > 1):
@@ -511,22 +530,29 @@ def model_review_publishable_claims(
         readings=reviewed_readings,
         omitted_sections=omitted_sections,
         missing_coverage=missing_coverage,
+        confirmed_comparisons=confirmed,
+        unconfirmed_results=unconfirmed,
     )
 
 
 def _scope_final_results(
     reading: PaperReading, public: dict[str, list[ReaderExplanationParagraph]],
-    required: dict[str, list[str]],
+    required: dict[str, list[str]], blocked: set[str],
 ) -> tuple[PaperReading, dict[str, list[ReaderExplanationParagraph]]]:
-    """Keep comparisons only while their explicit facts are covered by public prose."""
+    """Withhold incomplete comparisons, not the independent setup they rely on."""
     results = reading.experimental_results
+    roles = reading.evaluation_context.claim_references or {}
+    setup = set(roles.get("data_construction", ())) | set(roles.get("available_inputs", ()))
+    setup.difference_update(roles.get("outcome_measurement", ()))
     while results:
         missing = set(uncovered_context(required, public, confirmed_only=True)
                       .get("experiment_interpretation", []))
-        kept = [r for r in results if missing.isdisjoint(r.supporting_claim_ids)]
+        kept = [r for r in results if r.result_id not in blocked
+                and missing.isdisjoint(r.supporting_claim_ids)]
         if len(kept) == len(results):
             break
-        shared = {i for r in kept for i in r.supporting_claim_ids}
+        # An explicitly covered input can stand on its own. It cannot rescue a score.
+        shared = {i for r in kept for i in r.supporting_claim_ids} | (setup - missing)
         withheld = {i for r in results for i in r.supporting_claim_ids} - shared
         public = {section: [p for p in paragraphs if withheld.isdisjoint(p.supporting_claim_ids)]
                   for section, paragraphs in public.items()}
@@ -559,27 +585,19 @@ An offered quotation may carry source_contexts: these are its already matched li
 windows, with original offsets and source hashes. Review the quotation and its bound context
 together. They are not another target's proof, a new proposed quote or semantic approval.
 If a qualifier is absent from both, return needs_review; do not borrow it from another target.
-For evidence_refs, list only ordinary direct_evidence choice keys actually cited for this target.
-Do not repeat references or list unselected evidence. A supported decision requires at least
-one ordinary citation when ordinary choices are offered. Nonpublic decisions may return an empty
-list; do not cite evidence merely to satisfy bookkeeping. No registry IDs or long content hashes.
-comparison_units are fixed source-table slices, not individual cells to copy into evidence_refs.
-Their explicit confirmation includes the unchanged source context bundled in the unit. An exact
-same-source, same-location quotation is not offered again as an ordinary choice. Additional text
-not included in the unit remains separate evidence; confirming a unit cannot cover that extra text.
-Fill comparison_checks once for each supplied unit. True means the exact proposed comparison,
-including scope, conditions and direction, is supported by that complete source unit. All units
-must be confirmed for supported status. A physically complete table is not semantic approval.
+For a comparison target, judge the proposed observations, scope, conditions and direction
+against its complete original table slice. Cite that unit in evidence_refs for supported.
+A fact can explain a comparison without being a measurement of that metric.
+For facts and paragraphs, judge the exact assertion. Cite only the direct_evidence keys
+that establish it, including each table slice used, not every related comparison_units entry.
+If table units are offered, cite at least one directly relevant unit. Also cite ordinary evidence
+when offered: a bundled caption does not cover additional text. Use [] if withholding judgment.
+A sound comparison does not establish an interpretation or an unsupported numerical claim.
 An exact metric slice preserves its literal column; semantic_review_required retains original
 columns without guessing an alias. If the metric, pair, scope or source is unclear, return
 needs_review rather than an affirmative check. Never split paired value strings or fill gaps.
-Choices belong to THIS assertion, even if another target quotes the same source block.
-Select the ordinary text evidence for text-supported clauses and the exact row/column cells
-for table-supported clauses; a mixed assertion may need both. Evidence citations
-identify the material considered; they do not themselves establish entailment. Explain the
-status of this exact assertion, not a neighbouring action. Do not turn an affirmative reason
-into an unexplained needs_review status. If uncertain, state what remains unresolved.
-For facts, check the exact assertion, scope, numbers, attribution and evidence against full sources.
+For facts, check scope, numbers and attribution against full sources. Explain this assertion's
+status, not a neighbouring action. If uncertain, state what remains unresolved.
 An original_text field also requires translation fidelity; source presence is not entailment.
 For operations, check the action itself and its actual inputs, outputs and conditions.
 Method support retains original statuses, including facts outside the review subset.

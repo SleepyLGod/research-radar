@@ -215,7 +215,8 @@ def run_paper(
         progress.record("verifier", "succeeded", scope="facts",
                         reviewed_count=fact_review.reviewed_count)
         reviewed = [claim for claim in claims if fact_is_reviewed(claim)]
-        plan = plan_publication_reading(reviewed, reading, source_claims=claims)
+        plan = plan_publication_reading(reviewed, reading, source_claims=claims,
+            unconfirmed_results=fact_review.unconfirmed_results.get(reading.source_url))
         gaps = plan.gaps
         scoped_reading, scoped_claims, coverage = scope_paper_publication(
             reading, reviewed, plan, gaps,
@@ -305,6 +306,7 @@ def run_paper(
                 readings=[display_reading],
                 artifacts=[artifact],
                 analysis_claims=claims,
+                confirmed_comparisons=fact_review.confirmed_comparisons if verified_facts else None,
                 require_fact_receipts=report_language == "zh",
                 required_coverage=required_coverage,
                 allow_partial_prose=verified_facts,

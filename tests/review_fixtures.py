@@ -162,11 +162,8 @@ class SchemaReviewer:
                         target["direct_evidence"], True)
             if target["kind"] == "paragraph":
                 response[key]["covered_claim_ids"] = target["supporting_claim_ids"]
-            if "comparison_checks" in shape:
-                response[key]["comparison_checks"] = {ref: item.get("enum") != [False]
-                    for ref, item in shape["comparison_checks"]["properties"].items()}
-                if not all(response[key]["comparison_checks"].values()):
-                    response[key]["status"] = "needs_review"
+            if "supported" not in shape["status"]["enum"]:
+                response[key]["status"] = "needs_review"
         if self.bad == "missing":
             response.pop(next(reversed(response)))
         elif self.bad == "unknown":

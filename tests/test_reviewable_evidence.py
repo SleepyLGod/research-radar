@@ -24,6 +24,7 @@ from research_radar.analysis.paper_reading import (
 from research_radar.analysis.reading_review import (
     build_reading_review_context,
     context_coverage_requirements,
+    plan_publication_reading,
 )
 from research_radar.analysis.review import (
     fact_is_reviewed,
@@ -44,9 +45,9 @@ def offline_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(KeychainSecretBackend, "get_secret", forbidden)
 
 
-def pending_input(tmp_path: Path):
+def pending_input(tmp_path: Path, text: str | None = None):
     artifact, experiment, original = saved_result(tmp_path)
-    original = replace(original, status=ClaimStatus.SUPPORTED)
+    original = replace(original, status=ClaimStatus.SUPPORTED, text=text or original.text)
     checked, _, _ = apply_anchor_resolution([original], artifact)
     base, payload = fixture()
     reading = replace(parse_paper_reading(json.dumps(payload), base),
@@ -54,20 +55,76 @@ def pending_input(tmp_path: Path):
     return artifact, reading, original, checked[0]
 
 
-def test_table_ambiguity_reaches_factual_review_without_being_public_before_it(tmp_path: Path):
-    artifact, reading, original, pending = pending_input(tmp_path)
+@pytest.mark.parametrize("text", [
+    None,  # Both literal dataset names.
+    "MemGuide* JGA is 0.846 on SGD, 0.879 on the other dataset.",
+])
+def test_table_comparison_reaches_review_with_the_same_cells_across_wordings(
+    tmp_path: Path, text: str | None,
+):
+    artifact, reading, original, pending = pending_input(tmp_path, text)
     assert pending.status == ClaimStatus.NEEDS_REVIEW
     assert not pending.is_publishable()
     assert pending.metadata["evidence_review_candidate"]["code"] == "anchor_semantics"
-    reviewer = BoundaryReviewer()
+    reviewer = SchemaReviewer()
     result = review_publication_facts([pending], reviewer, model="offline",
                                      readings=[reading], artifacts=[artifact])
-    assert len(reviewer.requests) == 1
+    (_, _, manifest), = reviewer.requests
+    target, comparison = manifest.values()
+    assert comparison["kind"] == "comparison"
+    ref, = target["comparison_units"]
+    unit = target["direct_evidence"][ref]
+    assert unit["complete"] and unit["metric_binding"] == "exact"
+    assert not any("cell_id" in proof for proof in target["direct_evidence"].values())
+    column, = unit["tables"]
+    assert column["column_headers"] == [["JGA"]]
+    bound = target["experimental_results"][0]["assertion"]["cell_ids"]
+    assert {c["value"] for c in column["cells"] if c["cell_id"] in bound} == {"0.846", "0.879"}
     assert fact_is_reviewed(result.claims[0])
     assert result.claims[0].text == original.text
     assert result.claims[0].evidence == original.evidence
     assert result.claims[0].metadata["fact_review_admission"]["prior_status"] == "needs_review"
     assert not pending.is_publishable()  # caller's input is never mutated
+
+
+@pytest.mark.parametrize("aga_status", ["supported", "unsupported", "missing_reference"])
+def test_a_shared_fact_does_not_certify_or_depend_on_another_column(
+    tmp_path: Path, aga_status: str,
+) -> None:
+    artifact, reading, _, pending = pending_input(tmp_path)
+    jga, = reading.experimental_results
+    aga = replace(jga, result_id="r23", metric="AGA", question="What are the AGA values?",
+                  observations=[replace(o, value=v) for o, v in zip(
+                      jga.observations, ("0.965", "0.976"), strict=True)])
+    reading = replace(reading, experimental_results=[jga, aga],
+                      evaluation_context=EvaluationContext())
+
+    class Reviewer(SchemaReviewer):
+        def complete_with_schema(self, *args, **kwargs):
+            reply = super().complete_with_schema(*args, **kwargs)
+            decisions = json.loads(reply.content)["decisions"]
+            for key, target in self.requests[-1][2].items():
+                if target["kind"] == "fact":
+                    assert len(target["comparison_units"]) == 2
+                    decisions[key]["evidence_refs"] = [
+                        ref for ref, proof in target["direct_evidence"].items()
+                        if ref not in target["comparison_units"]
+                        or proof["proposal"]["metric"] == "JGA"
+                    ]
+                elif target.get("result_id") == "r23" and aga_status != "supported":
+                    decisions[key]["evidence_refs"] = []
+                    if aga_status == "unsupported":
+                        decisions[key]["status"] = "unsupported"
+            return replace(reply, content=json.dumps({"decisions": decisions}))
+
+    reviewer = Reviewer()
+    result = review_publication_facts([pending], reviewer, model="offline",
+                                      readings=[reading], artifacts=[artifact])
+    assert len(reviewer.requests) == 1
+    assert fact_is_reviewed(result.claims[0])
+    plan = plan_publication_reading(result.claims, reading, source_claims=[pending],
+        unconfirmed_results=result.unconfirmed_results.get(reading.source_url))
+    assert plan.missing_results == (() if aga_status == "supported" else ("r23",))
 
 
 def test_final_review_cannot_use_the_factual_admission_exception(tmp_path: Path):

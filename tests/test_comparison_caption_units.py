@@ -4,7 +4,7 @@ import copy
 import json
 
 import pytest
-from test_table_comparison_review import DATA, approval
+from test_table_comparison_review import DATA, approval, target_id
 
 from research_radar.analysis.experimental_results import experimental_assertion_identity
 from research_radar.analysis.review_targets import build_review_targets, validate_review_response
@@ -47,7 +47,7 @@ def caption_contract(*, defect: str = "", extra: bool = False):
 
 def test_caption_already_in_the_complete_unit_is_confirmed_once_without_losing_source() -> None:
     claim, targets = caption_contract()
-    target, = targets.targets.values()
+    target = targets.targets[target_id(targets, "fact")]
     ordinary = set(target["direct_evidence"]) - set(target["comparison_units"])
     assert not ordinary
     unit = target["direct_evidence"][target["comparison_units"][0]]
@@ -55,8 +55,8 @@ def test_caption_already_in_the_complete_unit_is_confirmed_once_without_losing_s
     assert {**dataclass_to_dict(claim.evidence[-1]), "confidence": 1} in unit[
         "proposal"]["evidence"]
     reply = approval(targets)
-    decision, = reply["decisions"].values()
-    assert decision["evidence_refs"] == []
+    decision = reply["decisions"][target_id(targets, "fact")]
+    assert decision["evidence_refs"] == target["comparison_units"]
     assert targets.normalize(json.dumps(reply))
 
 
@@ -64,10 +64,10 @@ def test_caption_already_in_the_complete_unit_is_confirmed_once_without_losing_s
                                     "incomplete"])
 def test_nonidentical_unbundled_or_incomplete_context_keeps_its_own_choice(defect: str) -> None:
     _, targets = caption_contract(defect=defect)
-    target, = targets.targets.values()
+    target = targets.targets[target_id(targets, "fact")]
     assert set(target["direct_evidence"]) - set(target.get("comparison_units", []))
     reply = approval(targets)
-    decision, = reply["decisions"].values()
+    decision = reply["decisions"][target_id(targets, "fact")]
     decision["evidence_refs"] = []
     with pytest.raises(AnalysisError):
         validate_review_response(json.dumps(reply), targets.schema)
@@ -75,23 +75,14 @@ def test_nonidentical_unbundled_or_incomplete_context_keeps_its_own_choice(defec
 
 def test_a_comparison_confirmation_never_covers_additional_independent_text() -> None:
     _, targets = caption_contract(extra=True)
-    target, = targets.targets.values()
+    target = targets.targets[target_id(targets, "fact")]
     ordinary = set(target["direct_evidence"]) - set(target["comparison_units"])
     assert len(ordinary) == 1
     proof = target["direct_evidence"][next(iter(ordinary))]
     assert proof["quote"] == "Scores are measured on held-out sessions."
     reply = approval(targets)
     assert json.loads(targets.normalize(json.dumps(reply)))["decisions"]
-    next(iter(reply["decisions"].values()))["evidence_refs"] = []
+    reply["decisions"][target_id(targets, "fact")]["evidence_refs"] = target["comparison_units"]
     rejected = json.loads(targets.normalize(json.dumps(reply)))
-    assert not rejected["decisions"] and not rejected["structured_review"]["selected_evidence"]
-
-
-@pytest.mark.parametrize("checked", [False, "true", None])
-def test_bundling_does_not_waive_explicit_valid_comparison_confirmation(checked: object) -> None:
-    _, targets = caption_contract()
-    reply = approval(targets)
-    checks = next(iter(reply["decisions"].values()))["comparison_checks"]
-    checks[next(iter(checks))] = checked
-    with pytest.raises(AnalysisError):
-        targets.normalize(json.dumps(reply))
+    assert not rejected["decisions"]
+    assert rejected["structured_review"]["invalid_facts"]

@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-**2026-12-17 · v0.5 A1–A4, B1 and partial B2 (local, not in the beta).** Papers now opens a saved
+**2026-12-18 · v0.5 development branch (not in the beta).** Papers now opens a saved
 research synthesis when available. Judgments and open questions use the snapshot's
 own references, independent of graph filters and edges. They are not new verified
 paper facts. Older projections without these fields retain classification and ledger access.
@@ -18,7 +18,7 @@ paper facts. Older projections without these fields retain classification and le
   and 102 excerpts matched the saved reports; only preview report UUIDs were mapped.
 - **Native checks:** 720–1200 pt, Chinese and English controls, both appearances, and a
   scripted report evidence round trip with the same scroll offset and expanded sources.
-  Still pending: a fresh in-App organization and human checks of comprehension, keyboard
+  Still pending: human checks of comprehension, keyboard
   navigation and VoiceOver. Replay checks attribution and display, not model quality.
 - **A4:** compared short judgments and detailed analyses from three live v4 runs on
   the same 170 facts. The saved DeepSeek response passed offline after allowing distinct
@@ -29,10 +29,27 @@ paper facts. Older projections without these fields retain classification and le
   Agent Memory and Semantic Query Processing samples fit the former 512,000-character
   limit. All nine sample inputs round-tripped without changing facts or
   citations. This does not measure model accuracy, cost or a general paper-count limit.
-- **B2 (resumed, not an uninterrupted App run):** local token estimates now guide review
+- **B2 baseline (resumed):** local token estimates now guide review
   batching without rejecting or truncating input. Resuming from saved facts for EvoMemBench
   and HEAMS produced a local-only partial daily with 215 facts and 43 approved paragraphs.
   Fourteen comparisons and four unscoped evaluation claims remained unresolved.
+- **B2 (live App, isolated workspace):** an uninterrupted Agent Memory daily returned
+  33 sources and two deep reads (StateMemBench and GroupMemBench). The local report was
+  **partial**, not eligible for delivery. Manual organization produced four judgments,
+  two relations and three questions. Evidence navigation, return and reopening the same
+  snapshot after restart were checked. This run predates the latest review fixes.
+- **Review v6:** each distinct table comparison is reviewed separately. A missing citation
+  withholds the comparison and dependent assertions, not unrelated evidence. Unchanged
+  approved comparisons can be reused; the final wording still requires review. PDF spacing
+  assists numeric lookup without changing the source or establishing semantic support.
+- **StateMemBench (live, resumed from the same 118 claims):** retained comparisons
+  rose from 16/21 to 17/21, including 3/5 to 5/5 for Table 15. Both reports were partial.
+  This is not a controlled attribution to code alone. The later Table 4/11 fix made one
+  more candidate eligible for review **offline**, not approved. GroupMemBench was replayed
+  offline only after the fixes.
+- **App checks:** the synthesis identifies its snapshot and review limits. First-time
+  completion links from the ledger without interrupting reading. Explicit provider context
+  rejections reach the App. The packaged smoke check exercises both tokenizers offline.
 - **Synthesis v6:** Sol High and Astra Medium each organized the same 215 facts once.
   Both responses passed reference validation. The separate multi-paper runs below
   used Astra 6.3 Medium. They did not repeat discovery or constitute a full App run.
@@ -98,18 +115,16 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
   cells above were unchanged with both extractors. The same publication check now excludes App single-paper
   drafts from Archive, Zhihu, email and WeChat. Reversing the direction of a printed rule or
   rectangle does not change its bounds. Pen moves alone do not divide a table.
-- **Still open:** live impact of the table fixes, a normal App report and manual desktop
-  checks. See [execution order](#near-term-execution-order).
+- **Still open:** the live effect on Beyond Recall and MemoryArena, and manual desktop checks.
 
 ## Near-Term Execution Order
 
-1. **Finish B2: Check ordinary use.** With separate approval, run an uninterrupted Agent Memory daily and
-   organize its topic in the App without delivery. Open the report from Overview, trace
-   synthesis judgments to their sources and reopen after restart. Check whether a reader
-   can explain a judgment, its limits and a next experiment in each of the two topics.
-2. **Measure the table fix.** Check input estimates first. With separate approval, compare fresh
-   readings of the two saved PDFs with their baselines, without discovery or delivery. Check
-   which comparisons have the right row, column, conditions and source, not just the count.
+1. **B2 follow-up:** check whether readers can explain a judgment, its limits and a next
+   experiment in both topics. Distinguish verified results from the original table:
+   the Table 15 comparison was checked manually, not automatically rendered as a full grid.
+2. **Focused synthesis (P1):** expose gaps in partial inputs. Define how a selected set of
+   papers, question and model can coexist with the full-topic snapshot and its coverage.
+   **P2:** evaluate independent semantic review offline before adding any routine model call.
 3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
 4. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,

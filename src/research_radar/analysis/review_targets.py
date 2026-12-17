@@ -17,9 +17,10 @@ from research_radar.exceptions import AnalysisError
 from research_radar.models import Claim, dataclass_to_dict
 
 REVIEW_SCHEMA_ID = "urn:research-radar:review-targets:v4"
-COMPARISON_SCHEMA_ID = "urn:research-radar:review-targets:v5"
+COMPARISON_SCHEMA_ID = "urn:research-radar:review-targets:v6"
 LEGACY_SELECTION_SCHEMA_ID = "urn:research-radar:review-targets:v3"
 LEGACY_EVIDENCE_SCHEMA_ID = "urn:research-radar:review-targets:v2"
+_CITATION_ISSUES = ("invalid_facts", "invalid_paragraphs", "invalid_comparisons")
 
 
 def _share_source_values(payload: dict) -> dict:
@@ -222,17 +223,6 @@ def validate_review_response(raw: str, schema: dict, *, targets: dict | None = N
                 or len(ids) != len(set(ids))
             ):
                 raise ReviewContractError("review_invalid_coverage", target_id=key)
-        if "comparison_checks" in shape:
-            checks = decision["comparison_checks"]
-            allowed = shape["comparison_checks"]["properties"]
-            if (not isinstance(checks, dict) or set(checks) != set(allowed)
-                    or any(type(value) is not bool for value in checks.values())):
-                raise ReviewContractError("review_invalid_comparison_checks", target_id=key)
-            if any(value not in allowed[ref].get("enum", [False, True])
-                   for ref, value in checks.items()):
-                raise ReviewContractError("review_incomplete_comparison_source", target_id=key)
-            if decision["status"] == "supported" and not all(checks.values()):
-                raise ReviewContractError("review_unconfirmed_comparison", target_id=key)
         if "evidence_ids" in shape:
             ids = decision["evidence_ids"]
             allowed = shape["evidence_ids"]["items"].get("enum", [])
@@ -254,16 +244,21 @@ def validate_review_response(raw: str, schema: dict, *, targets: dict | None = N
             allowed = shape["evidence_refs"]["items"].get("enum", [])
             if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
                 raise ReviewContractError("review_invalid_evidence_refs", target_id=key)
+            target = targets[key] if targets is not None else {}
+            units = set(target.get("comparison_units", []))
             if any(ref not in allowed for ref in refs):
                 issue = "foreign_reference"
-            elif len(refs) != len(set(refs)):
-                issue = "duplicate_reference"
-            elif allowed and decision["status"] == "supported" and not refs:
+            elif (decision["status"] == "supported" and set(allowed) - units
+                  and not set(refs) - units):
                 issue = "missing_reference"
+            elif decision["status"] == "supported" and units and units.isdisjoint(refs):
+                issue = "missing_comparison_reference"
             else:
+                # Repeating an offered citation adds no evidence. Keep the raw receipt intact.
+                decision["evidence_refs"] = list(dict.fromkeys(refs))
                 continue
             kind = targets[key]["kind"] if targets is not None else None
-            if kind not in ("fact", "paragraph"):
+            if kind not in ("fact", "paragraph", "comparison"):
                 code = ("review_invalid_evidence_refs" if refs
                         else "review_supported_without_evidence")
                 raise ReviewContractError(code, target_id=key, issue=issue)
@@ -435,9 +430,10 @@ class ReviewTargets:
                 statuses.remove("supported")
             if target["kind"] in ("fact", "paragraph"):
                 statuses.append("speculative")
-            units = target.get("comparison_units", [])
-            if any(not target["direct_evidence"][ref]["complete"] for ref in units):
-                statuses.remove("supported")
+            if target["kind"] == "comparison":
+                unit, = target["direct_evidence"].values()
+                if not unit["complete"]:
+                    statuses.remove("supported")
             fields = {
                 "status": {"type": "string", "enum": statuses},
                 "reason": {"type": "string", "minLength": 1},
@@ -448,7 +444,7 @@ class ReviewTargets:
                     "items": {"type": "string", "enum": target["supporting_claim_ids"]},
                 }
             if "direct_evidence" in target:
-                identities = [ref for ref in target["direct_evidence"] if ref not in units]
+                identities = list(target["direct_evidence"])
                 if self.evidence_bindings:
                     fields["evidence_refs"] = {"type": "array", "items":
                         {"type": "string", "enum": identities} if identities
@@ -458,13 +454,10 @@ class ReviewTargets:
                         {"type": "string", "enum": identities} if identities
                         else {"type": "string"}, "minItems": 1 if identities else 0,
                         **({} if identities else {"maxItems": 0})}
-            if units:
-                fields["comparison_checks"] = _object({ref: (
-                    {"type": "boolean"} if target["direct_evidence"][ref]["complete"]
-                    else {"type": "boolean", "enum": [False]}) for ref in units})
             properties[key] = _object(fields)
-        identity = (COMPARISON_SCHEMA_ID if any(t.get("comparison_units")
-                                               for t in self.targets.values())
+        has_comparisons = any(t["kind"] == "comparison" or t.get("comparison_units")
+                              for t in self.targets.values())
+        identity = (COMPARISON_SCHEMA_ID if has_comparisons
                     else REVIEW_SCHEMA_ID if self.evidence_bindings else LEGACY_EVIDENCE_SCHEMA_ID
                     if any("direct_evidence" in t for t in self.targets.values())
                     else "urn:research-radar:review-targets:v1")
@@ -472,12 +465,25 @@ class ReviewTargets:
 
     def validate(self, raw: str) -> dict:
         """Validate target decisions. Coverage is assessed on the surviving report."""
-        return validate_review_response(raw, self.schema, targets=self.targets)
+        payload = validate_review_response(raw, self.schema, targets=self.targets)
+        # Batch selection preserves the same request-local references. Re-evaluate
+        # dependencies on the assembled receipt, including reused decisions.
+        denied = {ref for key, target in self.targets.items() if target["kind"] == "comparison"
+                  and (key in payload.get("invalid_comparisons", {})
+                       or payload["decisions"][key]["status"] != "supported")
+                  for ref in target["direct_evidence"]}
+        for key, target in self.targets.items():
+            decision = payload["decisions"][key]
+            if (target["kind"] in ("fact", "paragraph") and decision["status"] == "supported"
+                    and not denied.isdisjoint(decision.get("evidence_refs", []))):
+                issues = payload.setdefault(f"invalid_{target['kind']}s", {})
+                issues[key] = "unconfirmed_comparison"
+        return payload
 
     def cacheable(self, raw: str) -> bool:
         """Require explicit coverage within this batch, not repetition in every paragraph."""
         payload = self.validate(raw)
-        if payload.get("invalid_paragraphs") or payload.get("invalid_facts"):
+        if any(payload.get(name) for name in _CITATION_ISSUES):
             return False
         decisions = payload["decisions"]
         required, confirmed = set(), set()
@@ -670,8 +676,7 @@ class ReviewTargets:
         reusable = {}
         audit = receipt["structured_review"]
         for identity in self.targets.keys() & prior.targets.keys():
-            if (identity in audit.get("invalid_paragraphs", {})
-                    or identity in audit.get("invalid_facts", {})
+            if (any(identity in audit.get(name, {}) for name in _CITATION_ISSUES)
                     or decisions[identity]["status"] != "supported"
                     or self._canonical_target(identity) != prior._canonical_target(identity)):
                 continue
@@ -679,10 +684,6 @@ class ReviewTargets:
             references = {proof: ref for ref, proof in self.evidence_bindings[identity].items()}
             decision["evidence_refs"] = [references[prior.evidence_bindings[identity][ref]]
                                          for ref in decision["evidence_refs"]]
-            if "comparison_checks" in decision:
-                decision["comparison_checks"] = {
-                    references[prior.evidence_bindings[identity][ref]]: checked
-                    for ref, checked in decision["comparison_checks"].items()}
             reusable[identity] = decision
         return reusable
 
@@ -728,17 +729,20 @@ class ReviewTargets:
                 "method_flow_decisions",
             )
         }
-        invalid = {name: payload[name] for name in ("invalid_facts", "invalid_paragraphs")
-                   if name in payload}
+        invalid = {name: payload[name] for name in _CITATION_ISSUES if name in payload}
         rejected = {key for group in invalid.values() for key in group}
         for identity, target in self.targets.items():
             if identity in rejected:
                 continue
             # Keep source citations in the exact raw envelope; existing consumers stay strict.
             decision = {k: v for k, v in payload["decisions"][identity].items()
-                        if k not in ("evidence_ids", "evidence_selection", "evidence_refs",
-                                     "comparison_checks")}
+                        if k not in ("evidence_ids", "evidence_selection", "evidence_refs")}
             kind = target["kind"]
+            if kind == "comparison":
+                result.setdefault("comparison_decisions", []).append({
+                    "target_id": identity, "source_url": target["source_url"],
+                    "result_id": target["result_id"], **decision})
+                continue
             if kind == "fact":
                 result["decisions"].append({"claim_index": target["claim_index"], **decision})
             elif kind == "paragraph":
@@ -778,10 +782,7 @@ class ReviewTargets:
                 if key in rejected:
                     continue
                 decision = payload["decisions"][key]
-                references = [*decision["evidence_refs"],
-                    *(ref for ref, checked in decision.get("comparison_checks", {}).items()
-                      if checked)]
-                selected_evidence[key] = [bindings[ref] for ref in references]
+                selected_evidence[key] = [bindings[ref] for ref in decision["evidence_refs"]]
             result["structured_review"].update(
                 evidence_bindings=self.evidence_bindings,
                 selected_evidence=selected_evidence,
@@ -794,11 +795,13 @@ def build_review_targets(
     reading_context: str,
     *,
     method_sources: set[str] | None = None,
+    confirmed_comparisons: set[str] | None = None,
     source_claims: list[Claim] | None = None,
 ) -> ReviewTargets:
     """Generate identities from exact supplied content, never from model reasons or ID suffixes."""
     targets: dict[str, dict] = {}
     fact_evidence: dict[tuple[str, str], tuple[dict, list[str]]] = {}
+    comparison_sources: dict[str, dict] = {}
 
     catalog = claims if source_claims is None else source_claims
 
@@ -830,6 +833,9 @@ def build_review_targets(
         binding = {key: item for key, item in content.items() if key != "claim_index"}
         encoded = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)
         identity = "t" + hashlib.sha256(encoded.encode()).hexdigest()
+        # A translated claim or paragraph always needs its own language review.
+        if kind == "comparison" and confirmed_comparisons and identity in confirmed_comparisons:
+            return
         if identity in targets:
             raise ReviewContractError("review_duplicate_target")
         targets[identity] = content
@@ -859,15 +865,17 @@ def build_review_targets(
                         "binding_sha256": record["binding_sha256"], "assertion": binding})
                     proposals = [p for p in source.get("results", [])
                                  if p["result_id"] == record["result_id"]]
+                    # Literal cell bindings locate the observations; the reviewer judges
+                    # the comparison in its original column, not a second choice of cells.
                     if (len(proposals) == 1 and proposals[0]["source_kind"] == "table"
-                            and not binding.get("cells")
                             and any(value.get("table_id") for value in proofs.values())):
                         unit = table_comparison_unit(claim, proposals[0],
                                                      record["source_evidence"]["cells"])
-                        encoded = json.dumps({"assertion": binding["assertion_sha256"],
-                            "unit": unit}, sort_keys=True, ensure_ascii=False).encode()
+                        encoded = json.dumps(unit, sort_keys=True, ensure_ascii=False).encode()
                         reference = "e" + hashlib.sha256(encoded).hexdigest()
                         proofs[reference] = unit
+                        comparison_sources[reference] = {"source_url": source["source_url"],
+                            "result_id": record["result_id"], "direct_evidence": {reference: unit}}
                         comparisons.append(reference)
                         grouped_tables.update(t["table_id"] for t in unit["tables"])
                     for cell in binding.get("cells", []):
@@ -951,6 +959,10 @@ def build_review_targets(
             ids = {link["from_claim_id"], link["to_claim_id"], link["relation_claim_id"]}
             add("link", {"source_url": source, **link, "assertion": assertion(own),
                          **method_support(ids, source), "direct_evidence": _direct_evidence(own)})
+    # A comparison is judged once. Facts and paragraphs cite the slices they actually use.
+    for comparison in comparison_sources.values():
+        add("comparison", comparison)
+
     # Short request-local choices never replace the content-bound identities used for audit.
     references = {identity: f"e{index}" for index, identity in enumerate(sorted({
         identity for target in targets.values() for identity in target.get("direct_evidence", {})
