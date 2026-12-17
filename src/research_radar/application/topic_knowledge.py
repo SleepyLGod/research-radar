@@ -23,6 +23,7 @@ from research_radar.analysis.knowledge_inputs import (
     fingerprint,
 )
 from research_radar.analysis.providers import LLMProvider, ModelResponse
+from research_radar.analysis.reader_input import check_reader_input
 from research_radar.analysis.topic_knowledge import (
     PROMPT_VERSION,
     organization_messages,
@@ -67,6 +68,7 @@ def organize_topic(
         messages = organization_messages(
             materials, research_question=research_question, language=language
         )
+        input_estimate = check_reader_input(messages, provider, model=model)
         _check_cancelled(cancelled)
         response = provider.complete(messages, model=model)
         _check_cancelled(cancelled)
@@ -83,7 +85,7 @@ def organize_topic(
             "provider": provider.name,
             "requested_model": model,
             "model": response.model,
-            "inference_settings": _inference_settings(response),
+            "inference_settings": {**_inference_settings(response), "input": input_estimate},
             "input_fingerprint": materials.fingerprint,
             "facet_fingerprint": fingerprint(organization["facets"]),
             "inputs": materials.to_payload(),

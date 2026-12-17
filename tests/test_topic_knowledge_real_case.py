@@ -215,7 +215,7 @@ def test_reviewed_offline_replay_preserves_evidence_through_service_and_projecti
     graph = project_knowledge(real_case.materials.topic_id, result.snapshot)["graph"]
     assert graph["research_question"] == real_case.question
     assert provider.request is not None
-    assert len(provider.request["references"]) == 34
+    assert sum(len(p["references"]) for p in provider.request["papers"]) == 34
     assert provider.request["language"] == "zh"
     assert str(tmp_path) not in json.dumps(provider.request)
     assert {p["title"] for p in graph["papers"]} == {
