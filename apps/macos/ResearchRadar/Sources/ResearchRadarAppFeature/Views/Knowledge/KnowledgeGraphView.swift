@@ -15,7 +15,14 @@ struct KnowledgeGraphView: View {
 
     var body: some View {
         if let graph {
-            if let paper = graph.papers.first(where: { $0.id == selection.paperKey }) {
+            if selection.mode == .synthesis {
+                KnowledgeSynthesisView(graph: graph, localization: localization,
+                    availableReferences: availableReferences, openEvidence: openEvidence,
+                    position: selection.synthesisPosition) {
+                        model.rememberSynthesis($0, topicID: topicID, snapshotID: graph.snapshotID)
+                    }
+                    .id(graph.snapshotID)
+            } else if let paper = graph.papers.first(where: { $0.id == selection.paperKey }) {
                 KnowledgePaperDetailView(paper: paper, graph: graph, localization: localization,
                     back: { model.selectGraphPaper(nil, topicID: topicID) },
                     openHistory: historyPaperIDs.contains(paper.paperID) ? { openHistory(paper) } : nil)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from research_radar.analysis.knowledge_inputs import fingerprint
 from research_radar.app_bridge.handlers import _knowledge_projection
 
 
@@ -15,6 +14,13 @@ def test_snapshot_projects_classification_and_exact_source_material() -> None:
     )
     expected = json.loads(fixture.read_text())["knowledge"]
     current, graph = expected["current"], expected["graph"]
+    ids = [ref["ref_id"] for ref in graph["references"]]
+    summary = {
+        "synthesis": [{"text": "Different tasks.", "basis": "synthesis", "ref_ids": ids}],
+        "open_questions": [
+            {"text": "What would change?", "detail": "Hold inputs fixed.", "ref_ids": ids[:1]}
+        ],
+    }
     snapshot = {
         **current,
         "research_question": graph["research_question"],
@@ -39,11 +45,12 @@ def test_snapshot_projects_classification_and_exact_source_material() -> None:
                 for p in graph["papers"]
             ],
             "relations": [],
+            **summary,
         },
     }
     before = json.dumps(snapshot, sort_keys=True)
     result = _knowledge_projection("memory", snapshot)
-    assert result == {**expected, "graph": {**graph, "relations": []}}
+    assert result == {**expected, "graph": {**graph, "relations": [], **summary}}
     assert json.dumps(snapshot, sort_keys=True) == before
     assert len(result["graph"]["papers"]) == 2  # Multi-label memberships do not duplicate papers.
     assert "run_dir" not in json.dumps(result) and "snapshot_path" not in json.dumps(result)
@@ -55,18 +62,14 @@ def test_missing_snapshot_keeps_legacy_empty_response() -> None:
 
 def test_saved_relations_keep_both_sources_and_stable_undirected_identity() -> None:
     snapshot = _relation_snapshot()
-    before = json.dumps(snapshot, sort_keys=True)
     relation = snapshot["organization"]["relations"][0]
-    expected_id = fingerprint(
-        [
-            "knowledge-relation:1",
-            *sorted([relation["source"], relation["target"]]),
-            relation["kind"],
-        ]
-    )
+    snapshot["organization"]["relations"].append({**relation, "reason": "Another shared problem."})
+    before = json.dumps(snapshot, sort_keys=True)
     projected = _knowledge_projection("memory", snapshot)
-    assert projected["graph"].get("relations") == [{"id": expected_id, **relation}]
-    assert projected["current"]["relation_count"] == 1
+    first, second = projected["graph"]["relations"]
+    assert first["id"] != second["id"]
+    assert first == {"id": first["id"], **relation}
+    assert projected["current"]["relation_count"] == 2
     assert json.dumps(snapshot, sort_keys=True) == before
     references = {r["ref_id"]: r for r in projected["graph"]["references"]}
     assert {references[ref]["paper_key"] for ref in relation["ref_ids"]} == {
@@ -74,7 +77,7 @@ def test_saved_relations_keep_both_sources_and_stable_undirected_identity() -> N
     }
     relation["source"], relation["target"] = relation["target"], relation["source"]
     reversed_projection = _knowledge_projection("memory", snapshot)
-    assert reversed_projection["graph"]["relations"][0]["id"] == expected_id
+    assert reversed_projection["graph"]["relations"][0]["id"] == first["id"]
 
 
 def test_empty_saved_relations_are_explicit_not_reconstructed_from_groups() -> None:
@@ -106,6 +109,8 @@ def _relation_snapshot() -> dict:
             "facets": graph["facets"],
             "groups": [{k: v for k, v in group.items() if k != "id"} for group in graph["groups"]],
             "papers": graph["papers"],
+            "synthesis": [],
+            "open_questions": [],
             "relations": [{
                 "source": first["paper_key"], "target": second["paper_key"],
                 "kind": "shared_problem", "basis": "synthesis",

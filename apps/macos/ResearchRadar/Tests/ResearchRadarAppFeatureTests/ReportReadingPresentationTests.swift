@@ -66,7 +66,7 @@ struct ReportReadingPresentationTests {
         browser.revealEvidence(claimIndex: 1)
         #expect(browser.evidence == nil)
         browser.openLedgerEntry(.init(reportID: fixture.report.id, paperIndex: 0,
-            sourceURL: "https://example.org/paper", evidence: true, evidenceClaimIndex: 0))
+            sourceURL: "https://example.org/paper", evidence: true, evidencePointer: "/sections/0/metadata/deep_reads/0/claims/0"))
         #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == 0)
         browser.evidence = nil
         browser.revealEvidence()

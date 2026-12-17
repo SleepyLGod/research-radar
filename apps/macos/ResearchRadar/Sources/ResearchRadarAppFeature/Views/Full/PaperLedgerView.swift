@@ -64,8 +64,8 @@ struct PaperLedgerView: View {
                 }
             } else if let paper = model.selectedPaper {
                 paperHistory(paper)
-            } else if knowledge.graph(for: store.selectedTopic?.id ?? "") != nil {
-                knowledgeWorkspace
+            } else if let topicID = store.selectedTopic?.id, let graph = knowledge.graph(for: topicID) {
+                knowledgeWorkspace(topicID: topicID, graph: graph)
             } else {
                 paperList
             }
@@ -80,37 +80,44 @@ struct PaperLedgerView: View {
         }
     }
 
-    private var knowledgeWorkspace: some View {
-        VStack(spacing: 0) {
-            if let topicID = store.selectedTopic?.id {
-                HStack(spacing: 14) {
-                    Picker(localization.text("graph.view"), selection: Binding(
-                        get: { knowledge.graphSelection(for: topicID).mode },
-                        set: { knowledge.setGraphMode($0, topicID: topicID) })) {
-                        Label(localization.text("graph.relations"), systemImage: "point.3.connected.trianglepath.dotted")
-                            .tag(KnowledgeGraphSelection.Mode.relations)
-                        Label(localization.text("graph.classification"), systemImage: "square.grid.2x2")
-                            .tag(KnowledgeGraphSelection.Mode.classification)
-                        Label(localization.text("graph.ledger"), systemImage: "list.bullet")
-                            .tag(KnowledgeGraphSelection.Mode.ledger)
-                    }.pickerStyle(.segmented).tint(scheme.radarFill).labelsHidden().fixedSize()
-                    if knowledge.graphSelection(for: topicID).mode != .ledger {
-                        if knowledge.graphSelection(for: topicID).paperKey == nil {
-                            KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
-                        } else { Spacer() }
-                    } else { ledgerFilters }
-                }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
-                Divider()
-                if knowledge.graphSelection(for: topicID).mode != .ledger {
-                    KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,
-                        historyPaperIDs: Set(model.snapshot?.papers.map(\.id) ?? []), openHistory: { paper in
-                        model.select(paper.paperID)
-                    }, availableReferences: availableReferenceIDs(topicID: topicID), openEvidence: { reference in
-                        guard let graph = knowledge.graph(for: topicID),
-                              let target = model.evidenceTarget(reference: reference, graph: graph) else { return }
-                        openEvidence?(target)
+    private func knowledgeWorkspace(topicID: String, graph: KnowledgeGraphV1) -> some View {
+        let selection = knowledge.graphSelection(for: topicID)
+        let picker = Picker(localization.text("graph.view"), selection: Binding(
+            get: { knowledge.graphSelection(for: topicID).mode },
+            set: { knowledge.setGraphMode($0, topicID: topicID) })) {
+            if graph.hasSynthesis {
+                Label(localization.text("graph.synthesis"), systemImage: "text.book.closed")
+                    .tag(KnowledgeGraphSelection.Mode.synthesis)
+            }
+            Label(localization.text("graph.relations"), systemImage: "point.3.connected.trianglepath.dotted")
+                .tag(KnowledgeGraphSelection.Mode.relations)
+            Label(localization.text("graph.classification"), systemImage: "square.grid.2x2")
+                .tag(KnowledgeGraphSelection.Mode.classification)
+            Label(localization.text("graph.ledger"), systemImage: "list.bullet")
+                .tag(KnowledgeGraphSelection.Mode.ledger)
+        }.labelsHidden()
+        return VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    picker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
+                    picker.pickerStyle(.menu).fixedSize()
+                }
+                if selection.mode == .ledger {
+                    ledgerFilters
+                } else if selection.mode != .synthesis && selection.paperKey == nil {
+                    KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
+                } else { Spacer(minLength: 0) }
+            }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
+            Divider()
+            if selection.mode == .ledger {
+                paperResults
+            } else {
+                KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,
+                    historyPaperIDs: Set(model.snapshot?.papers.map(\.id) ?? []),
+                    openHistory: { model.select($0.paperID) },
+                    availableReferences: availableReferenceIDs(graph: graph), openEvidence: { reference in
+                        if let target = model.evidenceTarget(reference: reference, graph: graph) { openEvidence?(target) }
                     })
-                } else { paperResults }
             }
         }
     }
@@ -122,8 +129,8 @@ struct PaperLedgerView: View {
         }
     }
 
-    private func availableReferenceIDs(topicID: String) -> Set<String> {
-        guard openEvidence != nil, let graph = knowledge.graph(for: topicID) else { return [] }
+    private func availableReferenceIDs(graph: KnowledgeGraphV1) -> Set<String> {
+        guard openEvidence != nil else { return [] }
         return Set(graph.references.filter { model.evidenceTarget(reference: $0, graph: graph) != nil }.map(\.id))
     }
 

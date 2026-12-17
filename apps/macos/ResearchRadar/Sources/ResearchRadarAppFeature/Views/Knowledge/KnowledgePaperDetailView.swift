@@ -26,7 +26,7 @@ struct KnowledgePaperDetailView: View {
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         if let version = paper.version { Text(version).font(.radar(12)).foregroundStyle(.secondary) }
                         ForEach(Array(paper.keywords.enumerated()), id: \.offset) { _, keyword in
-                            KnowledgeReferencesView(ids: keyword.refIDs, graph: graph,
+                            KnowledgeReferencesView(references: graph.references(for: keyword.refIDs),
                                 localization: localization, label: keyword.label)
                         }
                     }
@@ -40,7 +40,7 @@ struct KnowledgePaperDetailView: View {
                                     Text(localization.text("graph.group_interpretation")).font(.radar(12)).foregroundStyle(.secondary)
                                 }
                                 Text(member.reason).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
-                                KnowledgeReferencesView(ids: member.refIDs, graph: graph, localization: localization)
+                                KnowledgeReferencesView(references: graph.references(for: member.refIDs), localization: localization)
                             }
                         }
                     }
@@ -56,7 +56,7 @@ struct KnowledgePaperDetailView: View {
                             Text(feature.value ?? feature.missingReason ?? "")
                                 .font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                             if !feature.refIDs.isEmpty {
-                                KnowledgeReferencesView(ids: feature.refIDs, graph: graph, localization: localization)
+                                KnowledgeReferencesView(references: graph.references(for: feature.refIDs), localization: localization)
                             }
                         }
                     }
@@ -66,27 +66,39 @@ struct KnowledgePaperDetailView: View {
     }
 }
 
-struct KnowledgeReferencesView: View {
-    let ids: [String]
-    let graph: KnowledgeGraphV1
-    let localization: LocalizationStore
-    var label: String?
-    var availableReferences: Set<String> = []
-    var openEvidence: ((KnowledgeReferenceV1) -> Void)? = nil
-    @State private var expanded: Bool
-
-    init(ids: [String], graph: KnowledgeGraphV1, localization: LocalizationStore, label: String? = nil,
-         initiallyExpanded: Bool = false, availableReferences: Set<String> = [],
-         openEvidence: ((KnowledgeReferenceV1) -> Void)? = nil) {
-        self.ids = ids; self.graph = graph; self.localization = localization; self.label = label
-        self.availableReferences = availableReferences; self.openEvidence = openEvidence
-        _expanded = State(initialValue: initiallyExpanded)
+extension KnowledgeGraphV1 {
+    func references(for ids: [String]) -> [KnowledgeReferenceV1] {
+        let selected = Set(ids)
+        return references.filter { selected.contains($0.id) }
     }
 
+    func referencesByPaper(for ids: [String]) -> [String: [KnowledgeReferenceV1]] {
+        Dictionary(grouping: references(for: ids), by: \.paperKey)
+    }
+}
+
+extension KnowledgeEvidenceV1 {
+    var pageNumber: Int? {
+        guard let match = location.wholeMatch(of: /page ([0-9]+)(?:; source block [^;]+)?/) else { return nil }
+        return Int(match.1)
+    }
+}
+
+struct KnowledgeReferencesView: View {
+    let references: [KnowledgeReferenceV1]
+    let localization: LocalizationStore
+    var label: String?
+    var detail: String?
+    @State var expanded = false
+    var expansion: Binding<Bool>?
+    var availableReferences: Set<String> = []
+    var openEvidence: ((KnowledgeReferenceV1) -> Void)? = nil
+
     var body: some View {
-        DisclosureGroup(label ?? localization.text("graph.evidence"), isExpanded: $expanded) {
+        let isExpanded = expansion ?? $expanded
+        DisclosureGroup(isExpanded: isExpanded) {
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(graph.references.filter { ids.contains($0.id) }) { reference in
+                ForEach(references) { reference in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(reference.reportDate).font(.radar(12)).foregroundStyle(.secondary)
                         Text(reference.text).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
@@ -99,7 +111,8 @@ struct KnowledgeReferencesView: View {
                         }
                         ForEach(Array(reference.evidence.enumerated()), id: \.offset) { _, evidence in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(evidence.location).font(.radar(12)).foregroundStyle(.secondary)
+                                Text(evidence.pageNumber.map { String(format: localization.text("paper.page"), $0) }
+                                    ?? evidence.location).font(.radar(12)).foregroundStyle(.secondary)
                                 Text(evidence.quote).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
                                 if let url = ReportContents.safeURL(evidence.sourceURL) {
                                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
@@ -111,6 +124,16 @@ struct KnowledgeReferencesView: View {
                     }
                 }
             }.padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            if let label, let detail {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(label).lineLimit(isExpanded.wrappedValue ? nil : 1).help(label)
+                    Spacer(minLength: 0)
+                    Text(detail).font(.radar(12)).layoutPriority(1)
+                }.foregroundStyle(.secondary)
+            } else {
+                Text(label ?? localization.text("graph.evidence"))
+            }
         }.font(.radar(13))
     }
 }

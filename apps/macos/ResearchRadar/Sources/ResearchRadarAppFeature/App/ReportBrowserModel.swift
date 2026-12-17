@@ -63,15 +63,25 @@ enum EvidenceButton: Hashable {
     }
 
     func openLedgerEntry(_ entry: PaperLedgerEntry) {
-        guard let index = entry.paperIndex,
-              let paper = contents?.papers.first(where: { $0.id == index }),
-              let sourceURL = paper.sourceURL,
-              sourceURL == URL(string: entry.sourceURL) else { return }
-        if let claimIndex = entry.evidenceClaimIndex {
-            guard entry.evidence, paper.claims.indices.contains(claimIndex) else { return }
+        guard let papers = contents?.papers else { return }
+        let paper: ReportContents.Paper
+        var claimIndex: Int?
+        if let pointer = entry.evidencePointer {
+            // The ledger coalesces repeated readings of a version. Only the snapshot
+            // identifies the exact deep-read section and claim in this report.
+            guard entry.evidence, let slash = pointer.lastIndex(of: "/"),
+                  let index = Int(pointer[pointer.index(after: slash)...]),
+                  let match = papers.first(where: { $0.claimsPath == pointer[..<slash] }),
+                  match.claims.indices.contains(index) else { return }
+            paper = match
+            claimIndex = index
+        } else {
+            guard let match = papers.first(where: { $0.id == entry.paperIndex }) else { return }
+            paper = match
         }
-        openPaper(index)
-        if entry.evidence { revealEvidence(claimIndex: entry.evidenceClaimIndex) }
+        guard paper.source?.matches(entry.sourceURL) == true else { return }
+        openPaper(paper.id)
+        if entry.evidence { revealEvidence(claimIndex: claimIndex) }
     }
 
     func revealCitation(_ citation: ReportContents.Citation, from origin: EvidenceButton) {

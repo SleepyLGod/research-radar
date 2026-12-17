@@ -89,15 +89,16 @@ struct KnowledgeRelationCanvas: View {
             Button { selectRelation(relation.id) } label: {
                 path.stroke(.clear, lineWidth: 18)
                     .contentShape(path.strokedPath(.init(lineWidth: 18)))
-            }.buttonStyle(.plain).help(label)
+            }.buttonStyle(.plain).help(relation.reason)
                 .accessibilityLabel(accessibleLabel(relation, label: label))
+                .accessibilityValue(relation.reason)
                 .onHover { hoveredRelationID = $0 ? relation.id : nil }
             if selected || hovered || relations.count == 1 {
                 Button { selectRelation(relation.id) } label: {
                     Text(label).font(.radar(12)).foregroundStyle(relation.kind.tint)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 4))
-                }.buttonStyle(.plain).position(midpoint)
+                }.buttonStyle(.plain).help(relation.reason).position(midpoint)
             }
         }
     }

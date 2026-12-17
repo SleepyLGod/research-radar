@@ -6,6 +6,52 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+**2026-12-17 · v0.5 A1–A4, B1 and partial B2 (local, not in the beta).** Papers now opens a saved
+research synthesis when available. Judgments and open questions use the snapshot's
+own references, independent of graph filters and edges. They are not new verified
+paper facts. Older projections without these fields retain classification and ledger access.
+
+- **A1–A3 offline replay:** three separate saved answers (DeepSeek Flash, Sol 6.2, Astra 6.3)
+  over the same 170 facts from MemoryArena and Beyond Recall. Native views exposed all
+  9 relation explanations, 9 judgments and 10 questions. Of the 19 judgments/questions,
+  11 shared no reference with any edge in their own answer. The 42 distinct cited facts
+  and 102 excerpts matched the saved reports; only preview report UUIDs were mapped.
+- **Native checks:** 720–1200 pt, Chinese and English controls, both appearances, and a
+  scripted report evidence round trip with the same scroll offset and expanded sources.
+  Still pending: a fresh in-App organization and human checks of comprehension, keyboard
+  navigation and VoiceOver. Replay checks attribution and display, not model quality.
+- **A4:** compared short judgments and detailed analyses from three live v4 runs on
+  the same 170 facts. The saved DeepSeek response passed offline after allowing distinct
+  reasons for the same relation type between two papers. Identical relations are still
+  rejected, and both papers still need supporting references.
+- **B1 (offline):** the v5 organization request shares identical excerpts within a paper
+  version. The two-paper input fell from 444,886 to 234,638 characters. Three-paper
+  Agent Memory and Semantic Query Processing samples now fit the unchanged 512,000
+  character limit. All nine sample inputs round-tripped without changing facts or
+  citations. This does not measure model accuracy, cost or a general paper-count limit.
+- **B2 (resumed, not an uninterrupted App run):** local token estimates now guide review
+  batching without rejecting or truncating input. Resuming from saved facts for EvoMemBench
+  and HEAMS produced a local-only partial daily with 215 facts and 43 approved paragraphs.
+  Fourteen comparisons and four unscoped evaluation claims remained unresolved.
+- **Synthesis v6:** Sol High and Astra Medium each organized the same 215 facts once.
+  Both responses passed reference validation. The separate multi-paper runs below
+  used Astra 6.3 Medium. They did not repeat discovery or constitute a full App run.
+
+| Saved topic | Papers / facts | Relations | Judgments citing multiple papers / total | Questions | Cited facts / excerpts checked |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Agent Memory | 5 / 375 | 7 | 6 / 6 | 5 | 50 / 122 |
+| Semantic Query Processing | 3 / 351 | 4 | 4 / 6 | 5 | 56 / 133 |
+
+Offline checks matched each distinct reference used by a relation, judgment or question
+to the original report hash, claim pointer, text and ordered source passages. This tests
+attribution, not whether the interpretation is correct. A useful distinction from the
+second run: agreement with a full rerun is not the same as accuracy against external labels.
+
+**Native evidence navigation:** the Semantic Query Processing replay improved from 12/56
+to 56/56. SemBench web links still resolved (12/12); HoldUp (14/14) and SemMV (30/30)
+now match local PDFs by content hash without exposing a file link. All 56 wrong-source
+controls were rejected. Old reports need no migration.
+
 **2026-12-15 checkpoint.** PR #4 merged after PR #3. The following changes are in
 the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
@@ -44,17 +90,30 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Measure the table fix.** Check input estimates first. With separate approval, compare fresh
+1. **Define the scope for larger topics.** The separate knowledge request limit still
+   blocks a four-paper sample (see below). Make the included papers visible and keep
+   each selected paper's facts and evidence intact. Do not silently drop older results.
+2. **Finish B2: Check ordinary use.** With separate approval, run an uninterrupted Agent Memory daily and
+   organize its topic in the App without delivery. Open the report from Overview, trace
+   synthesis judgments to their sources and reopen after restart. Check whether a reader
+   can explain a judgment, its limits and a next experiment in each of the two topics.
+3. **Measure the table fix.** Check input estimates first. With separate approval, compare fresh
    readings of the two saved PDFs with their baselines, without discovery or delivery. Check
    which comparisons have the right row, column, conditions and source, not just the count.
-2. **Check ordinary use.** On the current App, complete a normal daily run, open it from
-   Overview, check paragraph citations against the originals and reopen it after restart.
-   Replaying a saved reading does not establish that the full path works.
-3. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
+4. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
+   holds and which experiment would resolve the remaining uncertainty.
+5. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
 ## Research follow-up
+
+- **Knowledge input size (open, reproduced offline):** EvoMemBench, HEAMS, MemoryArena
+  and Beyond Recall together produce 521,204 payload characters for 385 saved facts
+  with v6 and UUID report IDs. The 512,000-character guard stops organization before
+  any model call. The five-paper sample above fits. Character count depends on the
+  material, not just paper count. This is not the Reader or Verifier token estimate
+  or a measured model limit.
 
 Use the saved MemGuide v2 reading and its PDF. Can a reader explain why fewer turns need not
 mean more accurate slot predictions, check the four paired comparisons in Table 3 and identify
