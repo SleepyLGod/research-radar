@@ -192,12 +192,40 @@ def test_real_observation_string_pattern_stops_without_repair(monkeypatch) -> No
     artifact, body = experiment_fixture()
     body["deep_readings"]["experimental_results"][0]["observations"] = ["Method: 0.99"]
     calls = fake_execution(monkeypatch, json.dumps(body))
-    with pytest.raises(AnalysisError, match="subject/value"):
+    with pytest.raises(AnalysisError, match="subject/value") as failure:
         model_paper_reading_with_attempts(artifact, provider(), model="fake-reader",
                                          facts_only=True)
     assert len(calls) == 1
+    attempt, = failure.value.reader_attempts
+    assert attempt["status"] == "failed" and "subject/value" in attempt["error_message"]
+    assert not attempt["response_excerpt"]
     with pytest.raises(AnalysisError, match="subject/value"):
         parse_paper_reading(json.dumps(body), artifact)
+
+
+def test_invalid_comparisons_are_isolated_without_caching_or_echoing_ids(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    from test_experimental_results_contract import fixture as experiment_fixture
+
+    artifact, body = experiment_fixture()
+    results = body["deep_readings"]["experimental_results"]
+    results[0]["result_id"] = "private-result"
+    results.extend([dict(results[0]), dict(results[0], result_id="empty", supporting_claim_ids=[]),
+                    dict(results[0], result_id="mixed", supporting_claim_ids=["c1", "private-id"])])
+    calls = fake_execution(monkeypatch, json.dumps(body))
+    cached = CachedLLMProvider(provider(), cache_dir=tmp_path, task_name="deep_reading")
+    result = model_paper_reading_with_attempts(
+        artifact, cached, model="fake-reader", facts_only=True,
+    )
+    assert not result.reading.experimental_results
+    attempt, = result.attempts
+    assert attempt.status == "partial" and not attempt.response_excerpt
+    assert attempt.error_message.count("duplicate result_id") == 2
+    assert "empty supporting_claim_ids" in attempt.error_message
+    assert "unknown supporting_claim_ids[1]" in attempt.error_message
+    assert "private-" not in attempt.error_message
+    assert len(calls) == 1 and not list(tmp_path.rglob("*.json"))
 
 
 @pytest.mark.parametrize("facts_only", [False, True])

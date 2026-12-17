@@ -2,7 +2,10 @@
 
 import pytest
 
-from research_radar.analysis.anchor_repair import apply_anchor_resolution
+from research_radar.analysis.anchor_repair import (
+    apply_anchor_resolution,
+    is_evidence_review_candidate,
+)
 from research_radar.analysis.prompts import verifier_prompt
 from research_radar.models import (
     Artifact,
@@ -68,6 +71,36 @@ def test_numeric_anchor_still_rejects_changed_values_and_percent_scale(
 
     assert result[0].status == "failed"
     assert result[0].reason == "numeric anchor missing claim values"
+
+
+@pytest.mark.parametrize(("text", "quote"), [
+    ("AWM performs best at 64K with 53.1 percent.", "AWM performs best at 64K with53.1."),
+    ("LoCoMo question accuracy was 93.83% for In-context.",
+     "Table19: Accuracy and evidence Hit@𝑘are percentages; MRR lies in[0,1].\n"
+     "Metric No memory In-context\nLoCoMo\nQuestion accuracy 0.71 93.83"),
+    ("Helpfulness was 74.90% for MilaMem and 70.10% with governance.",
+     "Table 21: Complete CI results (%)\n"
+     "Metric No memory In-context Mem0 Letta HippoRAG MilaMem\nMilaMem\n+ governance\n"
+     "Helpful 33.88 94.65 76.68 76.27 94.79 74.90 70.10"),
+])
+def test_pdf_number_ambiguity_only_enters_semantic_review(text: str, quote: str) -> None:
+    source = artifact(f"[page 1]\n{quote}")
+    candidate = claim(text, quote)
+    candidate.metadata["paper_reading"] = {"claim_id": "c1"}
+    (checked,), _, _ = apply_anchor_resolution([candidate], source)
+    assert not checked.is_publishable()
+    assert is_evidence_review_candidate(checked, source)
+
+
+@pytest.mark.parametrize("quote", [
+    "Table 19: Accuracy (%)\nQuestion accuracy 0.71 93.38",
+    "Table 19: Accuracy (%)\nTable 20: Cost\nAgent cost 93.83",
+    "Table 19: Accuracy (%)\nQuestion accuracy 0.71 Model93.83",
+])
+def test_percentage_cannot_use_another_table_or_a_different_value(quote: str) -> None:
+    _, (resolution,), _ = apply_anchor_resolution(
+        [claim("Question accuracy was 93.83%.", quote)], artifact(quote))
+    assert resolution.status == "failed"
 
 
 def test_same_section_context_reaches_verifier_without_losing_original_anchor() -> None:

@@ -539,7 +539,7 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
     assert not (run / "article_draft.json").exists()
 
 
-@pytest.mark.parametrize("reject_condition", ["fact", "paragraph", None])
+@pytest.mark.parametrize("reject_condition", ["binding", "fact", "paragraph", None])
 def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     reject_condition: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -570,11 +570,17 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
         {"text": score, "supporting_claim_ids": ["e2"]},
         {"text": independent, "supporting_claim_ids": ["l1"]},
     ]
+    if reject_condition == "binding":
+        body["experimental_results"][0]["supporting_claim_ids"].append("private-unknown")
+        chinese["claims"] = [c for c in chinese["claims"] if c["claim_id"] not in {"e1", "e2"}]
+        chinese["reader_explanation"]["experiment_interpretation"] = [
+            {"text": independent, "supporting_claim_ids": ["l1"]},
+        ]
 
     class Reviewer(Reviewing):
         def complete_with_schema(self, *args, **kwargs):
             result = super().complete_with_schema(*args, **kwargs)
-            if len(self.requests) != 2 or reject_condition is None:
+            if len(self.requests) != 2 or reject_condition not in {"fact", "paragraph"}:
                 return result
             decisions = json.loads(result.content)
             key, = [k for k, target in self.requests[-1][2].items()
@@ -602,7 +608,13 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     assert [result["result_id"] for result in final["experimental_results"]] == (
         ["single-session"] if reject_condition else ["jga", "single-session"])
     gap_path = run / "publication_gaps.json"
-    if reject_condition:
+    if reject_condition == "binding":
+        gaps = json.loads(gap_path.read_text())[artifact.source.url]
+        assert gaps == {"invalid_result_bindings": [
+            "experimental_results[0]: unknown supporting_claim_ids[2]"]}
+        assert "private-unknown" not in (run / "reader_attempts.jsonl").read_text()
+        assert "部分完成" in (run / "paper.md").read_text()
+    elif reject_condition:
         gaps = json.loads(gap_path.read_text())[artifact.source.url]
         assert gaps == {"final_prose_sections": ["experiment_interpretation"],
                         "uncovered_claim_ids": ["e1", "e2"],
@@ -627,16 +639,36 @@ def _add_comparison(response: dict) -> None:
 
 
 @pytest.mark.parametrize(("gap", "app"), [
-    ("comparison", False), ("comparison", True), ("scope", True), ("final", True),
-    ("no_prose", True), ("all_withheld", True),
+    ("comparison", False), ("comparison", True), ("both", True), ("scope", True), ("final", True),
+    ("no_prose", True), ("all_withheld", True), ("binding", True),
 ])
 def test_daily_retains_independent_reviewed_reading_in_local_preview(
     gap: str, app: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     kept, kept_response, chinese, _ = paper_control("memguide")
     blocked, blocked_response, second, _ = paper_control("memconflict")
-    if gap == "comparison":
+    if gap in {"comparison", "both", "binding"}:
         _add_comparison(blocked_response)
+        # A missing comparison must not remove the method's independent input.
+        result = blocked_response["deep_readings"]["experimental_results"][0]
+        result["supporting_claim_ids"].append("m1")
+        if gap == "binding":
+            result["supporting_claim_ids"].append("unknown")
+    if gap in {"comparison", "both", "scope", "binding"}:
+        omitted = {"e2"} if gap == "scope" else {"e1", "e2"}
+        second["claims"] = [c for c in second["claims"] if c["claim_id"] not in omitted]
+        second["reader_explanation"]["experiment_interpretation"] = [{
+            "text": "黑盒检查答案，白盒检查检索和排序。"
+                    + ("白盒默认取 top-3 条记忆。" if gap == "scope" else "")
+                    + "没有系统在所有指标和冲突类型上占优。",
+            "supporting_claim_ids": ["m6", "e3"] + (["e1"] if gap == "scope" else []),
+        }]
+    if gap == "both":
+        chinese["claims"] = [c for c in chinese["claims"] if c["claim_id"] != "e2"]
+        chinese["reader_explanation"]["experiment_interpretation"] = [{
+            "text": "实验使用 MS-TOD 中带有确认型回复标注的会话。",
+            "supporting_claim_ids": ["e1"],
+        }]
     if gap == "no_prose":
         body = blocked_response["deep_readings"]
         body["method_flow"] = {"operations": [], "links": [], "gaps": []}
@@ -682,9 +714,9 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
                     if target.get("text") == experiment["text"]:
                         decisions["decisions"][key]["status"] = "needs_review"
                     continue
-                if (target["kind"] == "fact" and target["claim_id"] == "e2"
-                        and {a["source_url"] for a in target["evidence"]}
-                        == {blocked.source.url}):
+                if (gap != "binding" and target["kind"] == "fact" and target["claim_id"] == "e2"
+                        and (gap == "both" or {a["source_url"] for a in target["evidence"]}
+                             == {blocked.source.url})):
                     decisions["decisions"][key]["status"] = "needs_review"
             return replace(result, content=json.dumps(decisions))
 
@@ -703,7 +735,9 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
         assert not list(tmp_path.rglob("local_review_preview.*"))
         assert not list(tmp_path.rglob("article_draft.json"))
         return
-    reason = {"comparison": "实验比较依据不足", "scope": "实验口径未核实",
+    reason = {"comparison": "实验比较依据不足", "both": "实验比较依据不足",
+              "binding": "实验比较的事实引用无效",
+              "scope": "实验口径未核实",
               "no_prose": "没有正文通过终审",
               "final": "终审通过的正文未完整交代必要条件"}[gap]
     if app:
@@ -712,18 +746,23 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
 
         directory = run()
         report = _report_summary(directory, "2026-12-15")
-        assert report["partial"] and report["deep_read_count"] == 1
-        assert report["paper_titles"] == [kept.source.title]
+        count = 1 if gap == "no_prose" else 2
+        assert report["partial"] and report["deep_read_count"] == count
+        assert set(report["paper_titles"]) == ({kept.source.title} if count == 1
+                                               else {kept.source.title, blocked.source.title})
         assert report["publishable_claim_count"] > 0
         assert blocked.source.title in report["summary"] and reason in report["summary"]
         draft = json.loads(Path(report["article_draft_path"]).read_text())
-        entry, = draft["sections"][1]["metadata"]["deep_reads"]
-        assert entry["source"]["url"] == kept.source.url and entry["reader_citations"]
+        entries = draft["sections"][1]["metadata"]["deep_reads"]
+        assert all(entry["reader_citations"] for entry in entries)
         html = Path(report["report_html_path"]).read_text()
-        assert "不可投递" in html and "Mistral-7B" in html and "K=3" not in html
+        assert "不可投递" in html and "宏平均" not in html
+        assert ("Mistral-7B" in html) == (gap != "both")
+        prose = " ".join(text for entry in entries for text in entry["reader_explanation"].values())
+        assert ("白盒默认取 top-3" in prose) == (gap == "scope")
         ledger = build_paper_ledger(tmp_path, "memory", [
             LedgerReport("run", "2026-12-15", directory)])
-        assert not ledger["unavailable_reports"] and len(ledger["papers"]) == 1
+        assert not ledger["unavailable_reports"] and len(ledger["papers"]) == count
         assert not (directory / "run_error.json").exists()
     else:
         with pytest.raises(AnalysisError, match="local_review_preview.md"):
@@ -733,16 +772,22 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
         assert not list(tmp_path.rglob("local_review_preview.json"))
     preview, = tmp_path.rglob("local_review_preview.md")
     text = preview.read_text()
-    assert "Mistral-7B" in text and kept.source.url in text
-    assert blocked.source.url in text and "K=3" not in text
+    assert kept.source.url in text and blocked.source.url in text
+    assert "宏平均" not in text
     assert reason in text and "不可投递" in text
-    assert order.count("writer") == (2 if gap in {"final", "no_prose"} else 1)
+    assert order.count("writer") == (2 if app else 1)
     assert order[-1] == "review"
     expected = {"comparison": {"missing_result_ids": ["comparison"]},
+                "binding": {"invalid_result_bindings": [
+                    "experimental_results[0]: unknown supporting_claim_ids[3]"]},
+                "both": {"missing_result_ids": ["comparison"]},
                 "scope": {"unscoped_evaluation_claim_ids": ["e2"]},
                 "no_prose": {"final_prose_sections": ["experiment_interpretation"]},
                 "final": {"uncovered_claim_ids": ["e1", "e2"]}}[gap]
     gaps = json.loads(preview.with_name("publication_gaps.json").read_text())
-    assert gaps == {blocked.source.url: expected}
+    expected_gaps = {blocked.source.url: expected}
+    if gap == "both":
+        expected_gaps[kept.source.url] = {"unscoped_evaluation_claim_ids": ["e2"]}
+    assert gaps == expected_gaps
     for name in ("daily.md", "wechat.html", "article_draft.json"):
         assert not list(tmp_path.rglob(name))

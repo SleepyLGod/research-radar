@@ -685,10 +685,14 @@ def _anchor_issue(claim: Claim, resolutions: list[AnchorResolution]) -> _AnchorI
     return _key_entity_anchor_failure(claim, resolutions) or numeric
 
 
+def _declares_percent(text: str) -> bool:
+    return "(%)" in text or "are percentages" in text.casefold()
+
+
 def _positioned_cells(positioned: dict) -> list[tuple[dict, set[str]]]:
     """Local comparison tokens only. The original cell and its unit stay separate."""
     table = positioned["table"]
-    percent = table["complete_grid"] and "(%)" in table["caption"]
+    percent = table["complete_grid"] and _declares_percent(table["caption"])
     selected = set(positioned["selected_cell_ids"])
     cells = []
     for cell in table["cells"]:
@@ -744,8 +748,30 @@ def _numeric_anchor_failure(
                        for _, values in _positioned_cells(p) for n in values if n.endswith("%")}
         if missing <= percentages:
             return _AnchorIssue("table percentage unit requires semantic review", True)
+        if not any(r.table and r.table.get("positioned") for r in resolutions):
+            # Literal PDF blocks can split the unit from the row, or join "with" to a score.
+            # These are candidates for semantic review, never a local value/column binding.
+            quoted = "\n".join(r.quote or "" for r in resolutions)
+            spaced = re.sub(r"\bwith(?=\d)", "with ", quoted)
+            if spaced != quoted and missing <= tokens(spaced):
+                return _AnchorIssue("PDF number boundary requires semantic review", True)
+            if _cited_table_percentages(spaced, missing):
+                return _AnchorIssue("table percentage unit requires semantic review", True)
         return _AnchorIssue("numeric anchor missing claim values")
     return None
+
+
+def _cited_table_percentages(text: str, missing: set[str]) -> bool:
+    """Require the literal values and a percentage declaration in the same cited table."""
+    if not all(n.endswith("%") for n in missing):
+        return False
+    parts = re.split(r"(?im)^table[ \t]*(\d+)[ \t]*(?::|\(continued\))", text)
+    tables: dict[str, str] = {}
+    for number, block in zip(parts[1::2], parts[2::2], strict=True):
+        tables[number] = tables.get(number, "") + "\n" + block
+    values = {n[:-1] for n in missing}
+    return any(_declares_percent(block)
+               and values.issubset(_numbers(block)) for block in tables.values())
 
 
 def _key_entity_anchor_failure(
@@ -986,6 +1012,8 @@ def _table_column_failure(
             if not metrics or not values:
                 continue
             metric = metrics[0]
+            if sum(_entity_in_text(columns[metric], h) for h in resolution.table["headers"]) > 1:
+                return _AnchorIssue("table column appears in multiple header lines", True)
             if not any(values.issubset(set(_numbers(row[1][metric]))) for row in active_rows):
                 return _AnchorIssue(f"table anchor column mismatch: {columns[metric]}")
     return None

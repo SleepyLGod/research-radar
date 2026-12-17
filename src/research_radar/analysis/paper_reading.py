@@ -206,6 +206,7 @@ class PaperReading:
     source_url: str = ""
     experimental_results: list[ExperimentalResult] = field(default_factory=list)
     method_flow: MethodFlow = field(default_factory=MethodFlow)
+    rejected_experiments: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -439,9 +440,10 @@ Rules:
 - claim_units is a required list of atomic claims for verification and publication.
 - experimental_results is a list of source-bound experiment records, not another summary.
   Use [] for nonexperimental work or when no result can be extracted. Each record contains
-  result_id, question, conditions (list), metric, observations (a list of objects, each with
+  a unique result_id, question, conditions (list), metric, observations (objects with
   subject and value string fields; never a list of strings),
-  comparison_scope (list), uncertainty (list), supporting_claim_ids (list), evidence (exact
+  comparison_scope (list), uncertainty (list), supporting_claim_ids (a nonempty list of distinct
+  claim_id values from this paper's claim_units), evidence (exact
   source-block objects), source_kind (text/table/figure), source_label, physical_page (1-based
   PDF page or null), binding_status (text_bound/unresolved/source_conflict). No invented cells
   or values. Bind the raw comparison to its own claims and required conditions, not a
@@ -583,20 +585,15 @@ def model_paper_reading_with_attempts(
         Message(role="user", content=user_prompt),
     ]
     attempts: list[ReaderAttempt] = []
-    last_error = ""
     current_messages = messages
     provider_name = getattr(provider, "name", provider.__class__.__name__)
     response_schema = (paper_reading_response_schema(facts_only=facts_only,
                        source_ids=build_source_index(artifact).source_ids)
                        if getattr(provider, "supports_response_schema", False) else None)
     for attempt_index in (1, 2):
-        try:
-            input_budget = check_reader_input(current_messages, provider, model=model,
-                                             response_schema=response_schema)
-        except ReaderInputError as exc:
-            exc.audit["attempt_index"] = attempt_index
-            exc.reader_attempts = [dataclass_to_dict(attempt) for attempt in attempts]
-            raise
+        input_budget = check_reader_input(
+            current_messages, provider, model=model, response_schema=response_schema,
+        )
         excerpt = ""
         validation_error: AnalysisError | None = None
 
@@ -608,13 +605,14 @@ def model_paper_reading_with_attempts(
                     content, artifact, require_explanation_bindings=True,
                     require_source_references=True,
                     require_method_assertions=response_schema is not None,
+                    allow_partial_results=facts_only,
                 )
             except AnalysisError as error:
                 validation_error = error
                 raise
 
         try:
-            validation = ({"validate_response": parse}
+            validation = ({"validate_response": lambda text: not parse(text).rejected_experiments}
                           if isinstance(provider, CachedLLMProvider) else {})
             if response_schema is None:
                 response = provider.complete(current_messages, model=model, **validation)
@@ -626,7 +624,7 @@ def model_paper_reading_with_attempts(
         except AnalysisError as exc:
             if exc is not validation_error:
                 raise  # Provider failures are not Reader-format repair candidates.
-            last_error = str(exc)
+            last_error = redact_text(str(exc))
             attempts.append(
                 ReaderAttempt(
                     attempt_index=attempt_index,
@@ -638,16 +636,22 @@ def model_paper_reading_with_attempts(
                     input_budget=input_budget,
                 )
             )
+            # Retry prompts may need an excerpt; terminal diagnostics never do.
+            audit = [{**dataclass_to_dict(a), "response_excerpt": ""} for a in attempts]
             if isinstance(exc, (ReaderExplanationError, SourceReferenceError)) or (
                 isinstance(exc, ReaderContextError)
                 and (not exc.format_error or response_schema is not None or attempt_index == 2)
             ):
-                exc.reader_attempts = [dataclass_to_dict(attempt) for attempt in attempts]
+                exc.reader_attempts = audit
                 raise
-            if response_schema is not None:
-                raise AnalysisError(f"Constrained paper reading failed validation: {exc}") from exc
-            if attempt_index == 2:
-                break
+            if response_schema is not None or attempt_index == 2:
+                reason = (
+                    "Constrained paper reading failed validation"
+                    if response_schema is not None else "Paper reading failed after 2 attempts"
+                )
+                failure = AnalysisError(f"{reason}: {last_error}")
+                failure.reader_attempts = audit
+                raise failure from exc
             current_messages = [
                 messages[0],
                 Message(
@@ -665,20 +669,20 @@ def model_paper_reading_with_attempts(
                 attempt_index=attempt_index,
                 provider=provider_name,
                 model=model,
-                status="succeeded",
-                response_excerpt=excerpt,
+                status="partial" if reading.rejected_experiments else "succeeded",
+                error_message="; ".join(reading.rejected_experiments) or None,
+                response_excerpt="" if reading.rejected_experiments else excerpt,
                 input_budget=input_budget,
             )
         )
         return PaperReadingResult(reading=reading, attempts=attempts)
-
-    raise AnalysisError(f"Paper reading failed after 2 attempts: {last_error}")
 
 
 def parse_paper_reading(
     raw_json: str, artifact: Artifact, *, require_explanation_bindings: bool = False,
     require_source_references: bool = False,
     require_method_assertions: bool = False,
+    allow_partial_results: bool = False,
 ) -> PaperReading:
     """Parse a reading; fresh model calls require explicit bindings, old records remain readable."""
 
@@ -714,6 +718,7 @@ def parse_paper_reading(
         _require_explanation_bindings(
             reading_data.get("reader_explanation", {}), claim_unit_data, claim_units,
         )
+    rejected: dict[str, list[str]] = {}
     reading = PaperReading(
         title=str(reading_data.get("title") or artifact.source.title),
         area_context=_parse_area_context(reading_data.get("area_context", {}), artifact),
@@ -765,7 +770,9 @@ def parse_paper_reading(
         experimental_results=parse_experimental_results(
             reading_data.get("experimental_results"), artifact,
             claim_ids={unit.claim_id for unit in claim_units},
+            rejected=rejected if allow_partial_results and claim_units else None,
         ),
+        rejected_experiments=rejected,
         method_flow=parse_method_flow(reading_data.get("method_flow"),
             claim_ids={unit.claim_id for unit in claim_units if unit.claim_kind == "fact"}),
     )
@@ -1816,7 +1823,7 @@ def _parse_claim_units(value: object, artifact: Artifact) -> list[ClaimUnit]:
         if not claim_id:
             claim_id = f"legacy-c{index + 1}"
         if claim_id in seen_claim_ids:
-            raise AnalysisError(f"Paper reading contains duplicate claim_id: {claim_id}")
+            raise AnalysisError(f"Paper reading has duplicate claim_id at claim_units[{index}]")
         seen_claim_ids.add(claim_id)
         evidence = _parse_evidence(item.get("evidence", []), artifact, required=False)
         publishable_default = item.get("publishable_default", True)
