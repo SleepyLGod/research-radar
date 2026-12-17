@@ -284,9 +284,10 @@ In **Papers**, choose **Organize** (or **Reorganize**) and review the confirmati
 the configured reader model and may incur charges. It organizes the topic's saved public deep
 reads, not new search results or PDFs; it does not start research or delivery. Each operation
 uses all saved reports for the selected topic; there is no report/date-range picker yet.
-Automatic/incremental organization is not implemented. Serialized input above 512,000 characters
-is rejected before the model call rather than silently truncated; the previous snapshot remains.
-Long-running topics may reach this limit, and larger-topic use has not been accepted.
+Automatic/incremental organization is not implemented. The development version sends all
+eligible facts and their source passages in one request, grouped by paper version. Local
+token estimates do not block or trim the request. If the model rejects it, the previous
+snapshot remains available. The v0.4 beta still has a 512,000-character input limit.
 
 **Classification** groups papers by the saved AI-proposed facets and supports text/keyword
 filters. One paper can appear in several groups. **Relations** shows saved, typed paper-to-paper
