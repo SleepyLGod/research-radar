@@ -8,9 +8,13 @@ public struct KnowledgeGraphV1: Codable, Equatable, Sendable {
     public let groups: [KnowledgeGroupV1]
     public let papers: [KnowledgePaperV1]
     public let relations: [KnowledgeRelationV1]
+    public let synthesis: [KnowledgeStatementV1]
+    public let openQuestions: [KnowledgeQuestionV1]
+    public var hasSynthesis: Bool { !synthesis.isEmpty || !openQuestions.isEmpty }
     public let references: [KnowledgeReferenceV1]
     private enum CodingKeys: String, CodingKey {
         case snapshotID = "snapshot_id", researchQuestion = "research_question", facets, groups, papers, relations, references
+        case synthesis, openQuestions = "open_questions"
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -21,8 +25,27 @@ public struct KnowledgeGraphV1: Codable, Equatable, Sendable {
         papers = try c.decode([KnowledgePaperV1].self, forKey: .papers)
         // Older zero-relation projections omitted this field. The codec verifies the count.
         relations = try c.decodeIfPresent([KnowledgeRelationV1].self, forKey: .relations) ?? []
+        synthesis = try c.decodeIfPresent([KnowledgeStatementV1].self, forKey: .synthesis) ?? []
+        openQuestions = try c.decodeIfPresent([KnowledgeQuestionV1].self, forKey: .openQuestions) ?? []
         references = try c.decode([KnowledgeReferenceV1].self, forKey: .references)
     }
+}
+
+public enum KnowledgeBasisV1: String, Codable, Sendable { case sourceStatement = "source_statement", synthesis }
+
+public struct KnowledgeStatementV1: Codable, Equatable, Sendable {
+    public let text: String
+    public let detail: String?
+    public let basis: KnowledgeBasisV1
+    public let refIDs: [String]
+    private enum CodingKeys: String, CodingKey { case text, detail, basis, refIDs = "ref_ids" }
+}
+
+public struct KnowledgeQuestionV1: Codable, Equatable, Sendable {
+    public let text: String
+    public let detail: String?
+    public let refIDs: [String]
+    private enum CodingKeys: String, CodingKey { case text, detail, refIDs = "ref_ids" }
 }
 
 public struct KnowledgeRelationV1: Codable, Equatable, Sendable, Identifiable {
@@ -30,7 +53,7 @@ public struct KnowledgeRelationV1: Codable, Equatable, Sendable, Identifiable {
         case sharedProblem = "shared_problem", relatedMechanism = "related_mechanism"
         case differentAssumption = "different_assumption", sharedEvaluation = "shared_evaluation"
     }
-    public enum Basis: String, Codable, Sendable { case sourceStatement = "source_statement", synthesis }
+    public typealias Basis = KnowledgeBasisV1
     public let id: String
     public let source: String
     public let target: String

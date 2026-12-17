@@ -8,7 +8,7 @@ struct PaperLedgerEntry: Equatable {
     let sourceURL: String
     let evidence: Bool
     var reportSHA256: String? = nil
-    var evidenceClaimIndex: Int? = nil
+    var evidencePointer: String? = nil
 }
 
 struct KnowledgeEvidenceTarget {

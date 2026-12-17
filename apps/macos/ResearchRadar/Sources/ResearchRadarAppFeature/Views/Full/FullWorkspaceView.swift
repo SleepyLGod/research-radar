@@ -36,12 +36,9 @@ struct WorkspaceNavigation {
             sourceURL: occurrence.sourceURL, evidence: evidence)
     }
     mutating func openKnowledgeEvidence(_ target: KnowledgeEvidenceTarget) {
-        // The validated knowledge pointer ends in the claim's index within this paper.
-        guard let component = target.reference.jsonPointer.split(separator: "/").last,
-              let claimIndex = Int(component), claimIndex >= 0 else { return }
         openOccurrence(target.occurrence, evidence: true)
         ledgerEntry?.reportSHA256 = target.reference.reportSHA256
-        ledgerEntry?.evidenceClaimIndex = claimIndex
+        ledgerEntry?.evidencePointer = target.reference.jsonPointer
     }
     mutating func leaveReport() {
         showingReport = false

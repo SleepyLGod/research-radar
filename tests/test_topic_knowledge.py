@@ -213,6 +213,22 @@ def test_cross_paper_evidence_cannot_become_a_feature_input(tmp_path: Path) -> N
         build_knowledge_input(tmp_path, "memory", [item])
 
 
+def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
+    materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
+    data = organization(materials.to_payload())
+    data["synthesis"][0]["detail"] = "The selection budget is fixed."
+    question = data["open_questions"][0]
+    question["detail"] = "Compare both methods under the same budget."
+    assert validate_organization(json.dumps(data), materials) == data
+    question["detail"] = " "
+    with pytest.raises(KnowledgeError, match="text"):
+        validate_organization(json.dumps(data), materials)
+    del question["detail"]
+    data["synthesis"][0]["ref_ids"] = ["invented"]
+    with pytest.raises(KnowledgeError, match="reference"):
+        validate_organization(json.dumps(data), materials)
+
+
 def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
     data = organization(materials.to_payload())
@@ -286,8 +302,8 @@ def test_invalid_model_outputs_are_rejected(tmp_path: Path, mutation: str) -> No
         validate_organization(content, materials)
 
 
-@pytest.mark.parametrize("mutation", ["one_side", "self", "invented_kind"])
-def test_relation_requires_both_papers_and_conservative_kind(tmp_path: Path, mutation: str) -> None:
+@pytest.mark.parametrize("mutation", ["one_side", "self", "invented_kind", "duplicate", "distinct"])
+def test_relation_identity_and_evidence(tmp_path: Path, mutation: str) -> None:
     materials = build_knowledge_input(
         tmp_path, "memory", [report(tmp_path, "one"), report(tmp_path, "two", version="v2")]
     )
@@ -307,8 +323,15 @@ def test_relation_requires_both_papers_and_conservative_kind(tmp_path: Path, mut
         data["relations"][0]["ref_ids"] = a["ref_ids"]
     elif mutation == "self":
         data["relations"][0]["target"] = a["paper_key"]
-    else:
+    elif mutation == "invented_kind":
         data["relations"][0]["kind"] = "outperforms"
+    else:
+        second = {**data["relations"][0], "source": b["paper_key"], "target": a["paper_key"]}
+        data["relations"].append(second)
+        if mutation == "distinct":
+            second["reason"] = "Both study errors after retrieval."
+            assert validate_organization(json.dumps(data), materials) == data
+            return
     with pytest.raises(KnowledgeError):
         validate_organization(json.dumps(data), materials)
 
@@ -503,6 +526,32 @@ def test_title_only_sources_do_not_generate_analyzed_papers(tmp_path: Path) -> N
     materials = build_knowledge_input(tmp_path, "memory", [item])
     assert len(materials.papers) == 1
     assert all("Unopened" not in p["title"] for p in materials.papers)
+
+
+def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Path) -> None:
+    first = report(tmp_path, "first")
+    second = report(tmp_path, "second", version="v2")
+    passage = {
+        "source_url": "https://arxiv.org/abs/2601.01234",
+        "quote": "We use a fixed budget.",
+        "location": "p. 1",
+    }
+    claims = [
+        {"text": "A fixed budget.", "evidence": [passage]},
+        {"text": "Budget constraints.", "evidence": [{**passage, "location": "p. 2"}, passage]},
+    ]
+    change_entry(first, {"claims": claims})
+    change_entry(second, {"claims": claims[:1]})
+    provider = OfflineProvider()
+    result = run(tmp_path, [first, second], provider)
+    request = json.loads(provider.messages[1].content)
+    excerpts = request["excerpts"]
+    a, b, c = request["references"]
+    assert len(excerpts) == 3
+    assert a["excerpt_ids"][0] == b["excerpt_ids"][1] != c["excerpt_ids"][0]
+    for ref in request["references"]:
+        ref["evidence"] = [excerpts[key] for key in ref.pop("excerpt_ids")]
+    assert request["references"] == result.snapshot["inputs"]["references"]
 
 
 def test_input_size_limit_fails_before_model_without_truncating_material(tmp_path: Path) -> None:

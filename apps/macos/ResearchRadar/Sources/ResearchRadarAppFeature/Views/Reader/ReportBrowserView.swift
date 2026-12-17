@@ -139,8 +139,12 @@ struct ReportBrowserView: View {
 
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
         let isPaper = browser.selectedPaper != nil
-        let exitsReport = browser.page == .overview || (isPaper && (report.isPaper || previewIndex != nil))
-        let exitKey = fromOverview ? "action.back_overview" : ledgerEntry == nil ? "action.back_reports" : "ledger.back"
+        let fromKnowledge = ledgerEntry?.evidencePointer != nil
+        let exitsReport = browser.page == .overview || (isPaper && (report.isPaper || previewIndex != nil || fromKnowledge))
+        let exitKey: String
+        if fromKnowledge { exitKey = "action.back" }
+        else if fromOverview { exitKey = "action.back_overview" }
+        else { exitKey = ledgerEntry == nil ? "action.back_reports" : "ledger.back" }
         let backTitle = localization.text(exitsReport ? exitKey : "paper.back")
         let fullReportTitle = localization.text(report.isPaper ? "paper.full_reading" : "paper.full_report")
         return HStack(spacing: 10) {

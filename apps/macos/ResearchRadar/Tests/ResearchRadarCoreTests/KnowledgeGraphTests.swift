@@ -8,6 +8,35 @@ import Testing
         let result = try EngineProtocolCodec.decodeResult(data)
         #expect(try EngineProtocolCodec.decodeResult(EngineProtocolCodec.encode(result)) == result)
         #expect(result.knowledge?.current?.paperCount == 2)
+        #expect(result.knowledge?.graph?.hasSynthesis == false)
+    }
+
+    @Test func topicInsightsUseSnapshotReferencesWithoutRequiringAnEdge() throws {
+        var result = try #require(JSONSerialization.jsonObject(with: graphFixture()) as? [String: Any])
+        var knowledge = try #require(result["knowledge"] as? [String: Any])
+        var graph = try #require(knowledge["graph"] as? [String: Any])
+        let refs = try #require(graph["references"] as? [[String: Any]])
+        let ids = refs.compactMap { $0["ref_id"] as? String }
+        var finding: [String: Any] = ["text": "Different tasks.", "basis": "synthesis", "ref_ids": ids]
+        func decode(_ questions: [String]) throws -> EngineResultV1 {
+            graph["synthesis"] = [finding]
+            graph["open_questions"] = [["text": "What would change?", "detail": "Hold inputs fixed.", "ref_ids": questions]]
+            knowledge["graph"] = graph
+            result["knowledge"] = knowledge
+            return try EngineProtocolCodec.decodeResult(JSONSerialization.data(withJSONObject: result))
+        }
+        #expect(try decode([ids[0]]).knowledge?.graph?.synthesis.first?.detail == nil)
+        finding["detail"] = "Only one task requires an action."
+        let decoded = try decode([ids[0]])
+        #expect(decoded.knowledge?.graph?.synthesis.first?.detail == "Only one task requires an action.")
+        #expect(decoded.knowledge?.graph?.openQuestions.first?.detail == "Hold inputs fixed.")
+        #expect(decoded.knowledge?.graph?.synthesis.first?.refIDs == ids)
+        #expect(decoded.knowledge?.graph?.openQuestions.first?.refIDs == [ids[0]])
+        #expect(try EngineProtocolCodec.decodeResult(EngineProtocolCodec.encode(decoded)) == decoded)
+        #expect(throws: EngineProtocolError.self) { try decode([String(repeating: "0", count: 64)]) }
+        #expect(throws: EngineProtocolError.self) { try decode([ids[0], ids[0]]) }
+        finding["detail"] = " "
+        #expect(throws: EngineProtocolError.self) { try decode([ids[0]]) }
     }
 
     @Test(arguments: ["snapshot", "unknown_ref", "cross_paper", "duplicate_paper", "unsafe_url", "unknown_field", "count", "pointer"])

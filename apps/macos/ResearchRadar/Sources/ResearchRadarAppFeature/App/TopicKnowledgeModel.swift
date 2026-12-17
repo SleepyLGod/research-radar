@@ -31,10 +31,11 @@ import ResearchRadarCore
 
     func accept(_ value: TopicKnowledgeV1) {
         requests[value.topicID] = UUID()
+        let previous = values[value.topicID]
         values[value.topicID] = value
         errors[value.topicID] = nil
         loading.remove(value.topicID)
-        reconcileSelection(topicID: value.topicID)
+        reconcileSelection(topicID: value.topicID, previous: previous)
     }
 
     func load(topicID: String, fetch: (String) async throws -> TopicKnowledgeV1) async {
@@ -55,6 +56,10 @@ import ResearchRadarCore
 
     func setGraphMode(_ mode: KnowledgeGraphSelection.Mode, topicID: String) {
         selections[topicID, default: .init()].mode = mode
+    }
+    func rememberSynthesis(_ position: SynthesisPosition, topicID: String, snapshotID: String) {
+        guard graph(for: topicID)?.snapshotID == snapshotID else { return }
+        selections[topicID, default: .init()].synthesisPosition = position
     }
     func selectFacet(_ id: String?, topicID: String) {
         guard id == nil || graph(for: topicID)?.facets.contains(where: { $0.id == id }) == true else { return }
@@ -92,10 +97,6 @@ import ResearchRadarCore
         let ids = Set(visibleRelationPapers(for: topicID).map(\.id))
         let kinds = graphSelection(for: topicID).relationKinds
         return graph(for: topicID)?.relations.filter { kinds.contains($0.kind) && ids.contains($0.source) && ids.contains($0.target) } ?? []
-    }
-    func relationReferences(_ relation: KnowledgeRelationV1, paperKey: String, topicID: String) -> [KnowledgeReferenceV1] {
-        guard [relation.source, relation.target].contains(paperKey) else { return [] }
-        return graph(for: topicID)?.references.filter { $0.paperKey == paperKey && relation.refIDs.contains($0.id) } ?? []
     }
     func clearGraphFilters(topicID: String) {
         selections[topicID, default: .init()].query = ""
@@ -140,9 +141,18 @@ import ResearchRadarCore
         return Set((graph(for: topicID)?.papers ?? []).map(\.id)).subtracting(grouped)
     }
 
-    private func reconcileSelection(topicID: String) {
+    private func reconcileSelection(topicID: String, previous: TopicKnowledgeV1?) {
         guard let graph = graph(for: topicID) else { selections[topicID] = .init(); return }
         var state = graphSelection(for: topicID)
+        if previous == nil {
+            state.mode = graph.hasSynthesis ? .synthesis : .classification
+        } else if previous?.graph == nil {
+            // The first background organization finished while the ledger was open.
+            state.mode = .ledger
+        } else if state.mode == .synthesis && !graph.hasSynthesis {
+            state.mode = .classification
+        }
+        if graph.snapshotID != previous?.graph?.snapshotID { state.synthesisPosition = .init() }
         if !graph.facets.contains(where: { $0.id == state.facetID }) { state.facetID = graph.facets.first?.id; state.groupID = nil }
         if !graph.groups.contains(where: { $0.id == state.groupID && $0.facetID == state.facetID }) { state.groupID = nil }
         if !graph.papers.contains(where: { $0.id == state.paperKey }) { state.paperKey = nil }
@@ -157,8 +167,9 @@ import ResearchRadarCore
 }
 
 struct KnowledgeGraphSelection {
-    enum Mode: Hashable { case relations, classification, ledger }
+    enum Mode: Hashable { case synthesis, relations, classification, ledger }
     var mode = Mode.classification
+    var synthesisPosition = SynthesisPosition()
     var facetID: String?
     var groupID: String?
     var paperKey: String?

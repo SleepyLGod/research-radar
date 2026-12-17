@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:2"
+PROMPT_VERSION = "topic-knowledge:6"
 MAX_INPUT_CHARS = 512_000
 MAX_RESPONSE_CHARS = 1_048_576
 
@@ -62,10 +62,25 @@ Keep each reason focused on the concrete connection and its necessary qualificat
 infer support, contradiction, causation or superiority from similarity, shared groups or scores
 measured under different protocols. Do not turn missing coverage into a negative finding.
 
+Write for a colleague who hasn't read the papers. Only text is visible at first.
+- In synthesis, answer research_question. If it names a broad topic, focus on what the
+  evidence changes about how to study it. Prefer insights that emerge from reading papers
+  together: what does one reveal or qualify about the other that matters for interpreting
+  a result or designing an experiment? If the connection adds nothing, keep a useful
+  standalone finding instead. A shared term or benchmark alone is not an insight.
+  State the takeaway once in plain language in text, including any condition that changes
+  it. Use detail for the concrete evidence, what each paper contributes and the limits
+  of the comparison.
+- In open_questions, ask directly in text what these papers leave unresolved. Use detail
+  for a useful way to test it, not a reported finding or a claim about the whole field.
+Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
+
 Evidence selection:
-- For every factual clause in a keyword, feature, membership reason, relation or synthesis,
-  attach the supplied ref_ids that actually support that clause, not merely nearby or
-  topically related material. An existing ID or a citation from each paper is not sufficient.
+- Each reference's excerpt_ids point to its original passages in excerpts. Read them
+  with that fact and cite the reference's ref_id, not the excerpt IDs.
+- Cite supplied ref_ids for each factual clause, including the premises of open questions.
+  A real ID, a nearby passage or a citation from each paper is not enough: the cited
+  material must support the specific statement.
 - Use the smallest sufficient reference set; do not attach a paper's entire reference list
   as a substitute for precise support. A compound reason may need several refs. If a clause
   lacks support, shorten or omit it rather than invent a fact, quote or reference.
@@ -77,8 +92,6 @@ Evidence selection:
   distinct. Mark an inferred cross-paper connection as synthesis, not an independently verified
   source_statement. Preserve each cited statement's numbers, conditions and uncertainty.
 
-Synthesis is bounded by the supplied material, not the whole literature. Keep open questions
-separate from findings; do not call an unanswered question a field-wide research gap.
 Do not output coordinates, HTML, confidence scores, secrets, paths or invented source IDs.
 Return exactly one JSON object, no Markdown, duplicate keys or additional fields.
 All six top-level arrays are required. Include each supplied paper_key exactly once.
@@ -98,10 +111,31 @@ Schema (examples describe shapes, not required content or array lengths):
   "relations": [{"source":"INPUT_KEY", "target":"OTHER_KEY", "kind":"shared_problem",
     "basis":"synthesis", "reason":"Common question and important difference",
     "ref_ids":["INPUT_REF", "OTHER_REF"]}],
-  "synthesis": [{"text":"Bounded understanding", "basis":"synthesis", "ref_ids":["INPUT_REF"]}],
-  "open_questions": [{"text":"What the materials leave unanswered?", "ref_ids":["INPUT_REF"]}]
+  "synthesis": [{"text":"Bounded answer", "detail":"Evidence and limits",
+    "basis":"synthesis", "ref_ids":["INPUT_REF"]}],
+  "open_questions": [{"text":"Unresolved question?", "detail":"Proposed comparison",
+    "ref_ids":["INPUT_REF"]}]
 }
 """
+
+
+def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
+    """Share identical passages within a paper version only in the model request."""
+    ids: dict[tuple[str, str, str, str], str] = {}
+    excerpts = {}
+    references = []
+    for ref in materials.references:
+        fact = ref.copy()
+        excerpt_ids = []
+        for item in fact.pop("evidence"):
+            key = (ref["paper_key"], item["source_url"], item["location"], item["quote"])
+            if key not in ids:
+                ids[key] = f"e{len(ids) + 1}"
+                excerpts[ids[key]] = item
+            excerpt_ids.append(ids[key])
+        fact["excerpt_ids"] = excerpt_ids
+        references.append(fact)
+    return {**materials.to_payload(), "references": references, "excerpts": excerpts}
 
 
 def organization_messages(
@@ -115,11 +149,11 @@ def organization_messages(
         raise KnowledgeError("Knowledge language must be zh or en.")
     _text(research_question)
     payload = {
-        **materials.to_payload(),
+        **_model_payload(materials),
         "research_question": research_question,
         "language": language,
     }
-    content = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    content = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     if len(content) > MAX_INPUT_CHARS:
         raise KnowledgeError("Knowledge input exceeds the safe request size; narrow the scope.")
     return [Message("system", _INSTRUCTIONS), Message("user", content)]
@@ -134,6 +168,12 @@ def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, 
     except (ValueError, RecursionError) as exc:
         raise KnowledgeError("Knowledge response must be a strict JSON object.") from exc
     return validate_organization_value(value, materials)
+
+
+def relation_key(relation: dict[str, Any]) -> tuple[str, str, str, str]:
+    """An undirected paper pair can share several distinct reasons of the same kind."""
+    a, b = sorted((relation["source"], relation["target"]))
+    return a, b, relation["kind"], relation["reason"]
 
 
 def validate_organization_value(value: object, materials: KnowledgeInput) -> dict[str, Any]:
@@ -208,22 +248,25 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
                 "different_assumption",
                 "shared_evaluation",
             }
-            or (min(a, b), max(a, b), kind) in relations
         ):
             raise KnowledgeError("Knowledge relation has invalid endpoints or kind.")
-        relations.add((min(a, b), max(a, b), kind))
         _basis(relation["basis"])
         _text(relation["reason"])
         _references(relation["ref_ids"], refs, {a, b}, require_all=True)
-    for statement in _list(data["synthesis"]):
-        statement = _object(statement, {"text", "basis", "ref_ids"})
-        _text(statement["text"])
-        _basis(statement["basis"])
-        _references(statement["ref_ids"], refs, paper_keys)
-    for question in _list(data["open_questions"]):
-        question = _object(question, {"text", "ref_ids"})
-        _text(question["text"])
-        _references(question["ref_ids"], refs, paper_keys)
+        key = relation_key(relation)
+        if key in relations:
+            raise KnowledgeError("Duplicate knowledge relation.")
+        relations.add(key)
+    for section in ("synthesis", "open_questions"):
+        keys = {"text", "basis", "ref_ids"} if section == "synthesis" else {"text", "ref_ids"}
+        for item in _list(data[section]):
+            item = _object(item, keys, optional={"detail"})
+            _text(item["text"])
+            if "detail" in item:
+                _text(item["detail"])
+            if section == "synthesis":
+                _basis(item["basis"])
+            _references(item["ref_ids"], refs, paper_keys)
     return data
 
 
@@ -247,8 +290,10 @@ def _references(
         raise KnowledgeError("Knowledge relation needs references from both endpoints.")
 
 
-def _object(value: object, keys: set[str]) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != keys:
+def _object(
+    value: object, keys: set[str], *, optional: set[str] | frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    if not isinstance(value, dict) or value.keys() - optional != keys:
         raise KnowledgeError("Knowledge object has missing or unknown fields.")
     return value
 

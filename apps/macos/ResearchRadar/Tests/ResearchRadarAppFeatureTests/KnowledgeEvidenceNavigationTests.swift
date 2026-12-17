@@ -7,6 +7,26 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeEvidenceNavigationTests {
+    @Test func localEvidenceRequiresTheFullPDFDigestWithoutExposingALink() async throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let prefix = "urn:sha256:" + String(repeating: "a", count: 63)
+        let report = fixture.report
+        try paperDraft(link: prefix + "0").write(to: URL(fileURLWithPath: report.articleDraftPath))
+        let browser = ReportBrowserModel()
+        await browser.load(report: report, workspaceRoot: fixture.workspaceRoot)
+        let pointer = "/sections/0/metadata/deep_reads/0/claims/0"
+        browser.openLedgerEntry(.init(reportID: report.id, paperIndex: 0,
+            sourceURL: prefix + "1", evidence: true, evidencePointer: pointer))
+        #expect(browser.evidence == nil)
+        browser.openLedgerEntry(.init(reportID: report.id, paperIndex: 0,
+            sourceURL: prefix + "0", evidence: true, evidencePointer: pointer))
+        let target = try #require(browser.evidence)
+        #expect(target.claimIndex == 0)
+        #expect(target.paper.sourceURL == nil)
+        #expect(target.paper.claims[0].evidence[0].url == nil)
+    }
+
     @Test(arguments: [0, 1])
     func exactClaimSurvivesPaperLocalPointerAndNavigationReset(claim: Int) async throws {
         let fixture = try ReaderFixture()
@@ -37,8 +57,31 @@ import Testing
         #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == nil)
     }
 
-    @Test(arguments: [-1, 1, Int.max])
-    func invalidClaimDoesNotFallBackToTheWrongEvidence(index: Int) async throws {
+    @Test func repeatedReadingUsesTheReferencedSectionNotTheFirstLedgerOccurrence() async throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let report = fixture.report, url = "https://example.org/paper"
+        let sections = ["Different claim", "Saved claim 0"].map { text in
+            ["metadata": ["kind": "deep_reads", "deep_reads": [
+                ["title": "Paper", "source": ["url": url, "version": "v2"],
+                 "claims": [["text": text, "evidence": [["source_url": url, "quote": "Original quote 0", "location": "Page 1"]]]]]
+            ]] as [String: Any]]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["topic_id": report.topicID, "sections": sections])
+        try data.write(to: URL(fileURLWithPath: report.articleDraftPath))
+        let reference = try evidenceReference(report: report, data: data, claim: 0, section: 1)
+        let occurrence = PaperOccurrenceV1(occurrenceID: "first", reportID: report.id,
+            reportDate: report.reportDate, version: "v2", sourceURL: url, title: "Paper", paperIndex: 0)
+        var navigation = WorkspaceNavigation()
+        navigation.openKnowledgeEvidence(.init(occurrence: occurrence, reference: reference))
+        let browser = ReportBrowserModel()
+        await browser.load(report: report, workspaceRoot: fixture.workspaceRoot, expectedSHA256: reference.reportSHA256)
+        browser.openLedgerEntry(try #require(navigation.ledgerEntry))
+        #expect(browser.evidence?.paper.claims.first?.text == reference.text)
+    }
+
+    @Test(arguments: ["/sections/1/metadata/deep_reads/0/claims/0", "/sections/0/metadata/deep_reads/0/claims/1"])
+    func invalidPointerDoesNotFallBackToTheWrongEvidence(pointer: String) async throws {
         let fixture = try ReaderFixture()
         defer { task3Trash(fixture.workspaceRoot) }
         let report = fixture.report
@@ -46,7 +89,7 @@ import Testing
         let browser = ReportBrowserModel()
         await browser.load(report: report, workspaceRoot: fixture.workspaceRoot)
         browser.openLedgerEntry(.init(reportID: report.id, paperIndex: 0,
-            sourceURL: "https://example.org/paper", evidence: true, evidenceClaimIndex: index))
+            sourceURL: "https://example.org/paper", evidence: true, evidencePointer: pointer))
         #expect(browser.page == .overview && browser.evidence == nil)
     }
 
@@ -138,12 +181,12 @@ import Testing
     }
 }
 
-private func evidenceReference(report: ReportRecordV1, data: Data, claim: Int) throws -> KnowledgeReferenceV1 {
+private func evidenceReference(report: ReportRecordV1, data: Data, claim: Int, section: Int = 0) throws -> KnowledgeReferenceV1 {
     let value: [String: Any] = [
         "ref_id": String(repeating: "a", count: 64), "paper_key": String(repeating: "b", count: 64),
         "report_id": report.id.uuidString.lowercased(), "report_date": report.reportDate,
         "report_sha256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-        "json_pointer": "/sections/0/metadata/deep_reads/0/claims/\(claim)", "text": "Saved claim \(claim)",
+        "json_pointer": "/sections/\(section)/metadata/deep_reads/0/claims/\(claim)", "text": "Saved claim \(claim)",
         "evidence": [["source_url": "https://example.org/paper", "quote": "Original quote \(claim)", "location": "Page \(claim + 1)"]]
     ]
     return try JSONDecoder().decode(KnowledgeReferenceV1.self, from: JSONSerialization.data(withJSONObject: value))

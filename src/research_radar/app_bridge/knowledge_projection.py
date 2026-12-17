@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from research_radar.analysis.knowledge_inputs import fingerprint
+from research_radar.analysis.topic_knowledge import relation_key
 
 
 def knowledge_summary(snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -37,6 +38,8 @@ def project_knowledge(topic_id: str, snapshot: dict[str, Any] | None) -> dict[st
         "graph": {
             "snapshot_id": snapshot["snapshot_id"],
             "research_question": snapshot["research_question"],
+            "synthesis": organization["synthesis"],
+            "open_questions": organization["open_questions"],
             "facets": organization["facets"],
             "groups": [
                 {
@@ -57,16 +60,7 @@ def project_knowledge(topic_id: str, snapshot: dict[str, Any] | None) -> dict[st
                 for paper in organization["papers"]
             ],
             "relations": [
-                {
-                    "id": fingerprint(
-                        [
-                            "knowledge-relation:1",
-                            *sorted([relation["source"], relation["target"]]),
-                            relation["kind"],
-                        ]
-                    ),
-                    **relation,
-                }
+                {"id": fingerprint(["knowledge-relation:2", *relation_key(relation)]), **relation}
                 for relation in organization["relations"]
             ],
             "references": [

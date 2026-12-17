@@ -6,6 +6,36 @@ import ResearchRadarCore
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeGraphPresentationTests {
+    @Test func synthesisDoesNotDependOnRelationsAndRespectsReadingState() throws {
+        var object = try #require(JSONSerialization.jsonObject(with: sampleData()) as? [String: Any])
+        var value = try #require(object["knowledge"] as? [String: Any])
+        var graph = try #require(value["graph"] as? [String: Any])
+        let refs = try #require(graph["references"] as? [[String: Any]])
+        let id = try #require(refs.first?["ref_id"] as? String)
+        graph["open_questions"] = [["text": "Does this transfer?", "ref_ids": [id]] as [String: Any]]
+        value["graph"] = graph; object["knowledge"] = value
+        let snapshot = try #require(EngineProtocolCodec.decodeResult(JSONSerialization.data(withJSONObject: object)).knowledge)
+        let model = TopicKnowledgeModel(), original = try sample()
+        model.accept(snapshot)
+        #expect(model.graphSelection(for: "memory").mode == .synthesis)
+        model.setGraphQuery("no results", topicID: "memory")
+        #expect(model.visibleGraphPapers(for: "memory").isEmpty)
+        #expect(model.graph(for: "memory")?.openQuestions.first?.refIDs == [id])
+        let snapshotID = try #require(snapshot.graph?.snapshotID)
+        model.rememberSynthesis(.init(offset: 180), topicID: "memory", snapshotID: snapshotID)
+        model.accept(snapshot)
+        #expect(model.graphSelection(for: "memory").synthesisPosition.offset == 180)
+        #expect(model.graphSelection(for: "other").synthesisPosition.offset == 0)
+        model.accept(original)
+        #expect(model.graphSelection(for: "memory").mode == .classification)
+        model.setGraphMode(.relations, topicID: "memory")
+        model.accept(snapshot)
+        #expect(model.graphSelection(for: "memory").mode == .relations)
+        model.accept(.init(topicID: "memory", current: nil))
+        model.accept(snapshot)
+        #expect(model.graphSelection(for: "memory").mode == .ledger)
+    }
+
     @Test func multiLabelGroupsKeepOnePaperAndKeywordFiltersDoNotInventEdges() throws {
         let model = TopicKnowledgeModel()
         let value = try sample()

@@ -4,10 +4,19 @@ import Foundation
 enum KnowledgeGraphValidation {
     static func validate(_ data: Data, summary: KnowledgeSummaryV1) throws {
         let object = try JSONSerialization.jsonObject(with: data)
-        guard let dictionary = object as? [String: Any] else { throw EngineProtocolError.invalidValue }
         let base: Set<String> = ["snapshot_id", "research_question", "facets", "groups", "papers", "references"]
-        let graph = try exact(object, dictionary.keys.contains("relations") ? base.union(["relations"]) : base)
-        if dictionary.keys.contains("relations") {
+        let optional: Set<String> = ["relations", "synthesis", "open_questions"]
+        let graph = try exact(object, base, optional: optional)
+        for section in ["synthesis", "open_questions"] where graph[section] != nil {
+            let keys: Set<String> = section == "synthesis" ? ["text", "basis", "ref_ids"] : ["text", "ref_ids"]
+            for entry in try array(graph[section]) {
+                let item = try exact(entry, keys, optional: ["detail"])
+                if let detail = item["detail"] {
+                    guard let detail = detail as? String, text(detail) else { throw EngineProtocolError.invalidValue }
+                }
+            }
+        }
+        if graph["relations"] != nil {
             for relation in try array(graph["relations"]) {
                 _ = try exact(relation, ["id", "source", "target", "kind", "basis", "reason", "ref_ids"])
             }
@@ -85,25 +94,37 @@ enum KnowledgeGraphValidation {
                 try references(member.refIDs, owner: member.paperKey, in: refs)
             }
         }
-        var pairs = Set<[String]>()
+        for statement in graph.synthesis {
+            guard text(statement.text) else { throw EngineProtocolError.invalidValue }
+            try references(statement.refIDs, in: refs)
+        }
+        for question in graph.openQuestions {
+            guard text(question.text) else { throw EngineProtocolError.invalidValue }
+            try references(question.refIDs, in: refs)
+        }
+        var relationKeys = Set<[String]>()
         for relation in graph.relations {
             let endpoints: Set<String> = [relation.source, relation.target]
-            let pair = endpoints.sorted() + [relation.kind.rawValue]
+            let key = endpoints.sorted() + [relation.kind.rawValue, relation.reason]
             guard digest(relation.id), endpoints.count == 2, endpoints.isSubset(of: paperKeys),
                   text(relation.reason), unique(relation.refIDs),
                   relation.refIDs.allSatisfy({ refs[$0] != nil }),
                   Set(relation.refIDs.compactMap { refs[$0]?.paperKey }) == endpoints,
-                  pairs.insert(pair).inserted
+                  relationKeys.insert(key).inserted
             else { throw EngineProtocolError.invalidValue }
         }
     }
 
-    private static func references(_ ids: [String], owner: String, in refs: [String: KnowledgeReferenceV1]) throws {
-        guard !ids.isEmpty, unique(ids), ids.allSatisfy({ refs[$0]?.paperKey == owner })
-        else { throw EngineProtocolError.invalidValue }
+    private static func references(_ ids: [String], owner: String? = nil, in refs: [String: KnowledgeReferenceV1]) throws {
+        guard !ids.isEmpty, unique(ids) else { throw EngineProtocolError.invalidValue }
+        for id in ids {
+            guard let ref = refs[id], owner == nil || ref.paperKey == owner else { throw EngineProtocolError.invalidValue }
+        }
     }
-    private static func exact(_ value: Any?, _ keys: Set<String>) throws -> [String: Any] {
-        guard let object = value as? [String: Any], Set(object.keys) == keys else { throw EngineProtocolError.unexpectedFields }
+    private static func exact(_ value: Any?, _ keys: Set<String>, optional: Set<String> = []) throws -> [String: Any] {
+        guard let object = value as? [String: Any], Set(object.keys).subtracting(optional) == keys else {
+            throw EngineProtocolError.unexpectedFields
+        }
         return object
     }
     private static func array(_ value: Any?) throws -> [Any] {

@@ -519,6 +519,12 @@
 "knowledge.groups" = "groups";
 "knowledge.relations" = "relations";
 "graph.view" = "Paper view";
+"graph.synthesis" = "Research synthesis";
+"graph.research_question" = "Research question";
+"graph.findings" = "Research judgments";
+"graph.open_questions" = "Open questions";
+"graph.analysis" = "Analysis";
+"graph.proposed_test" = "How to test";
 "graph.classification" = "Classification";
 "graph.ledger" = "Ledger";
 "graph.facet" = "Organize by";

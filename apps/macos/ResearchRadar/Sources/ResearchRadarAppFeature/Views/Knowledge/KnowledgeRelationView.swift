@@ -71,6 +71,7 @@ private struct KnowledgeRelationDetailView: View {
     let close: () -> Void
 
     var body: some View {
+        let references = graph.referencesByPaper(for: relation.refIDs)
         VStack(spacing: 0) {
             HStack {
                 Text(localization.text("graph.relation_details")).foregroundStyle(.secondary)
@@ -101,10 +102,8 @@ private struct KnowledgeRelationDetailView: View {
                             if let version = paper.version {
                                 Text(version).font(.radar(12)).foregroundStyle(.secondary)
                             }
-                            KnowledgeReferencesView(ids: graph.references.filter {
-                                $0.paperKey == id && relation.refIDs.contains($0.id)
-                            }.map(\.id), graph: graph, localization: localization,
-                                initiallyExpanded: true, availableReferences: availableReferences, openEvidence: openEvidence)
+                            KnowledgeReferencesView(references: references[id] ?? [],
+                                localization: localization, expanded: true, availableReferences: availableReferences, openEvidence: openEvidence)
                         }
                     }
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)

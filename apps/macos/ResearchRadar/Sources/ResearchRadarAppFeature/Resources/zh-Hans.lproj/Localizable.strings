@@ -519,7 +519,13 @@
 "knowledge.groups" = "个分类";
 "knowledge.relations" = "条关联";
 "graph.view" = "论文视图";
-"graph.classification" = "分类图";
+"graph.synthesis" = "研究综述";
+"graph.research_question" = "研究问题";
+"graph.findings" = "综合研究判断";
+"graph.open_questions" = "待验证问题";
+"graph.analysis" = "详细分析";
+"graph.proposed_test" = "如何验证";
+"graph.classification" = "分类浏览";
 "graph.ledger" = "论文账本";
 "graph.facet" = "分类维度";
 "graph.groups" = "分组";
@@ -539,7 +545,7 @@
 "graph.basis.unknown" = "材料未覆盖";
 "graph.evidence" = "已保存的证据";
 "graph.filter_group" = "只看此分类";
-"graph.relations" = "关系图";
+"graph.relations" = "关系图谱";
 "action.close" = "关闭";
 "graph.relation_details" = "关系与出处";
 "graph.relation_kind.shared_problem" = "共同问题";

@@ -11,8 +11,7 @@ import Testing
         let knowledge = try #require(object["knowledge"] as? [String: Any])
         let graph = try #require(knowledge["graph"] as? [String: Any])
         let relations = try #require(graph["relations"] as? [[String: Any]])
-        #expect(relations.count == 1)
-        #expect(relations[0]["reason"] as? String == "Offline relation fixture; not a research conclusion.")
+        #expect(relations.compactMap { $0["reason"] as? String } == ["Memory selection.", "Evidence use."])
         #expect(decoded.knowledge?.graph?.references.map { $0.evidence[0].quote } == [
             "Original source quote A.", "Original source quote B."])
     }
@@ -31,12 +30,8 @@ import Testing
         case "unknown_ref": relations[0]["ref_ids"] = [String(repeating: "0", count: 64)]
         case "one_sided": relations[0]["ref_ids"] = [String(repeating: "7", count: 64)]
         case "duplicate":
-            var second = relations[0]
-            second["id"] = String(repeating: "c", count: 64)
-            second["source"] = relations[0]["target"]; second["target"] = relations[0]["source"]
-            relations.append(second)
-            var summary = try #require(knowledge["current"] as? [String: Any])
-            summary["relation_count"] = 2; knowledge["current"] = summary
+            relations[1]["reason"] = relations[0]["reason"]
+            relations[1]["source"] = relations[0]["target"]; relations[1]["target"] = relations[0]["source"]
         case "count": relations = []
         case "unknown_field": relations[0]["api_key"] = "not-a-key"
         default: Issue.record("Unknown test mutation")
@@ -68,14 +63,18 @@ func relationFixtureData() throws -> Data {
     var knowledge = try #require(object["knowledge"] as? [String: Any])
     var graph = try #require(knowledge["graph"] as? [String: Any])
     var summary = try #require(knowledge["current"] as? [String: Any])
-    summary["relation_count"] = 1; knowledge["current"] = summary
-    graph["relations"] = [[
-        "id": String(repeating: "a", count: 64),
+    summary["relation_count"] = 2; knowledge["current"] = summary
+    let relation: [String: Any] = [
         "source": String(repeating: "3", count: 64), "target": String(repeating: "4", count: 64),
         "kind": "shared_problem", "basis": "synthesis",
-        "reason": "Offline relation fixture; not a research conclusion.",
         "ref_ids": [String(repeating: "7", count: 64), String(repeating: "8", count: 64)]
-    ]]
+    ]
+    graph["relations"] = [("a", "Memory selection."), ("c", "Evidence use.")].map { id, reason in
+        var edge = relation
+        edge["id"] = String(repeating: id, count: 64)
+        edge["reason"] = reason
+        return edge
+    }
     knowledge["graph"] = graph; object["knowledge"] = knowledge
     return try JSONSerialization.data(withJSONObject: object)
 }

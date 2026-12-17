@@ -10,6 +10,13 @@ struct ReportContents: Sendable {
         let version: String?
         private let url: String?
         var sourceURL: URL? { ReportContents.safeURL(url) }
+
+        func matches(_ reference: String) -> Bool {
+            // A local PDF has a stable identity, but no external link.
+            if PaperReference.isLocal(reference) { return url == reference }
+            guard let sourceURL else { return false }
+            return sourceURL == URL(string: reference)
+        }
     }
 
     struct Evidence: Decodable, Sendable {
@@ -91,10 +98,12 @@ struct ReportContents: Sendable {
 
     struct Paper: Identifiable, Sendable {
         let id: Int
+        let claimsPath: String
         let title: String
         let summary: String
-        let sourceURL: URL?
-        let version: String?
+        let source: Source?
+        var sourceURL: URL? { source?.sourceURL }
+        var version: String? { source?.version }
         let paragraphs: [Paragraph]
         let claims: [Claim]
         let figures: [Figure]
@@ -118,9 +127,14 @@ struct ReportContents: Sendable {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let draft = try decoder.decode(Draft.self, from: data)
         guard draft.topicId == topicID else { throw ReportReaderPolicy.Failure.invalidReport }
-        let entries = draft.sections.filter { $0.metadata?.kind == "deep_reads" }
-            .flatMap { $0.metadata?.deepReads ?? [] }
-        let papers = entries.enumerated().compactMap { index, entry -> Paper? in
+        let entries = draft.sections.enumerated().filter { $0.element.metadata?.kind == "deep_reads" }
+            .flatMap { section, item in
+                (item.metadata?.deepReads ?? []).enumerated().map { offset, entry in
+                    ("/sections/\(section)/metadata/deep_reads/\(offset)/claims", entry)
+                }
+            }
+        let papers = entries.enumerated().compactMap { index, reading -> Paper? in
+            let (claimsPath, entry) = reading
             guard !entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   !entry.claims.isEmpty, entry.claims.allSatisfy({ !$0.text.isEmpty }) else { return nil }
             let explanation = (entry.readerExplanation ?? [:]).compactMapValues(nonempty)
@@ -168,9 +182,9 @@ struct ReportContents: Sendable {
                 }
                 return Paragraph(key: key, text: text, blocks: blocks)
             }
-            return Paper(id: index, title: entry.title,
+            return Paper(id: index, claimsPath: claimsPath, title: entry.title,
                 summary: explanation["core_thesis"] ?? nonempty(entry.essence) ?? entry.claims[0].text,
-                sourceURL: entry.source?.sourceURL, version: entry.source?.version,
+                source: entry.source,
                 paragraphs: paragraphs, claims: entry.claims,
                 figures: (entry.figures ?? []).filter(\.isPublicFigure))
         }

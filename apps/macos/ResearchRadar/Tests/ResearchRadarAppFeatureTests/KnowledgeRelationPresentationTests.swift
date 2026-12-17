@@ -21,8 +21,9 @@ import Testing
         #expect(model.graphSelection(for: "other").relationID == nil)
         model.accept(value)
         #expect(model.graphSelection(for: "memory").relationID == edge.id)
-        #expect(model.relationReferences(edge, paperKey: edge.source, topicID: "memory").map(\.text) == ["The method selects useful memories."])
-        #expect(model.relationReferences(edge, paperKey: edge.target, topicID: "memory").map(\.text) == ["The protocol evaluates conflicts."])
+        let references = graph.referencesByPaper(for: edge.refIDs)
+        #expect(references[edge.source]?.map(\.text) == ["The method selects useful memories."])
+        #expect(references[edge.target]?.map(\.text) == ["The protocol evaluates conflicts."])
     }
 
     @Test func relationFilteringDoesNotInventEdgesOrRemoveIsolatedPapers() throws {
@@ -175,9 +176,7 @@ import Testing
                 let labels = relationAccessibility(host).flatMap {
                     [$0.accessibilityLabel(), $0.accessibilityTitle(), $0.accessibilityValue() as? String].compactMap { $0 }
                 }.joined(separator: "\n")
-                for id in [selected.source, selected.target] {
-                    #expect(!model.relationReferences(selected, paperKey: id, topicID: value.topicID).isEmpty)
-                }
+                #expect(Set(graph.referencesByPaper(for: selected.refIDs).keys) == [selected.source, selected.target])
                 if !labels.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     for ref in graph.references.filter({ selected.refIDs.contains($0.id) }) {
                         #expect(labels.contains(ref.text))

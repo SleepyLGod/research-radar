@@ -207,8 +207,8 @@ import Testing
         let section = try #require(paper.paragraphs.first { $0.key == "experiments" })
         let blocks = section.blocks.filter { $0.attachments?.tableSources?.isEmpty == false }.prefix(2)
         #expect(!blocks.isEmpty)
-        let excerpt = ReportContents.Paper(id: paper.id, title: paper.title, summary: paper.summary,
-            sourceURL: paper.sourceURL, version: paper.version,
+        let excerpt = ReportContents.Paper(id: paper.id, claimsPath: paper.claimsPath, title: paper.title, summary: paper.summary,
+            source: paper.source,
             paragraphs: [.init(key: section.key, text: section.text, blocks: Array(blocks))],
             claims: paper.claims, figures: [])
         let view = PaperDetailView(paper: excerpt, figures: [],
