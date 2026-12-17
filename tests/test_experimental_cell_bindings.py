@@ -12,6 +12,7 @@ from test_experimental_results_contract import fixture
 from test_method_review_catalog import BoundaryReviewer, score_reading
 from test_saved_memguide_evidence import DATA, resolved_table, saved_pdf
 
+from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.experimental_results import (
     bind_experimental_results,
     parse_experimental_results,
@@ -174,6 +175,31 @@ def test_materialized_source_block_newlines_do_not_break_the_same_quote_binding(
     assert len(record["assertions"][0]["cells"]) == 2
     assert record["proposal"]["evidence"][0]["quote"].endswith("\n")
     assert record["assertions"][0]["cells"][0]["anchors"][0]["quote"] == claim.evidence[0].quote
+
+
+def test_only_offered_facts_can_jointly_cover_a_metric_column(tmp_path: Path) -> None:
+    artifact, result, claim = saved_result(tmp_path)
+    row = claim.evidence[0]
+    anchors = [replace(row, quote=q, location="page 6; Table 5")
+               for q in row.quote.split("\nMultiWOZ 2.2\n")]
+    ids = ["sgd", "multiwoz"]
+    claims = [replace(claim, text=f"{obs.subject}: JGA {obs.value}.",
+                      status=ClaimStatus.SUPPORTED, evidence=[anchor],
+                      metadata={"paper_reading": {"claim_id": cid}})
+              for cid, anchor, obs in zip(ids, anchors, result.observations, strict=True)]
+    claims, _, _ = apply_anchor_resolution(claims, artifact)
+    result = replace(result, evidence=anchors, supporting_claim_ids=ids)
+    base, payload = fixture()
+    reading = replace(parse_paper_reading(json.dumps(payload), base),
+                      source_url=artifact.source.url, experimental_results=[result])
+    context, _ = build_reading_review_context([reading], claims, [artifact])
+    for offered, complete in [(claims, True), (claims[:1], False)]:
+        targets = build_review_targets(offered, context).targets.values()
+        comparison, = [t for t in targets if t["kind"] == "comparison"]
+        unit, = comparison["direct_evidence"].values()
+        assert unit["complete"] is complete
+        for fact in (t for t in targets if t["kind"] == "fact"):
+            assert len(fact["experimental_results"][0]["assertion"]["cell_ids"]) == 1
 
 
 def test_review_context_retains_pending_assertions_and_exact_target_associations(

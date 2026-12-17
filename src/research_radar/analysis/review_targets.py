@@ -841,6 +841,7 @@ def build_review_targets(
         targets[identity] = content
 
     context = json.loads(reading_context) if reading_context else {}
+    offered = {experimental_assertion_identity(c): c for c in claims}
     for index, claim in enumerate(claims, 1):
         experiments = []
         proofs = _direct_evidence(claim)
@@ -869,7 +870,10 @@ def build_review_targets(
                     # the comparison in its original column, not a second choice of cells.
                     if (len(proposals) == 1 and proposals[0]["source_kind"] == "table"
                             and any(value.get("table_id") for value in proofs.values())):
-                        unit = table_comparison_unit(claim, proposals[0],
+                        # The result owns the column; each offered fact may cite just its row.
+                        support = [offered[a["assertion_sha256"]] for a in record["assertions"]
+                                   if a.get("assertion_sha256") in offered]
+                        unit = table_comparison_unit(support, proposals[0],
                                                      record["source_evidence"]["cells"])
                         encoded = json.dumps(unit, sort_keys=True, ensure_ascii=False).encode()
                         reference = "e" + hashlib.sha256(encoded).hexdigest()
