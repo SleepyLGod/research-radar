@@ -10,6 +10,7 @@ from review_fixtures import SchemaReviewer
 from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.paper_reading import (
+    EvaluationContext,
     PaperReading,
     ReaderExplanation,
     ReaderExplanationParagraph,
@@ -193,14 +194,19 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
                                    "四种模型使用 MemGuide 后，这项均分均高于 FCP。",
                                    ["c28", "c31", "c52"]),
     ]
-    # Both comparisons explicitly bind the same four settings, not the judge inputs.
+    # Both comparisons share the four settings. Only the first also cites the
+    # method: losing that score must not erase the independently covered method.
     results = [ExperimentalResult(rid, "How do the systems compare?", [], metric, [], [], [],
                                   ids, [EvidenceAnchor(url, facts[ids[-1]])],
                                   "text", "Table 3", None, "text_bound")
-               for rid, metric, ids in (("r3", "GPT-4", ["c31", "c32"]),
+               for rid, metric, ids in (("r3", "GPT-4", ["c12", "c31", "c32"]),
                                         ("r23", "A.I.C.", ["c28", "c31", "c52"]))]
-    reading = replace(reading, experimental_results=results, reader_explanation=ReaderExplanation(
-        solution_walkthrough=paragraphs[:1], experiment_interpretation=paragraphs[1:]))
+    context = EvaluationContext(claim_references={
+        "available_inputs": ["c12"], "data_construction": [],
+        "outcome_measurement": ["c31", "c32", "c28", "c52"]})
+    reading = replace(reading, experimental_results=results, evaluation_context=context,
+        reader_explanation=ReaderExplanation(
+            solution_walkthrough=paragraphs[:1], experiment_interpretation=paragraphs[1:]))
     covered = [["c12"], ["c24"], ["c31", "c32"], ["c28", "c52"]]
     if mode in {"confirmed", "withdrawn"}:
         covered[1].append("c30")
@@ -224,6 +230,7 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
         analysis_claims=claims, allow_partial_prose=True, required_coverage={url: {
             "solution_walkthrough": ["c12"], "experiment_interpretation": list(facts)}})
     assert len(provider.requests) == 1
+    assert result.readings[0].reader_explanation.solution_walkthrough[0].text == paragraphs[0].text
     public = [p.text for p in result.readings[0].reader_explanation.experiment_interpretation
               if paragraph_is_public(p, result.claims, source_url=url)]
     assert paragraphs[1].text in public

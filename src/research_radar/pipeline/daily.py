@@ -585,7 +585,8 @@ def run_daily(
         scoped_claims = []
         for reading in readings:
             url = reading.source_url
-            plan = plan_publication_reading(reviewed, reading, source_claims=claims)
+            plan = plan_publication_reading(reviewed, reading, source_claims=claims,
+                unconfirmed_results=fact_review.unconfirmed_results.get(url))
             gaps = plan.gaps
             coverage = plan.required
             if allow_local_partial:
@@ -702,6 +703,7 @@ def run_daily(
                 readings=display_readings,
                 artifacts=deep_artifacts,
                 analysis_claims=claims,
+                confirmed_comparisons=fact_review.confirmed_comparisons if verified_facts else None,
                 require_fact_receipts=report_language == "zh",
                 required_coverage=required_coverage,
                 allow_partial_prose=allow_local_partial and verified_facts,
@@ -715,10 +717,14 @@ def run_daily(
             model_feedback = review_result.raw_feedback
             verification_actions = review_result.actions
             verifier_reviewed_count = review_result.reviewed_count
-            if review_result.missing_coverage:
+            if review_result.missing_coverage or review_result.unconfirmed_results:
                 write_text(run_dir / "final_review.json", review_result.raw_feedback or "{}")
                 for reading in display_readings:
                     url = reading.source_url
+                    if blocked := review_result.unconfirmed_results.get(url):
+                        gaps = gaps_by_url.setdefault(url, {})
+                        gaps["missing_result_ids"] = gaps.get("missing_result_ids", ()) + tuple(
+                            sorted(blocked))
                     if url not in review_result.missing_coverage:
                         continue
                     gaps = gaps_by_url.setdefault(url, {})

@@ -22,7 +22,7 @@ def _inputs() -> tuple[list[Claim], dict]:
     first = mixed_claim()
     second = copy.deepcopy(first)
     second.metadata["paper_reading"]["claim_id"] = "c48"
-    second = replace(second, text="Independent assertion. " * 250)
+    second = replace(second, text="Independent assertion. " * 300)
     return [first, second], {"full_sources": [{"reading_packet": "Full source " * 400}],
         "paragraphs": [{"paragraph_id": "context-only", "text": "K=3 elsewhere in the report.",
                        "supporting_claim_ids": ["c48"]}]}
@@ -209,7 +209,7 @@ def test_later_paragraph_approval_cannot_rescue_rejected_fact_from_earlier_batch
                         claim.evidence[0].quote + "\n" + "Source text. " * 400)
 
     class Reviewer(SchemaReviewer):
-        reader_contexts = {"offline": ReaderContextBudget(17_000, 1000, 1000)}
+        reader_contexts = {"offline": ReaderContextBudget(16_000, 1000, 1000)}
 
         def complete_with_schema(self, *args, **kwargs):
             reply = super().complete_with_schema(*args, **kwargs)
@@ -255,7 +255,7 @@ def test_bad_fact_citation_does_not_discard_another_papers_review() -> None:
                 return reply
             payload = json.loads(reply.content)
             row, = payload["decisions"].values()
-            row["evidence_refs"] *= 2
+            row["evidence_refs"].append("unoffered")
             return replace(reply, content=json.dumps(payload))
 
     reading, claim = candidates()
@@ -270,7 +270,7 @@ def test_bad_fact_citation_does_not_discard_another_papers_review() -> None:
     assert review.fact_is_reviewed(facts.claims[0])
     rejected = facts.claims[1]
     assert not rejected.is_publishable() and "fact_review" not in rejected.metadata
-    assert rejected.metadata["model_review"]["citation_issue"] == "duplicate_reference"
+    assert rejected.metadata["model_review"]["citation_issue"] == "foreign_reference"
     assert "requested_status" not in rejected.metadata["model_review"]
 
 
