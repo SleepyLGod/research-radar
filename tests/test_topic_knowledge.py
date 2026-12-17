@@ -9,6 +9,7 @@ import pytest
 
 from research_radar.analysis.knowledge_inputs import build_knowledge_input
 from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.topic_knowledge import KnowledgeError, validate_organization
 from research_radar.application.topic_knowledge import (
     load_current_knowledge,
@@ -18,7 +19,10 @@ from research_radar.exceptions import AnalysisError, OperationCancelled
 from research_radar.storage.paper_ledger import LedgerReport, build_paper_ledger
 
 
-def report(root: Path, name: str, *, version: str = "v1", topic: str = "memory") -> LedgerReport:
+def report(
+    root: Path, name: str, *, version: str = "v1", topic: str = "memory",
+    claim: str = "The method selects memory under a fixed token budget.",
+) -> LedgerReport:
     run = root / "runs" / name
     run.mkdir(parents=True)
     url = f"https://arxiv.org/abs/2601.01234{version}"
@@ -27,7 +31,7 @@ def report(root: Path, name: str, *, version: str = "v1", topic: str = "memory")
         "source": {"title": "Memory selection", "url": url, "version": version},
         "claims": [
             {
-                "text": "The method selects memory under a fixed token budget.",
+                "text": claim,
                 "evidence": [
                     {"source_url": url, "quote": "We use a fixed budget.", "location": "Section 3"}
                 ],
@@ -51,9 +55,8 @@ def change_entry(item: LedgerReport, update: dict) -> None:
     path.write_text(json.dumps(draft), encoding="utf-8")
 
 
-def organization(materials: dict) -> dict:
-    papers = materials["papers"]
-    refs = materials["references"]
+def organization(papers: list[dict]) -> dict:
+    first_ref = papers[0]["ref_ids"][0]
     output = {
         "facets": [{"id": "mechanism", "label": "Mechanism", "description": "Memory use"}],
         "papers": [],
@@ -63,13 +66,13 @@ def organization(materials: dict) -> dict:
             {
                 "text": "The supplied material describes budgeted selection.",
                 "basis": "synthesis",
-                "ref_ids": [refs[0]["ref_id"]],
+                "ref_ids": [first_ref],
             }
         ],
         "open_questions": [
             {
                 "text": "Does selection preserve conflicting evidence?",
-                "ref_ids": [refs[0]["ref_id"]],
+                "ref_ids": [first_ref],
             }
         ],
     }
@@ -116,7 +119,10 @@ class OfflineProvider:
         self.calls += 1
         self.messages = messages
         materials = json.loads(messages[1].content)
-        result = organization(materials)
+        result = organization([
+            {"paper_key": p["paper_key"], "ref_ids": [r["ref_id"] for r in p["references"]]}
+            for p in materials["papers"]
+        ])
         if self.action:
             self.action(result)
         return ModelResponse(json.dumps(result), model, {"private_extra": "not persisted"})
@@ -215,7 +221,7 @@ def test_cross_paper_evidence_cannot_become_a_feature_input(tmp_path: Path) -> N
 
 def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.to_payload())
+    data = organization(materials.papers)
     data["synthesis"][0]["detail"] = "The selection budget is fixed."
     question = data["open_questions"][0]
     question["detail"] = "Compare both methods under the same budget."
@@ -231,7 +237,7 @@ def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
 
 def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.to_payload())
+    data = organization(materials.papers)
     data["groups"].append({**data["groups"][0], "label": "Retrieval"})
     data["papers"][0]["features"].append(
         {
@@ -269,7 +275,7 @@ def test_invalid_model_outputs_are_rejected(tmp_path: Path, mutation: str) -> No
     materials = build_knowledge_input(
         tmp_path, "memory", [report(tmp_path, "one"), report(tmp_path, "two", version="v2")]
     )
-    data = organization(materials.to_payload())
+    data = organization(materials.papers)
     feature = data["papers"][0]["features"][0]
     if mutation == "unknown_ref":
         feature["ref_ids"] = ["invented"]
@@ -307,7 +313,7 @@ def test_relation_identity_and_evidence(tmp_path: Path, mutation: str) -> None:
     materials = build_knowledge_input(
         tmp_path, "memory", [report(tmp_path, "one"), report(tmp_path, "two", version="v2")]
     )
-    data = organization(materials.to_payload())
+    data = organization(materials.papers)
     a, b = materials.papers
     data["relations"] = [
         {
@@ -481,7 +487,7 @@ def test_same_family_mirror_merges_but_query_identified_papers_do_not(tmp_path: 
 
 def test_response_may_leave_papers_ungrouped_without_forced_edges(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.to_payload())
+    data = organization(materials.papers)
     data.update(facets=[], groups=[], relations=[], synthesis=[], open_questions=[])
     assert validate_organization(json.dumps(data), materials)["relations"] == []
 
@@ -546,37 +552,33 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
     result = run(tmp_path, [first, second], provider)
     request = json.loads(provider.messages[1].content)
     excerpts = request["excerpts"]
-    a, b, c = request["references"]
+    by_version = {p["version"]: p["references"] for p in request["papers"]}
+    a, b = by_version["v1"]
+    c, = by_version["v2"]
     assert len(excerpts) == 3
     assert a["excerpt_ids"][0] == b["excerpt_ids"][1] != c["excerpt_ids"][0]
-    for ref in request["references"]:
-        ref["evidence"] = [excerpts[key] for key in ref.pop("excerpt_ids")]
-    assert request["references"] == result.snapshot["inputs"]["references"]
+    saved = {r["ref_id"]: r for r in result.snapshot["inputs"]["references"]}
+    for paper in request["papers"]:
+        for ref in paper["references"]:
+            original = saved.pop(ref["ref_id"])
+            assert paper["paper_key"] == original["paper_key"]
+            assert ref["text"] == original["text"]
+            assert [excerpts[key] for key in ref["excerpt_ids"]] == original["evidence"]
+            assert original["report_sha256"] not in provider.messages[1].content
+    assert not saved
 
 
-def test_input_size_limit_fails_before_model_without_truncating_material(tmp_path: Path) -> None:
-    item = report(tmp_path, "one")
-    change_entry(
-        item,
-        {
-            "claims": [
-                {
-                    "text": "Existing claim" * 50_000,
-                    "evidence": [
-                        {
-                            "source_url": "https://arxiv.org/abs/2601.01234v1",
-                            "quote": "Original",
-                            "location": "p. 1",
-                        }
-                    ],
-                }
-            ]
-        },
-    )
+def test_large_request_is_measured_and_sent_whole_even_over_estimate(tmp_path: Path) -> None:
+    text = "Existing claim" * 50_000
+    item = report(tmp_path, "one", claim=text)
     provider = OfflineProvider()
-    with pytest.raises(KnowledgeError, match="size"):
-        run(tmp_path, [item], provider)
-    assert provider.calls == 0
+    provider.reader_contexts = {"offline-model": ReaderContextBudget(4096, 512, 128)}
+    result = run(tmp_path, [item], provider)
+    assert provider.calls == 1
+    assert json.loads(provider.messages[1].content)["papers"][0]["references"][0]["text"] == text
+    estimate = result.snapshot["inference_settings"]["input"]
+    assert estimate["status"] == "exceeds_estimate"
+    assert estimate["input_tokens_estimate"] > 0
 
 
 def test_model_settings_are_recorded_without_extra_diagnostics(tmp_path: Path) -> None:
@@ -598,10 +600,10 @@ def test_model_settings_are_recorded_without_extra_diagnostics(tmp_path: Path) -
     result = run(tmp_path, [item], ConfiguredOfflineProvider())
     assert result.snapshot["model"] == "resolved-model"
     assert result.snapshot["requested_model"] == "offline-model"
-    assert result.snapshot["inference_settings"] == {
-        "thinking": "enabled",
-        "reasoning_effort": "xhigh",
-    }
+    settings = result.snapshot["inference_settings"]
+    assert settings["thinking"] == "enabled"
+    assert settings["reasoning_effort"] == "xhigh"
+    assert settings["input"]["status"] == "capacity_unknown"
     assert "not retained" not in result.path.read_text()
 
 

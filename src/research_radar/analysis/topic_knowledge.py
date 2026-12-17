@@ -9,8 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:6"
-MAX_INPUT_CHARS = 512_000
+PROMPT_VERSION = "topic-knowledge:7"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -120,22 +119,32 @@ Schema (examples describe shapes, not required content or array lengths):
 
 
 def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
-    """Share identical passages within a paper version only in the model request."""
+    """Group facts by paper version; keep report provenance in the local snapshot."""
+    papers = {
+        paper["paper_key"]: {
+            "paper_key": paper["paper_key"],
+            "paper_id": paper["paper_id"],
+            "version": paper["version"],
+            "title": paper["title"],
+            "source_urls": paper["source_urls"],
+            "references": [],
+        }
+        for paper in materials.papers
+    }
     ids: dict[tuple[str, str, str, str], str] = {}
     excerpts = {}
-    references = []
     for ref in materials.references:
-        fact = ref.copy()
         excerpt_ids = []
-        for item in fact.pop("evidence"):
+        for item in ref["evidence"]:
             key = (ref["paper_key"], item["source_url"], item["location"], item["quote"])
             if key not in ids:
                 ids[key] = f"e{len(ids) + 1}"
                 excerpts[ids[key]] = item
             excerpt_ids.append(ids[key])
-        fact["excerpt_ids"] = excerpt_ids
-        references.append(fact)
-    return {**materials.to_payload(), "references": references, "excerpts": excerpts}
+        papers[ref["paper_key"]]["references"].append(
+            {"ref_id": ref["ref_id"], "text": ref["text"], "excerpt_ids": excerpt_ids}
+        )
+    return {"papers": list(papers.values()), "excerpts": excerpts}
 
 
 def organization_messages(
@@ -144,7 +153,7 @@ def organization_messages(
     research_question: str,
     language: str,
 ) -> list[Message]:
-    """Build one bounded request; fail rather than silently truncate source material."""
+    """Send the entire selected scope together so cross-paper comparisons remain possible."""
     if language not in {"zh", "en"}:
         raise KnowledgeError("Knowledge language must be zh or en.")
     _text(research_question)
@@ -154,8 +163,6 @@ def organization_messages(
         "language": language,
     }
     content = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    if len(content) > MAX_INPUT_CHARS:
-        raise KnowledgeError("Knowledge input exceeds the safe request size; narrow the scope.")
     return [Message("system", _INSTRUCTIONS), Message("user", content)]
 
 
