@@ -823,12 +823,17 @@ def _retrieval_depths(text: str) -> set[str]:
     """Detect explicit settings; defaults and sensitivity roles need semantic review."""
     if not re.search(r"\bretriev\w*\b|\bwhite[- ]box\b", text, re.IGNORECASE):
         return set()
-    return set(_RETRIEVAL_SCALAR.findall(unicodedata.normalize("NFKC", text)))
+    return set(_RETRIEVAL_SCALAR.findall(_retrieval_parameter_text(text)))
 
 
 def _retrieval_parameter_text(text: str) -> str:
+    # Normalize the math variable (including PDF "with𝐾"), never values like 10³.
+    text = re.sub(
+        r"\b(with)?([^\x00-\x7f])(?=\s*[=∈])",
+        lambda m: f"{m[1] or ''} K" if unicodedata.normalize("NFKC", m[2]) == "K" else m[0],
+        text, flags=re.IGNORECASE,
+    )
     # Commas inside an explicit set separate members, not thousands.
-    text = unicodedata.normalize("NFKC", text)
     text = _RETRIEVAL_SET.sub(lambda m: m[0].replace(",", " "), text)
     return re.sub(r"\btop[-‑–—](?=\d)", "top ", text, flags=re.IGNORECASE)
 

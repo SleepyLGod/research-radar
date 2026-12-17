@@ -50,6 +50,19 @@ def test_a_version_can_explain_notation_but_cannot_supply_a_score() -> None:
     assert not pending.is_publishable() and not rejected.is_publishable()
 
 
+@pytest.mark.parametrize(("quote", "text", "status"), [
+    ("The error was 10³.", "The error was 103.", "failed"),
+    ("White-box retrieval with𝐾∈{2,500}.", "White-box retrieval: K=2 and K=500.", "needs_review"),
+    ("White-box retrieval with𝐾∈{2,500}.", "White-box retrieval uses K=2500.", "failed"),
+])
+def test_numeric_evidence_preserves_exponents_and_set_members(
+    quote: str, text: str, status: str,
+) -> None:
+    artifact, claim = source_and_claim(text, [quote])
+    _, (resolution,), _ = apply_anchor_resolution([claim], artifact)
+    assert resolution.status == status
+
+
 def test_saved_retrieval_set_needs_review_of_default_and_sensitivity_roles() -> None:
     artifact, claim = source_and_claim(**SAVED["retrieval"])
     claim.metadata["paper_reading"] = {"claim_id": "setup"}
