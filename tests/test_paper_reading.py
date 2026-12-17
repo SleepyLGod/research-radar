@@ -89,6 +89,8 @@ def test_model_paper_reading_reports_attempt_count_after_two_failures() -> None:
         model_paper_reading_with_attempts(_artifact(), provider, model="fake-reader")
     except AnalysisError as exc:
         message = str(exc)
+        assert [a["attempt_index"] for a in exc.reader_attempts] == [1, 2]
+        assert not any(a["response_excerpt"] for a in exc.reader_attempts)
     else:
         raise AssertionError("Expected AnalysisError")
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, fields
 
 from research_radar.analysis.source_references import (
@@ -52,15 +53,15 @@ class ExperimentalResult:
 
 def parse_experimental_results(
     value: object, artifact: Artifact, *, claim_ids: set[str],
+    rejected: dict[str, list[str]] | None = None,
 ) -> list[ExperimentalResult]:
-    """Validate the new optional contract; never reconstruct a missing table/figure cell."""
+    """Validate literal records; only a caller tracking gaps can isolate invalid bindings."""
     if value is None or value == []:
         return []
     if not isinstance(value, list):
         raise AnalysisError("experimental_results must be a list.")
     source = build_source_index(artifact)
     result = []
-    known: set[str] = set()
     for item in value:
         if not isinstance(item, dict) or set(item) != {f.name for f in fields(ExperimentalResult)}:
             raise AnalysisError("experimental_results requires complete, explicit records.")
@@ -72,9 +73,6 @@ def parse_experimental_results(
                     or any(not isinstance(t, str) or not t.strip() for t in item[key])
                     or len(set(item[key])) != len(item[key])):
                 raise AnalysisError(f"experimental_results.{key} must be distinct text items.")
-        ids = item["supporting_claim_ids"]
-        if not ids or not set(ids) <= claim_ids or item["result_id"] in known:
-            raise AnalysisError("Experimental result ids must be unique and claim-bound.")
         if item["source_kind"] not in ("text", "table", "figure"):
             raise AnalysisError("Unknown experimental result source kind.")
         if item["binding_status"] not in ("text_bound", "unresolved", "source_conflict"):
@@ -106,8 +104,28 @@ def parse_experimental_results(
         result.append(ExperimentalResult(**{**item,
             "observations": [ExperimentalObservation(**o) for o in observations],
             "evidence": evidence}))
-        known.add(item["result_id"])
-    return result
+
+    # A duplicate identity disqualifies every occurrence, not just the later one.
+    counts = Counter(r.result_id for r in result)
+    bound = []
+    for index, record in enumerate(result):
+        ids = record.supporting_claim_ids
+        if counts[record.result_id] > 1:
+            reason = "duplicate result_id"
+        elif not ids:
+            reason = "empty supporting_claim_ids"
+        elif not claim_ids.issuperset(ids):
+            position = next(i for i, identity in enumerate(ids) if identity not in claim_ids)
+            reason = f"unknown supporting_claim_ids[{position}]"
+        else:
+            bound.append(record)
+            continue
+        issue = f"experimental_results[{index}]: {reason}"
+        if rejected is None:
+            raise AnalysisError(issue)
+        # Known dependencies are for withholding only, never a repaired comparison.
+        rejected[issue] = [identity for identity in ids if identity in claim_ids]
+    return bound
 
 
 def _digest(value: object) -> str:

@@ -9,9 +9,11 @@ from pathlib import Path
 
 from research_radar.analysis.experimental_results import bind_experimental_results
 from research_radar.analysis.method_flow import (
+    MethodFlow,
     method_claim_ids,
     method_flow_payload,
     method_narrative_scope,
+    reviewed_method_flow,
 )
 from research_radar.analysis.paper_reading import (
     EvaluationContext,
@@ -134,12 +136,14 @@ class PublicationReadingPlan:
     required: dict[str, list[str]]
     missing_results: tuple[str, ...]
     unscoped_evaluation_claim_ids: tuple[str, ...]
+    invalid_result_bindings: tuple[str, ...]
 
     @property
     def gaps(self) -> dict[str, tuple[str, ...]]:
         """Distinguish incomplete comparisons from unverified evaluation scope."""
         return {key: values for key, values in (
             ("missing_result_ids", self.missing_results),
+            ("invalid_result_bindings", self.invalid_result_bindings),
             ("unscoped_evaluation_claim_ids", self.unscoped_evaluation_claim_ids),
         ) if values}
 
@@ -165,7 +169,7 @@ def plan_publication_reading(
         raise AnalysisError("Publication has missing or ambiguous same-paper fact identities.")
     missing = tuple(result.result_id for result in results if not result.supporting_claim_ids
                     or not ids.issuperset(result.supporting_claim_ids))
-    has_experiments = bool(results) or any(
+    has_experiments = bool(results or reading.rejected_experiments) or any(
         canonical_claim_section(unit.section) == "experiment" and unit.claim_id in ids
         for unit in reading.claim_units
     )
@@ -184,7 +188,51 @@ def plan_publication_reading(
         {section: list(dict.fromkeys(values)) for section, values in required.items()},
         missing,
         unscoped,
+        tuple(reading.rejected_experiments),
     )
+
+
+def scope_paper_publication(
+    reading: PaperReading, reviewed: list[Claim], plan: PublicationReadingPlan,
+    gaps: dict[str, tuple[str, ...]],
+) -> tuple[PaperReading, list[Claim], dict[str, list[str]]]:
+    """Remove unsupported result groups from the ordinary writing and final review inputs."""
+    results = [r for r in reading.experimental_results if r.result_id not in plan.missing_results]
+    shared = {i for result in results for i in result.supporting_claim_ids}
+    withheld = {i for result in reading.experimental_results
+                if result.result_id in plan.missing_results for i in result.supporting_claim_ids}
+    withheld.update(i for ids in reading.rejected_experiments.values() for i in ids)
+    claims = [c for c in reviewed if {a.source_url for a in c.evidence} == {reading.source_url}]
+    flow = reading.method_flow
+    if method_claim_ids(flow):
+        try:
+            reviewed_method_flow(flow, claims, source_url=reading.source_url)
+            shared.update(method_claim_ids(flow))
+        except AnalysisError as exc:
+            # Keep independently verified method facts, not unsupported order or roles.
+            gaps["method_flow"] = (str(exc),)
+            withheld_links = {claim_id for link in flow.links
+                              if not link.review or link.review.status != "supported"
+                              for claim_id in link.supporting_claim_ids}
+            claims = [c for c in claims
+                      if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld_links]
+            flow = MethodFlow()
+    # A missing comparison must not take a verified method step with it.
+    excluded = withheld - shared
+    claims = [c for c in claims
+              if c.metadata.get("paper_reading", {}).get("claim_id") not in excluded]
+    ids = {c.metadata.get("paper_reading", {}).get("claim_id") for c in claims}
+    refs = reading.evaluation_context.claim_references
+    context = reading.evaluation_context if refs is None else replace(
+        reading.evaluation_context,
+        claim_references={key: [claim_id for claim_id in values if claim_id in ids]
+                          for key, values in refs.items()},
+    )
+    coverage = {key: [claim_id for claim_id in values if claim_id in ids]
+                for key, values in plan.required.items()
+                if key != "solution_walkthrough" or "method_flow" not in gaps}
+    return replace(reading, experimental_results=results, rejected_experiments={},
+                   evaluation_context=context, method_flow=flow), claims, coverage
 
 
 @dataclass(frozen=True)

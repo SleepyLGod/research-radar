@@ -81,7 +81,7 @@ Counts describe retained material, not a research-quality score or independent r
 The reports contain no inline claim IDs. Original reports and real user configuration were retained.
 Subsequent closeout fixes have offline regressions; the live batch was not rerun after them.
 
-The isolated run used existing `ReaderContextBudget.soft_limit` warnings for conservative byte
+The isolated run used the former `ReaderContextBudget.soft_limit` warnings for conservative byte
 estimates; this did not change production defaults or establish served context capacity. Actual Codex
 backend identity, internal service requests, usage and monetary cost were not available.
 DeepSeek reported its requested alias, not an independently attested backend revision.
@@ -97,11 +97,13 @@ comparison, `publication_gaps.json` records the unresolved scope separately. The
 not assume which comparison depends on that condition. A paper with an unresolved comparison
 still stays out of completed daily deep reads.
 
-A mixed daily run can retain other final-reviewed papers in `local_review_preview.md`.
-The CLI still fails the publication attempt. The App also isolates papers that lose required
-coverage or have no approved prose at final review, even without a required comparison.
-It saves the surviving readings as local preview JSON and HTML.
-The reader and ledger can open these papers; the report lists omitted titles and reasons.
+The CLI still fails publication and can preview other complete readings locally. For App
+daily previews, the same scoping as single-paper briefs removes incomplete comparisons
+before writing while keeping verified facts needed by independent comparisons or methods.
+Even if every paper has gaps, independently approved paragraphs can survive final review.
+Papers with no approved prose are excluded. Local Markdown, JSON and HTML distinguish
+partial readings from omitted papers and explain the gaps. The reader and ledger can
+open the retained readings.
 The App marks the report partial, creates no delivery jobs and disables manual delivery.
 There is no `article_draft.json` for publishing and no source-history advance. No remaining
 reading, invalid review responses and service failures do not qualify for this fallback.
@@ -123,8 +125,8 @@ runs remain compatible.
 
 The existing single-paper and daily pipelines retain one research implementation:
 
-1. Reader receives the complete available extracted paper, instructions and schema. Unknown
-   capacity or a hard-estimate overflow stops before cache/provider access; no text is silently cut.
+1. Reader receives the complete available extracted paper, instructions and schema. Local
+   estimates never block full input or trigger excerpts.
 2. Source matching and table evidence preserve identity, exact quotations, row/column headers,
    footnotes, comparison scope and experimental conditions. Local eligibility is not approval.
 3. Chinese factual composition first obtains explicit fact/method decisions against original sources.
@@ -151,10 +153,10 @@ The existing single-paper and daily pipelines retain one research implementation
    evidence trail. Reader summaries and rejected writing remain in the saved audit records.
 
 English retains one Verifier stage; structured Chinese uses fact review before writing and final
-review after writing. Each stage can require multiple requests if production hard-budget planning
+review after writing. Each stage can require multiple requests if input planning
 splits targets. Full original source and cross-paragraph context are retained in those requests;
-no target or comparison evidence may be silently dropped to fit. One target that still exceeds
-the declaration stops the plan before any request. Exact supported fact receipts may be reused
+no target or comparison evidence may be silently dropped to fit. An indivisible target stays intact even
+when estimated over capacity. Exact supported fact receipts may be reused
 only while their target and evidence binding remain unchanged; final prose is reviewed afresh.
 
 For an uncached successful structured Chinese run, writing uses one body request per paper.
@@ -206,15 +208,9 @@ replace rejected paragraphs with original facts or Reader summaries.
 Provider records carry optional `reader_contexts` keyed by exact model. The source App can
 atomically save declared context capacity, output/thinking and overhead reserves; Python converts
 them into the same shared CLI budget type. Failed saves retain the previous valid configuration.
-Capacity failures use stable localized errors rather than a generic engine-crash message.
-Chinese topics include the independent `report_localization` model in admission checks and
-the budget editor; English topics do not require that unused writer budget. Scheduling checks
-the scheduled topic, not whichever topic happens to be selected. Metadata-only preflight checks
-the writer declaration when Chinese topics are configured, without constructing a provider.
-
 Explicit declarations take precedence over [built-in presets](reader-input-evidence.md).
-Both are planning limits. A route with neither stops before complete-input work.
-No migration or connection probe is used to infer capacity.
+Both are advisory. Missing estimates do not block preflight, manual or scheduled research.
+Credentials are checked for the tasks the selected or scheduled topic actually uses.
 The published v0.3.0b1 App/DMG is unchanged. The local development App was updated and
 signature-checked; its bundled engine passed offline preflight. This does not establish
 live App end-to-end acceptance.
@@ -232,9 +228,8 @@ Local closeout review reproduced and repaired these engineering defects without 
 - Daily fact/final failures retain a failure envelope. If completed final review blocks required
   coverage, its feedback and reviewed claims/readings remain private audit artifacts; no public
   report is produced merely to preserve the failure evidence.
-- Missing exact-model reading/review budgets prevent App admission and preflight readiness, without
-  probing models to discover a capacity. Swift rejects unknown nested budget fields instead of
-  dropping data that the shared Python loader would reject.
+- Swift rejects unknown nested budget fields instead of dropping data that the shared
+  Python loader would reject. The former requirement to declare capacity has been removed.
 
 The follow-up repair also validates legacy translation replies before cache writes and on old
 cache hits, using the same existing completeness, support-ID and quantity checks. Rejected replies

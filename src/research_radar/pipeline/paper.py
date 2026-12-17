@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,14 +14,12 @@ from research_radar.analysis.localization import (
     localization_status_from_attempts,
     localize_report_content,
 )
-from research_radar.analysis.method_flow import MethodFlow, method_claim_ids, reviewed_method_flow
 from research_radar.analysis.model_cache import (
     merge_cache_deltas,
     provider_cache_delta,
     provider_cache_stats,
 )
 from research_radar.analysis.paper_reading import (
-    PaperReading,
     reading_to_dict,
     render_deep_reading_report,
 )
@@ -34,7 +31,7 @@ from research_radar.analysis.paper_sections import (
 from research_radar.analysis.providers import LLMProvider
 from research_radar.analysis.public_style import audit_public_writing_text
 from research_radar.analysis.reader_input import ReaderInputError
-from research_radar.analysis.reading_review import PublicationReadingPlan, plan_publication_reading
+from research_radar.analysis.reading_review import plan_publication_reading, scope_paper_publication
 from research_radar.analysis.review import (
     fact_is_reviewed,
     model_review_publishable_claims,
@@ -51,7 +48,7 @@ from research_radar.evidence.ledger import write_claims, write_evidence
 from research_radar.exceptions import AnalysisError, ResearchRadarError
 from research_radar.ingestion.public_pdf import ingest_local_pdf, ingest_public_pdf
 from research_radar.ingestion.router import ingest_source
-from research_radar.models import Claim, RunManifest, SourceCandidate, SourceType, dataclass_to_dict
+from research_radar.models import RunManifest, SourceCandidate, SourceType, dataclass_to_dict
 from research_radar.pipeline.progress import ProgressListener, ProgressWriter
 from research_radar.pipeline.reporting import failure_route, render_review_report, write_failed_run
 from research_radar.pipeline.runtime import build_runtime_summary
@@ -162,6 +159,7 @@ def run_paper(
             }])
         write_failed_run(run_dir, manifest, "reader", reader.name, model, exc)
         raise
+    write_jsonl(run_dir / "reader_attempts.jsonl", deep_result.reader_attempts)
     reader_cache_delta = merge_cache_deltas(
         provider_cache_delta(reader_cache_before, reader),
         provider_cache_delta(repair_cache_before, anchor_repair_provider),
@@ -219,7 +217,7 @@ def run_paper(
         reviewed = [claim for claim in claims if fact_is_reviewed(claim)]
         plan = plan_publication_reading(reviewed, reading, source_claims=claims)
         gaps = plan.gaps
-        scoped_reading, scoped_claims, coverage = _scope_paper_publication(
+        scoped_reading, scoped_claims, coverage = scope_paper_publication(
             reading, reviewed, plan, gaps,
         )
         required_coverage = {reading.source_url: coverage}
@@ -405,7 +403,6 @@ def run_paper(
     write_jsonl(run_dir / "artifacts.jsonl", [artifact])
     write_jsonl(run_dir / "paper_sections.jsonl", paper_sections)
     write_text(run_dir / "paper_reading_input.md", render_reading_packet(reading_packet))
-    write_jsonl(run_dir / "reader_attempts.jsonl", deep_result.reader_attempts)
     write_jsonl(run_dir / "readings.jsonl", [reading_to_dict(reading)])
     if report_language == "zh":
         write_jsonl(run_dir / "localized_readings.jsonl", [reading_to_dict(display_reading)])
@@ -427,6 +424,8 @@ def run_paper(
         note = "未核实的内容未纳入正文。"
         if missing := gaps.get("missing_result_ids"):
             note += f" 实验核验未完成，已省略 {len(missing)} 组结果。"
+        if gaps.get("invalid_result_bindings"):
+            note += " 部分实验比较无法对应到明确的事实依据，已省略。"
         if gaps.get("unscoped_evaluation_claim_ids"):
             note += " 部分实验口径尚未核实。"
         if gaps.get("method_flow"):
@@ -498,44 +497,6 @@ def run_paper(
     progress.record("run", "completed")
     write_json(run_dir / "runtime_summary.json", build_runtime_summary(progress.events))
     return run_dir
-
-
-def _scope_paper_publication(
-    reading: PaperReading, reviewed: list[Claim], plan: PublicationReadingPlan,
-    gaps: dict[str, tuple[str, ...]],
-) -> tuple[PaperReading, list[Claim], dict[str, list[str]]]:
-    """Remove unsupported result groups from the ordinary writing and final review inputs."""
-    results = [r for r in reading.experimental_results if r.result_id not in plan.missing_results]
-    shared = {i for result in results for i in result.supporting_claim_ids}
-    withheld = {i for result in reading.experimental_results
-                if result.result_id in plan.missing_results for i in result.supporting_claim_ids}
-    claims = [c for c in reviewed
-              if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld - shared]
-    flow = reading.method_flow
-    if method_claim_ids(flow):
-        try:
-            reviewed_method_flow(flow, claims, source_url=reading.source_url)
-        except AnalysisError as exc:
-            # Keep independently verified method facts, not unsupported order or roles.
-            gaps["method_flow"] = (str(exc),)
-            withheld_links = {claim_id for link in flow.links
-                              if not link.review or link.review.status != "supported"
-                              for claim_id in link.supporting_claim_ids}
-            claims = [c for c in claims
-                      if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld_links]
-            flow = MethodFlow()
-    ids = {c.metadata.get("paper_reading", {}).get("claim_id") for c in claims}
-    refs = reading.evaluation_context.claim_references
-    context = reading.evaluation_context if refs is None else replace(
-        reading.evaluation_context,
-        claim_references={key: [claim_id for claim_id in values if claim_id in ids]
-                          for key, values in refs.items()},
-    )
-    coverage = {key: [claim_id for claim_id in values if claim_id in ids]
-                for key, values in plan.required.items()
-                if key != "solution_walkthrough" or "method_flow" not in gaps}
-    return replace(reading, experimental_results=results, evaluation_context=context,
-                   method_flow=flow), claims, coverage
 
 
 def build_direct_paper_source(url: str) -> SourceCandidate:
