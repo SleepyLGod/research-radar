@@ -26,8 +26,8 @@ paper facts. Older projections without these fields retain classification and le
   rejected, and both papers still need supporting references.
 - **B1 (offline):** the v5 organization request shares identical excerpts within a paper
   version. The two-paper input fell from 444,886 to 234,638 characters. Three-paper
-  Agent Memory and Semantic Query Processing samples now fit the unchanged 512,000
-  character limit. All nine sample inputs round-tripped without changing facts or
+  Agent Memory and Semantic Query Processing samples fit the former 512,000-character
+  limit. All nine sample inputs round-tripped without changing facts or
   citations. This does not measure model accuracy, cost or a general paper-count limit.
 - **B2 (resumed, not an uninterrupted App run):** local token estimates now guide review
   batching without rejecting or truncating input. Resuming from saved facts for EvoMemBench
@@ -46,6 +46,19 @@ Offline checks matched each distinct reference used by a relation, judgment or q
 to the original report hash, claim pointer, text and ordered source passages. This tests
 attribution, not whether the interpretation is correct. A useful distinction from the
 second run: agreement with a full rerun is not the same as accuracy against external labels.
+
+**Synthesis v7 (offline comparison):** requests now group facts by paper version and
+keep report provenance local. Token estimates are diagnostic, not an input limit.
+The four-paper request (EvoMemBench, HEAMS, MemoryArena and Beyond Recall) fell from
+521,204 to 376,616 characters. The five-paper request fell from 462,510 to 321,715.
+All 760 facts and 1,608 ordered passage references matched their originals.
+
+**Synthesis v7 (one live run):** Astra 6.3 Medium organized the four papers' 385 saved
+facts in one request. It returned 8 relations, 6 judgments (5 citing multiple papers)
+and 5 questions. Their 53 distinct fact references and 161 passage uses matched the
+saved reports. One useful distinction: withholding an answer after a deletion request
+does not establish that the underlying records were erased. This run did not repeat
+discovery or reading, test the full App workflow or establish a general capacity limit.
 
 **Native evidence navigation:** the Semantic Query Processing replay improved from 12/56
 to 56/56. SemBench web links still resolved (12/12); HoldUp (14/14) and SemMV (30/30)
@@ -90,30 +103,20 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Define the scope for larger topics.** The separate knowledge request limit still
-   blocks a four-paper sample (see below). Make the included papers visible and keep
-   each selected paper's facts and evidence intact. Do not silently drop older results.
-2. **Finish B2: Check ordinary use.** With separate approval, run an uninterrupted Agent Memory daily and
+1. **Finish B2: Check ordinary use.** With separate approval, run an uninterrupted Agent Memory daily and
    organize its topic in the App without delivery. Open the report from Overview, trace
    synthesis judgments to their sources and reopen after restart. Check whether a reader
    can explain a judgment, its limits and a next experiment in each of the two topics.
-3. **Measure the table fix.** Check input estimates first. With separate approval, compare fresh
+2. **Measure the table fix.** Check input estimates first. With separate approval, compare fresh
    readings of the two saved PDFs with their baselines, without discovery or delivery. Check
    which comparisons have the right row, column, conditions and source, not just the count.
-4. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
+3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
-5. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
+4. **Deferred for the limited beta, still required before a stable release:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
 ## Research follow-up
-
-- **Knowledge input size (open, reproduced offline):** EvoMemBench, HEAMS, MemoryArena
-  and Beyond Recall together produce 521,204 payload characters for 385 saved facts
-  with v6 and UUID report IDs. The 512,000-character guard stops organization before
-  any model call. The five-paper sample above fits. Character count depends on the
-  material, not just paper count. This is not the Reader or Verifier token estimate
-  or a measured model limit.
 
 Use the saved MemGuide v2 reading and its PDF. Can a reader explain why fewer turns need not
 mean more accurate slot predictions, check the four paired comparisons in Table 3 and identify
