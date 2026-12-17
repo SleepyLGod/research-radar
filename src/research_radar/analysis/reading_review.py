@@ -148,6 +148,12 @@ class PublicationReadingPlan:
         ) if values}
 
 
+def _withheld_link_ids(flow: MethodFlow) -> set[str]:
+    return {claim_id for link in flow.links
+            if not link.review or link.review.status != "supported"
+            for claim_id in link.supporting_claim_ids}
+
+
 def plan_publication_reading(
     approved: list[Claim], reading: PaperReading, *, source_claims: list[Claim],
     unconfirmed_results: set[str] | None = None,
@@ -163,6 +169,8 @@ def plan_publication_reading(
             catalog[identity] = catalog.get(identity, 0) + 1
     ids = {c.metadata.get("paper_reading", {}).get("claim_id") for c in approved
            if c.is_publishable() and {a.source_url for a in c.evidence} == {reading.source_url}}
+    # A comparison cannot depend on a link assertion withheld from the writer.
+    ids.difference_update(_withheld_link_ids(reading.method_flow))
     roles = list(dict.fromkeys(i for group in (refs or {}).values() for i in group))
     results = reading.experimental_results
     referenced = {i for result in results for i in result.supporting_claim_ids}
@@ -214,11 +222,7 @@ def scope_paper_publication(
         except AnalysisError as exc:
             # Keep independently verified method facts, not unsupported order or roles.
             gaps["method_flow"] = (str(exc),)
-            withheld_links = {claim_id for link in flow.links
-                              if not link.review or link.review.status != "supported"
-                              for claim_id in link.supporting_claim_ids}
-            claims = [c for c in claims
-                      if c.metadata.get("paper_reading", {}).get("claim_id") not in withheld_links]
+            withheld.update(_withheld_link_ids(flow))
             flow = MethodFlow()
     # A missing comparison must not take a verified method step with it.
     excluded = withheld - shared

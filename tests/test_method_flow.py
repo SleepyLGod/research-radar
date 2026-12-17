@@ -10,6 +10,7 @@ from method_contract_controls import extract, fact_provider, fixture
 from publication_fixtures import Composer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
+from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.localization import localization_failed, localize_report_content
 from research_radar.analysis.paper_reading import (
@@ -17,6 +18,7 @@ from research_radar.analysis.paper_reading import (
     validate_paper_reading,
 )
 from research_radar.analysis.providers import Message, ModelResponse
+from research_radar.analysis.reading_review import plan_publication_reading, scope_paper_publication
 from research_radar.analysis.review import model_review_publishable_claims, review_publication_facts
 from research_radar.exceptions import AnalysisError
 from research_radar.models import ClaimStatus, SourceCandidate
@@ -65,6 +67,22 @@ def test_method_index_does_not_invent_or_reassign_claims(bad: str) -> None:
         flow["links"][0]["review"] = {"status": "supported"}
     with pytest.raises(AnalysisError, match="[Mm]ethod"):
         parse_paper_reading(json.dumps(response), artifact)
+
+
+def test_rejected_method_order_cannot_be_a_comparison_premise() -> None:
+    artifact, reading, claims, data = extract("memguide")
+    facts = review_publication_facts(claims, fact_provider(data, link_status="unsupported"),
+                                    model="offline", readings=[reading], artifacts=[artifact])
+    reading = replace(facts.readings[0], experimental_results=[
+        ExperimentalResult(cid, "", [], "", [], [], [], [cid], [], "text", "", None, "text_bound")
+        for cid in ("r1", "m1")
+    ])
+    plan = plan_publication_reading(facts.claims, reading, source_claims=claims)
+    scoped, offered, coverage = scope_paper_publication(reading, facts.claims, plan, plan.gaps)
+    assert plan.missing_results == ("r1",)
+    assert [r.result_id for r in scoped.experimental_results] == ["m1"]
+    assert coverage["experiment_interpretation"] == ["m1"]
+    assert "r1" not in {c.metadata["paper_reading"]["claim_id"] for c in offered}
 
 
 @pytest.mark.parametrize("bad", ["missing", "duplicate", "foreign", "reversed", "unsupported"])
