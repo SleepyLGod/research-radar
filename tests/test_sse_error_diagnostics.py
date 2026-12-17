@@ -62,6 +62,7 @@ def test_schema_error_preserves_only_safe_structured_fields(
     ("code", "kind"),
     [
         ("invalid_api_key", "authentication"),
+        ("context_length_exceeded", "context_limit"),
         ("rate_limit_exceeded", "rate_limit"),
         ("insufficient_quota", "quota"),
         ("server_error", "service"),

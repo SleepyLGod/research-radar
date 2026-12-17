@@ -370,19 +370,23 @@ def test_stream_http504_keeps_existing_no_retry_policy(
     assert failure.value.diagnostics["retryable"] is False
 
 
+@pytest.mark.parametrize(("status", "body", "kind"), [
+    (502, b"private reasoning\nprivate final offline-only-key", None),
+    (400, b'{"error":{"code":"context_length_exceeded","message":"private"}}', "context_limit"),
+])
 def test_stream_http_error_does_not_log_an_echoed_model_fragment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, status: int, body: bytes, kind: str | None,
 ) -> None:
     def request(req: Request, **_kwargs: object) -> io.BytesIO:
-        raise HTTPError(req.full_url, 502, "gateway", {},
-                        io.BytesIO(b"private reasoning\nprivate final offline-only-key"))
+        raise HTTPError(req.full_url, status, "request failed", {}, io.BytesIO(body))
 
     monkeypatch.setattr(transport, "urlopen", request)
     with pytest.raises(ProviderTransportError) as failure:
         provider(stream=True).complete([], model="alias")
-    assert failure.value.diagnostics["status"] == 502
+    assert failure.value.diagnostics["status"] == status
+    assert failure.value.diagnostics.get("provider_error_kind") == kind
     assert "response_excerpt" not in failure.value.diagnostics
-    assert "private" not in str(failure.value)
+    assert "private" not in str(failure.value) + str(failure.value.diagnostics)
 
 
 def test_stream_contract_failure_does_not_trigger_reader_json_repair(

@@ -27,6 +27,7 @@ _RESPONSE_FAILURES = {
     "invalid_message_content": "response content was not text",
 }
 _PROVIDER_ERROR_KINDS = {
+    "context_length_exceeded": "context_limit",
     "invalid_json_schema": "schema_rejected",
     "invalid_api_key": "authentication",
     "rate_limit_exceeded": "rate_limit",
@@ -360,6 +361,15 @@ class OpenAICompatibleProvider:
                 if name.casefold() in {"x-request-id", "x-nvcf-reqid", "retry-after", "server"}
             }
             response_text = _read_http_error_body(exc) or response_text
+            # An HTTP rejection may arrive before a stream starts. Don't echo its body.
+            try:
+                body = json.loads(response_text)
+            except (ValueError, RecursionError):
+                body = None
+            error = body.get("error") if isinstance(body, dict) else None
+            if isinstance(error, dict) and error.get("code") == "context_length_exceeded":
+                diagnostics["provider_error_kind"] = "context_limit"
+                return diagnostics
         if isinstance(exc, IncompleteRead):
             response_text = "" if self.stream else exc.partial.decode("utf-8", errors="replace")
             diagnostics.update(
