@@ -13,7 +13,7 @@ from uuid import uuid4
 
 
 def main() -> int:
-    """Execute and validate one frozen preflight."""
+    """Validate both packaged tokenizers and the offline bridge preflight."""
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", type=Path, required=True)
@@ -50,6 +50,12 @@ def main() -> int:
     )
     os.chmod(paths["request"], 0o600)
     started = time.monotonic()
+    env = {"HOME": str(root), "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin"}
+    counts = json.loads(subprocess.check_output(
+        [args.engine, "--check-tokenizers"], env=env, timeout=60,
+    ))
+    if counts != {"o200k_base": 4, "deepseek_v4": 5}:
+        raise SystemExit(f"Unexpected bundled tokenizer counts: {counts}")
     result = subprocess.run(
         [
             str(args.engine),
@@ -62,7 +68,7 @@ def main() -> int:
             "--error",
             str(paths["error"]),
         ],
-        env={"HOME": str(root), "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin"},
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -79,7 +85,9 @@ def main() -> int:
     checks = payload["preflight"]["checks"]
     if not payload["preflight"]["ready"] or not checks:
         raise SystemExit("Frozen preflight reported an unavailable engine.")
-    print(json.dumps({"duration_seconds": round(time.monotonic() - started, 3), **payload}))
+    print(json.dumps({
+        "duration_seconds": round(time.monotonic() - started, 3), "tokenizers": counts, **payload,
+    }))
     return 0
 
 

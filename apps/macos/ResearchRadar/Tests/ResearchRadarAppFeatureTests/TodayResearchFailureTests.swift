@@ -87,7 +87,7 @@ import Testing
         for language: AppLanguagePreference in [.english, .simplifiedChinese] {
             let localization = LocalizationStore(preference: language)
             let catalog = UserFacingErrorCatalog(localization: localization)
-            let codes = ["model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted",
+            let codes = ["context_limit", "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted",
                          "review_invalid_evidence_refs", "review_invalid_response", "publication_review_failed", "research_failed"]
             let messages = codes.map { catalog.message(for: $0) }
             #expect(Set(messages).count == codes.count)

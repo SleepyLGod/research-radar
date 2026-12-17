@@ -9,6 +9,7 @@ struct SynthesisPosition {
 /// Read the snapshot independently of graph filters and relation endpoints.
 struct KnowledgeSynthesisView: View {
     let graph: KnowledgeGraphV1
+    let summary: KnowledgeSummaryV1?
     let localization: LocalizationStore
     let availableReferences: Set<String>
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
@@ -24,6 +25,12 @@ struct KnowledgeSynthesisView: View {
                     Text(localization.text("graph.research_question")).font(.radar(13)).foregroundStyle(.secondary)
                     ReadingTypography.text(graph.researchQuestion, size: 21, title: true)
                         .lineSpacing(5).textSelection(.enabled)
+                    if let summary {
+                        Text("\(summary.paperCount) \(localization.text("knowledge.papers")) · \(summary.createdAt.prefix(10)) · \(summary.model)")
+                            .font(.radar(12)).foregroundStyle(.secondary)
+                    }
+                    Text(localization.text("graph.synthesis_scope"))
+                        .font(.radar(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !graph.synthesis.isEmpty {
                     let basis = graph.synthesis.first?.basis

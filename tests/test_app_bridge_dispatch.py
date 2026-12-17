@@ -169,7 +169,13 @@ def test_codex_configuration_error_matches_swift_fixture(tmp_path: Path) -> None
     }
 
 
-def test_transport_failure_keeps_actual_source_gist_stage(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("diagnostics", "expected"), [
+    ({"attempt_count": 2, "retryable": True}, "model_response_retry_exhausted"),
+    ({"provider_error_kind": "context_limit"}, "context_limit"),
+])
+def test_transport_failure_keeps_actual_source_gist_stage(
+    tmp_path: Path, diagnostics: dict[str, object], expected: str,
+) -> None:
     from research_radar.app_bridge.handlers import _progress_listener
     from research_radar.exceptions import ProviderTransportError
 
@@ -183,7 +189,7 @@ def test_transport_failure_keeps_actual_source_gist_stage(tmp_path: Path) -> Non
 
     def fail(*args, **kwargs):
         _progress_listener(kwargs["events"])({"stage": "source_gist", "status": "started"})
-        raise ProviderTransportError("Incomplete response", {"attempt_count": 2, "retryable": True})
+        raise ProviderTransportError("Request failed", diagnostics)
 
     dependencies = replace(
         BridgeDependencies.testing(), run_daily=fail,
@@ -195,7 +201,8 @@ def test_transport_failure_keeps_actual_source_gist_stage(tmp_path: Path) -> Non
     terminal = json.loads(error.read_text())
     stream = [json.loads(line) for line in events.read_text().splitlines()]
     assert terminal["stage"] == stream[-1]["stage"] == "source_gist"
-    assert terminal["code"] == "model_response_retry_exhausted"
+    assert terminal["code"] == stream[-1]["error"]["code"] == expected
+    assert terminal["retryable"] is (expected != "context_limit")
     assert stream[-2]["stage"] == "source_gist"
 
 

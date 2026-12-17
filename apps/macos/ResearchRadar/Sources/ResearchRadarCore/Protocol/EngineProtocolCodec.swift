@@ -527,7 +527,7 @@ public enum EngineProtocolCodec {
         "provider_unavailable", "invalid_report_date", "research_failed",
         "review_invalid_evidence_refs", "review_invalid_response", "publication_review_failed",
         "delivery_failed", "engine_crashed", "parent_lost", "protocol_error",
-        "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted",
+        "context_limit", "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted",
         "cancelled",
         "cover_upload_failed",
         "knowledge_failed",

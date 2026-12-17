@@ -510,6 +510,7 @@
 "knowledge.queued" = "Queued";
 "knowledge.running" = "Organizing";
 "knowledge.ready" = "Snapshot saved";
+"knowledge.open_synthesis" = "Ready: view research synthesis";
 "knowledge.cancelled" = "Stopped; previous snapshot retained";
 "knowledge.interrupted" = "Interrupted; check the saved snapshot before retrying";
 "knowledge.failed" = "Organization failed; previous snapshot retained";
@@ -520,6 +521,7 @@
 "knowledge.relations" = "relations";
 "graph.view" = "Paper view";
 "graph.synthesis" = "Research synthesis";
+"graph.synthesis_scope" = "Based on saved deep reads. Interpretations are not independently verified. Expand sources to check them.";
 "graph.research_question" = "Research question";
 "graph.findings" = "Research judgments";
 "graph.open_questions" = "Open questions";
@@ -576,9 +578,10 @@
 "setting.reader_budget_help" = "Saved values override built-in presets. Estimates guide review batching only. Missing or exceeded estimates never block research or shorten the source.";
 "setting.budget_preset" = "Using built-in preset";
 "setting.restore_budget" = "Restore built-in preset";
-"error.reader_context_unknown" = "This model's full-paper capacity has not been declared. Open Settings → Full-paper reading limits before trying again.";
-"error.reader_context_exceeded" = "The complete paper or review exceeds this model's declared capacity. Use a model with sufficient documented capacity; the input was not shortened.";
-"error.reader_output_reserve_insufficient" = "The output reserve is smaller than the configured output limit. Check Full-paper reading limits in Settings.";
+"error.context_limit" = "The provider rejected this request because it exceeded the context window. Choose a model with a larger context window.";
+"error.reader_context_unknown" = "An earlier version stopped because model capacity was not set. You can now retry without setting it.";
+"error.reader_context_exceeded" = "An earlier version stopped on a local size estimate, not a provider rejection. You can now retry.";
+"error.reader_output_reserve_insufficient" = "An earlier version stopped because the output reserve was too small. You can now retry without changing it.";
 "error.reader_context_invalid" = "Enter positive whole-number limits. Output and overhead reserves together must be smaller than the context capacity.";
 
 "paper.link" = "Read Paper";

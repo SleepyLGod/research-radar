@@ -110,6 +110,14 @@ struct PaperLedgerView: View {
             }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
             Divider()
             if selection.mode == .ledger {
+                if selection.synthesisReady {
+                    Button { knowledge.setGraphMode(.synthesis, topicID: topicID) } label: {
+                        Label(localization.text("knowledge.open_synthesis"), systemImage: "text.book.closed")
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.tint).font(.radar(13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24).padding(.vertical, 10)
+                }
                 paperResults
             } else {
                 KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,

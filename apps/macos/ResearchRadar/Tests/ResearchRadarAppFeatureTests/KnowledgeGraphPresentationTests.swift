@@ -34,6 +34,11 @@ import ResearchRadarCore
         model.accept(.init(topicID: "memory", current: nil))
         model.accept(snapshot)
         #expect(model.graphSelection(for: "memory").mode == .ledger)
+        #expect(model.graphSelection(for: "memory").synthesisReady)
+        model.setGraphMode(.synthesis, topicID: "memory")
+        model.setGraphMode(.ledger, topicID: "memory")
+        model.accept(snapshot)
+        #expect(!model.graphSelection(for: "memory").synthesisReady)
     }
 
     @Test func multiLabelGroupsKeepOnePaperAndKeywordFiltersDoNotInventEdges() throws {
