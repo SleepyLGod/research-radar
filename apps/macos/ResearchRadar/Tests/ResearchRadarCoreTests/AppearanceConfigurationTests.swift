@@ -3,7 +3,7 @@ import Testing
 @testable import ResearchRadarCore
 
 @Suite struct AppearanceConfigurationTests {
-    @Test(arguments: ["model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted"])
+    @Test(arguments: ["context_limit", "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted"])
     func existingModelFailureCodesRemainTypedInStrictCodec(code: String) throws {
         let payload: [String: Any] = ["schema_version": 1, "request_id": "0b5f8bc4-f934-4d86-b513-265e950fb44a",
             "status": "failed", "stage": "source_gist", "code": code,

@@ -3,7 +3,7 @@ import ResearchRadarCore
 
 // Earlier terminal errors used the command's initial stage, not observed progress.
 private let observedFailureStageCodes: Set<String> = [
-    "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted"
+    "context_limit", "model_transport_failed", "model_response_interrupted", "model_response_retry_exhausted"
 ]
 
 public enum PublicResearchStage: String, CaseIterable, Equatable, Sendable {

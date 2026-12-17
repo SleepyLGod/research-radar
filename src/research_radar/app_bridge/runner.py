@@ -394,7 +394,10 @@ def run_bridge(
         message = redact_text(str(exc)) or "The model response could not be read."
         retryable = exc.diagnostics.get("retryable") is True
         code = "model_transport_failed"
-        if retryable:
+        if exc.diagnostics.get("provider_error_kind") == "context_limit":
+            code = "context_limit"
+            retryable = False
+        elif retryable:
             code = (
                 "model_response_retry_exhausted"
                 if exc.diagnostics.get("attempt_count") == 2

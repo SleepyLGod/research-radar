@@ -56,6 +56,7 @@ import ResearchRadarCore
 
     func setGraphMode(_ mode: KnowledgeGraphSelection.Mode, topicID: String) {
         selections[topicID, default: .init()].mode = mode
+        if mode == .synthesis { selections[topicID]?.synthesisReady = false }
     }
     func rememberSynthesis(_ position: SynthesisPosition, topicID: String, snapshotID: String) {
         guard graph(for: topicID)?.snapshotID == snapshotID else { return }
@@ -152,7 +153,10 @@ import ResearchRadarCore
         } else if state.mode == .synthesis && !graph.hasSynthesis {
             state.mode = .classification
         }
-        if graph.snapshotID != previous?.graph?.snapshotID { state.synthesisPosition = .init() }
+        if graph.snapshotID != previous?.graph?.snapshotID {
+            state.synthesisPosition = .init()
+            state.synthesisReady = previous?.graph == nil && state.mode == .ledger && graph.hasSynthesis
+        }
         if !graph.facets.contains(where: { $0.id == state.facetID }) { state.facetID = graph.facets.first?.id; state.groupID = nil }
         if !graph.groups.contains(where: { $0.id == state.groupID && $0.facetID == state.facetID }) { state.groupID = nil }
         if !graph.papers.contains(where: { $0.id == state.paperKey }) { state.paperKey = nil }
@@ -169,6 +173,7 @@ import ResearchRadarCore
 struct KnowledgeGraphSelection {
     enum Mode: Hashable { case synthesis, relations, classification, ledger }
     var mode = Mode.classification
+    var synthesisReady = false
     var synthesisPosition = SynthesisPosition()
     var facetID: String?
     var groupID: String?
