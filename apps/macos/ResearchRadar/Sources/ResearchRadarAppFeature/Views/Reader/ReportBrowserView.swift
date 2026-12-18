@@ -153,9 +153,14 @@ struct ReportBrowserView: View {
                 else if report.isPaper { browser.openPaper(0) }
                 else { browser.back() }
             } label: {
-                if isPaper { Image(systemName: "chevron.left") }
-                else { Label(backTitle, systemImage: "chevron.left") }
+                Group {
+                    if isPaper { Image(systemName: "chevron.left") }
+                    else { Label(backTitle, systemImage: "chevron.left") }
+                }
+                .frame(minWidth: 24, minHeight: 22)
+                .contentShape(Rectangle())
             }
+            .modifier(RadarHighlight())
             .help(backTitle).accessibilityLabel(backTitle)
             if let paper = browser.selectedPaper, let contents = browser.contents {
                 PaperReadingControls(papers: contents.papers, selected: paper,
@@ -166,6 +171,8 @@ struct ReportBrowserView: View {
                         Label(localization.text("paper.evidence"), systemImage: "text.quote").font(.radar(12))
                     }
                     .help(localization.text("paper.claims_evidence"))
+                    .foregroundStyle(browser.evidence == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                    .modifier(RadarHighlight(selected: browser.evidence != nil))
                     .accessibilityIdentifier("paper.claims_evidence")
                     .focused($evidenceFocus, equals: .toolbar)
                 }
@@ -175,14 +182,16 @@ struct ReportBrowserView: View {
             }
             if browser.page != .fullReport {
                 Button { browser.page = .fullReport } label: {
-                    if isPaper { Image(systemName: "doc.text") }
+                    if isPaper { Image(systemName: "doc.text").frame(width: 24, height: 22).contentShape(Rectangle()) }
                     else { Label(fullReportTitle, systemImage: "doc.text") }
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .modifier(RadarHighlight())
+                .foregroundStyle(.secondary)
                 .help(fullReportTitle).accessibilityLabel(fullReportTitle)
             }
         }
         .controlSize(.small)
+        .buttonStyle(.plain)
         .padding(.horizontal, 20).padding(.vertical, 10)
     }
 
@@ -201,7 +210,7 @@ struct ReportBrowserView: View {
                         Button { browser.openPaper(paper.id) } label: {
                             PaperPreviewView(paper: paper, localization: localization)
                         }
-                        .buttonStyle(.plain).modifier(ReadingHighlight())
+                        .buttonStyle(.plain).modifier(RadarHighlight())
                         .accessibilityLabel("\(localization.text("paper.open")): \(paper.title)")
                     }
                 }

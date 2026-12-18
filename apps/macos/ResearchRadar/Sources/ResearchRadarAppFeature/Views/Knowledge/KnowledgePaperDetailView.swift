@@ -261,7 +261,8 @@ struct KnowledgeReferencesView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(evidence.pageNumber.map { String(format: localization.text("paper.page"), $0) }
                                     ?? evidence.location).font(.radar(12)).foregroundStyle(.secondary)
-                                Text(evidence.quote).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
+                                ReadingTypography.text(evidence.quote, size: 14, role: .quote)
+                                    .lineSpacing(4).textSelection(.enabled)
                                 if let url = ReportContents.safeURL(evidence.sourceURL) {
                                     Link(destination: url) { Label(localization.text("paper.original"), systemImage: "arrow.up.right") }
                                         .font(.radar(13))

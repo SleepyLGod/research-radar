@@ -42,5 +42,6 @@ struct PaperReadingControls: View {
             }
         }
         .font(.radar(13))
+        .menuStyle(.borderlessButton)
     }
 }
