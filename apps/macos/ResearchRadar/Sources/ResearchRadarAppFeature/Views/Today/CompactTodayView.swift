@@ -94,7 +94,7 @@ struct TodayContentView: View {
     private var isResearchActive: Bool { today.researchProgress.isActive }
     private var configurationCode: String? { store.isEngineRunning ? nil : store.researchConfigurationErrorCode }
     var showsAttemptDetails: Bool {
-        !today.prefersReportFirst || store.isEngineRunning
+        !today.prefersReportFirst || store.isEngineRunning || !today.outcomeReasonKeys.isEmpty
             || !store.selectedTopicPaperProgress.isEmpty
     }
     var showsResearchFailure: Bool { today.researchFailureTime != nil }
@@ -357,7 +357,7 @@ struct TodayContentView: View {
             Label(localization.text("action.open_report"), systemImage: "book")
                 .font(.radar(13, bold: true))
         }
-        .buttonStyle(RadarButtonStyle(prominent: true))
+        .buttonStyle(RadarButtonStyle(prominent: !showsResearchFailure))
         .accessibilityIdentifier("today.read_report")
     }
 

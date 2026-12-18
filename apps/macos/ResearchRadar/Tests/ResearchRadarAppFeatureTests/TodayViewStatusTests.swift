@@ -5,7 +5,7 @@ import Testing
 
 @MainActor @Suite struct TodayViewStatusTests {
     @Test(arguments: [false, true])
-    func quietReportHidesRepeatedAttemptDetailsWithoutHidingChannelAttention(compact: Bool) {
+    func quietReportHidesRepeatedAttemptDetailsWithoutHidingChannelAttention(compact: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "overview-\(UUID())")
         var configuration = AppConfigurationDefaults.make(workspaceRoot: root,
             codexExecutable: URL(fileURLWithPath: "/usr/bin/true"))
@@ -17,12 +17,24 @@ import Testing
             reportHTMLPath: root.appending(path: "wechat.html").path, title: "Report", summary: "Summary",
             sourceCount: 1, deepReadCount: 1, publishableClaimCount: 1,
             deliveries: [.init(channel: .email, state: .unknown)], createdAt: Date())
-        let store = AppStore(configuration: configuration, reportSnapshot: .init(reports: [report]),
+        let job = try JobRecordV1(id: report.id, kind: .research, topicID: "memory", reportDate: report.reportDate,
+            trigger: .runNow, state: .succeeded, jobDirectory: root.path, createdAt: report.createdAt)
+        let store = AppStore(configuration: configuration, queueSnapshot: .init(jobs: [job]),
+            reportSnapshot: .init(reports: [report]),
             runtime: .init(onboardingStep: .complete, selectedTopicID: "memory", updatedAt: Date()),
             appSupportRoot: root, secretStore: StatusFixtureSecrets(present: true))
+        var progress = PaperProgressSnapshot(requestID: job.id)
+        progress.receive(try paperEvent(job.id, sequence: 1, status: "read"))
+        store.paperProgressByTopic["memory"] = progress
         let view = TodayContentView(store: store, localization: LocalizationStore(), compact: compact, openReport: { _ in })
         #expect(!view.showsAttemptDetails)
         #expect(store.todayPresentation.latestReport?.deliveries.first?.state == .unknown)
+        progress.receive(try paperEvent(job.id, sequence: 2, sourceID: String(repeating: "b", count: 64), status: "skipped"))
+        progress.receive(try paperEvent(job.id, sequence: 3, sourceID: String(repeating: "c", count: 64), status: "reading"))
+        store.paperProgressByTopic["memory"] = progress
+        #expect(view.showsAttemptDetails)
+        #expect(store.selectedTopicPaperProgress.map(\.statusKey) == ["paper_progress.skipped", "paper_progress.unconfirmed"])
+
         let missingCredentials = AppStore(configuration: configuration, reportSnapshot: .init(reports: [report]),
             runtime: .init(onboardingStep: .complete, selectedTopicID: "memory", updatedAt: Date()),
             appSupportRoot: root, secretStore: StatusFixtureSecrets())
@@ -48,6 +60,10 @@ import Testing
             runtime: .init(onboardingStep: .complete, selectedTopicID: "memory", updatedAt: Date()),
             appSupportRoot: root, secretStore: StatusFixtureSecrets(present: true))
         let view = TodayContentView(store: store, localization: LocalizationStore(), compact: true, openReport: { _ in })
+        var progress = PaperProgressSnapshot(requestID: job.id)
+        progress.receive(try paperEvent(job.id, sequence: 1, status: "read"))
+        store.paperProgressByTopic["memory"] = progress
+        #expect(store.selectedTopicPaperProgress.count == 1)
         #expect(view.showsAttemptDetails)
         #expect(!store.todayPresentation.prefersReportFirst)
     }

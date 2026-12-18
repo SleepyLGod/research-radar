@@ -19,8 +19,11 @@ struct PaperProgressSnapshot: Equatable, Sendable {
         } else { papers.append(paper) }
     }
 
-    func rows(jobState: JobState) -> [PaperProgressRow] {
-        papers.map { PaperProgressRow(paper: $0, jobState: jobState) }
+    func rows(jobState: JobState, hidingCompleted: Bool = false) -> [PaperProgressRow] {
+        papers.compactMap { paper in
+            if hidingCompleted && paper.status == .read { return nil }
+            return PaperProgressRow(paper: paper, jobState: jobState)
+        }
     }
 }
 
@@ -57,10 +60,13 @@ struct PaperProgressRow: Equatable, Identifiable, Sendable {
 
 extension AppStore {
     var selectedTopicPaperProgress: [PaperProgressRow] {
-        guard let topicID = selectedTopic?.id, let job = todayPresentation.job, job.kind == .research,
+        let today = todayPresentation
+        guard let topicID = selectedTopic?.id, let job = today.job, job.kind == .research,
               let snapshot = paperProgressByTopic[topicID], snapshot.requestID == job.id else { return [] }
         let state: JobState = cancellationRequested && job.state == .running ? .cancelling : job.state
-        return snapshot.rows(jobState: state)
+        // A retained issue is not the result of a newer attempt.
+        let showingIssue = today.prefersReportFirst && today.latestReport?.id == job.id
+        return snapshot.rows(jobState: state, hidingCompleted: showingIssue)
     }
 
     func receivePaperProgress(_ event: EngineEventV1) {
