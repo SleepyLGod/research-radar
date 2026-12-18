@@ -10,13 +10,13 @@ vendors and local servers, see [Provider Configuration](providers.md).
 
 For the native menu-bar App, use the [App download and guide](macos-app.md). It includes its Python
 engine and does not require the CLI. The steps below install the CLI from the published
-`v0.5.0` source tag; no standalone CLI executable, wheel or PyPI package is included.
+`v0.6.0` source tag; no standalone CLI executable, wheel or PyPI package is included.
 You need Git, Python 3.12+ and `uv`.
 
 Clone into a new directory, install runtime dependencies, and create local config:
 
 ```bash
-git clone --branch v0.5.0 --depth 1 https://github.com/SleepyLGod/research-radar.git
+git clone --branch v0.6.0 --depth 1 https://github.com/SleepyLGod/research-radar.git
 cd research-radar
 uv sync --locked
 uv run research-radar init
@@ -25,13 +25,13 @@ uv run research-radar init
 This pins the source version; do not copy these commands into an existing configured checkout.
 For development and tests, use `uv sync --locked --extra dev` in your checkout instead.
 Building the App is a separate developer workflow described in the [App guide](macos-app.md).
-See the [release notes](releases/v0.5.0.md) for the published package and known limits.
+See the [release notes](releases/v0.6.0.md) for the published package and known limits.
 
 `config.example.yaml` is a small public template. Put reviewed topics and daily preferences in
 local `config.yaml`. `config.yaml`, `.env`, `runs/`, `data/`, `cache/`, and scheduler outputs are
 local-only runtime state. Do not commit them.
 
-In **v0.5.0**, the built-in model routes have
+In **v0.6.0**, the built-in model routes have
 [planning presets](reader-input-evidence.md#built-in-planning-budgets-2026-12-13).
 For custom routes or overrides see [the configuration fields](#complete-reader-input).
 Declaring capacity is optional. Use `--deep-limit 0` if you only want to skip deep reading.
@@ -85,7 +85,7 @@ only after checking that the program and credential belong to ResearchRadar; do 
 applications or save keys as plaintext to avoid the dialog.
 
 Builds without an explicitly selected signing identity default to ad-hoc signatures. The published
-`v0.5.0` App uses the existing local certificate, not Apple notarization. Rebuilding an ad-hoc App
+`v0.6.0` App uses the existing local certificate, not Apple notarization. Rebuilding an ad-hoc App
 changes its identity, so it can require authorization again. A stable certificate-based
 identity addresses that build-identity problem; it does not bypass first-use permission, locked
 keychains or item access controls. A local self-signed certificate is **not sufficient** to
@@ -247,7 +247,7 @@ uv run research-radar run paper \
 
 ## Topic Relevance Rules
 
-ResearchRadar v0.5.0 supports custom `concept_groups`; the published
+ResearchRadar v0.6.0 supports custom `concept_groups`; the published
 `v0.3.0b1` App and source tag do not include this fix. Inside each group, aliases are alternatives.
 For custom groups, each positive group must match at least one alias. Names starting with `negative`
 are exclusions, not requirements; matching one still prevents a source from being accepted.
@@ -356,7 +356,7 @@ not imply an equally large answer budget; increasing the timeout cannot fix `fin
 Truncated answers remain rejected, with no automatic budget increase or repair request.
 
 Optional [streaming reception](providers.md#optional-streaming) is available in
-v0.5.0, disabled by default. It passes only a complete, normally finished answer
+v0.6.0, disabled by default. It passes only a complete, normally finished answer
 to the same reader and evidence checks; it does not weaken publication criteria or add live text
 to the App. Existing routes and installed packages are unchanged. Enabling it separates cache
 identity from non-streaming and can cause a new request on the next authorized run. Offline

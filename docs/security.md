@@ -65,7 +65,7 @@ Its JSON configuration and workspace are separate from the CLI's YAML configurat
 builds use the development workspace; two copies of the same development App are not isolated user
 profiles. Do not run them concurrently against that workspace.
 
-The v0.5.0 App is locally signed, not notarized, and does not enable App Sandbox. Signature and package
+The v0.6.0 App is locally signed, not notarized, and does not enable App Sandbox. Signature and package
 checks do not establish downloaded/quarantined Gatekeeper acceptance. Do not disable Gatekeeper or
 remove quarantine attributes to work around an unverified installer. Report reading disables
 JavaScript and persistent WebView storage, restricts local resources to the selected run, and

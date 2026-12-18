@@ -1,10 +1,9 @@
 # ResearchRadar
 
-**Follow a research topic. Read the papers. Check the evidence.**
+**Ask a question across papers. Check the answer against the original passages.**
 
-ResearchRadar is a macOS app and CLI for keeping up with papers. Start with a question
-you want to follow, or bring a PDF you already have. Read the brief, then open the
-passage behind a claim without losing your place.
+ResearchRadar is a macOS app and CLI for following a research topic or reading a single
+PDF. The Mac workspace lets you compare saved readings and trace a claim to its source.
 
 [简体中文](README.zh-CN.md) · [See the reader](#inside-the-reader) · [Browse published reports](https://sleepylgod.github.io/research-radar/archive/) · [RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
@@ -14,15 +13,18 @@ passage behind a claim without losing your place.
 
 ## Inside the reader
 
-**[New in v0.5.0](docs/releases/v0.5.0.md):** Organize papers around a research question, then follow a judgment back to the passages it cites.
+**Why can better retrieval still give the wrong answer?** A system can find more
+relevant memories and still miss the one update that changes the answer. In this
+study, *MemGuide* and *MINTEval* suggest where to look. Their aggregate scores
+cannot tell us which step failed on an individual question.
 
-How does a coding agent pick up where it left off? In this *SuperLocalMemory* brief,
-**[1]** opens the authors’ description of the problem. **[2]** shows how the system
-extracts patterns from past sessions. Close the panel to keep reading.
+**[Download v0.6.0 for Mac](https://github.com/SleepyLGod/research-radar/releases/tag/v0.6.0)** · Apple Silicon, macOS 26. [Signing and upgrade notes](docs/releases/v0.6.0.md).
+In **Papers → Focused study**, choose paper versions, ask a question and pick a model
+for this run. Reopen the answer later without replacing your topic synthesis.
 
-[![In a Chinese brief, switching from citation 1 to 2 brings up different English source passages alongside the text.](docs/assets/reader.gif)](docs/assets/reader.png)
+[![A saved Chinese study opens a MemGuide citation, shows the English passage on page 5 and returns to the expanded evidence.](docs/assets/focused-study.gif)](docs/assets/focused-study.png)
 
-[Full-resolution still](docs/assets/reader.png) · [Paper on arXiv](https://arxiv.org/abs/2604.04514v1)
+[Full-resolution answer](docs/assets/focused-study.png) · [Single-paper citation demo](docs/assets/reader.gif) · [Reader still](docs/assets/reader.png)
 
 **Have a PDF already?** Paste an arXiv, OpenReview or public PDF link, or choose a
 local file. Reopen an exact match in the same topic without another model run.
@@ -33,25 +35,25 @@ alongside the discussion so you can check the metric and baseline.
 
 <p align="center">
   <a href="docs/assets/compact-en.png"><img src="docs/assets/compact-en.png" width="38%" alt="Menu bar panel with the latest Agent Memory issue and a Read Paper shortcut."></a>
-  <a href="docs/assets/relations-en.png"><img src="docs/assets/relations-en.png" width="58%" alt="Selecting the link between MemGuide and MemConflict opens the rationale and sources."></a>
+  <a href="docs/assets/relations-en.png"><img src="docs/assets/relations-en.png" width="58%" alt="Explore shows four papers and two ways to compare MemGuide and MINTEval."></a>
 </p>
 
 **Check what’s new.** Open the menu bar panel to skim the latest issue, switch topics
 or start a paper. The ledger distinguishes papers you’ve read in depth from search results.
 
-**Why read these papers together?** Both discuss memory retrieval, but implementing a
-reranker and diagnosing retrieval failures are different contributions. Organize saved
-readings on demand, then select a link to inspect the reasoning and each paper’s evidence.
-A connection does not mean the scores are comparable.
+**Why read these papers together?** In **Explore**, select a group to see which papers
+share a feature, or a line to inspect a specific comparison. Here one benchmark
+minimizes conflicting histories while the other introduces interference on purpose.
+That difference matters before you compare scores.
 
-*Native windows captured offline. The graph replays a [hand-reviewed example](tests/fixtures/topic_knowledge_real_case.json)
-from two papers, not a fresh model result.*
+*The study and Explore views replay saved results in the native app. A citation lets
+you check a model interpretation; it does not independently verify it.*
 
 ## Get started
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v0.5.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.5.0.md). |
+| [Download macOS v0.6.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/ResearchRadar-v0.6.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.6.0.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 

@@ -1,9 +1,9 @@
 # ResearchRadar
 
-**跟踪研究方向，读懂论文，核对原文。**
+**带着一个问题读几篇论文，沿着每条判断核对原文。**
 
-ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你可以持续跟踪一个问题，
-也可以直接带来一篇 PDF。读到想核实的结论，点一下引文，就能在正文旁边对照原文。
+ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你可以持续跟踪一个研究方向，
+也可以从一篇 PDF 开始。在 Mac 工作台里，把读过的论文放在一起比较，随时回到原文查证。
 
 [English](README.md) · [看阅读器演示](#在正文旁边核对原文) · [阅读已发布的报告](https://sleepylgod.github.io/research-radar/archive/) · [订阅 RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
@@ -13,14 +13,16 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
 
 ## 在正文旁边核对原文
 
-**[v0.5.0 新增研究综述](docs/releases/v0.5.0.md)**：把多篇论文放在一起读，看看它们共同说明了什么，再点回各篇原文核对依据。
+**检索召回更高，为什么任务仍然做错？** 找到更多相关记忆，也可能漏掉那条改变答案的更新。
+把 *MemGuide* 和 *MINTEval* 放在一起读，能看出应该排查哪些环节。但只看平均分，还不能断定某道题错在哪一步。
 
-换了会话，编程助手怎么接着上次的工作？以 *SuperLocalMemory* 为例，点 **[1]** 看作者怎样描述这个问题，
-再点 **[2]** 看系统如何从过往经历中提取规律。关掉证据栏，接着往下读。
+**[下载 Mac 版 v0.6.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.6.0)** · Apple Silicon，macOS 26。[签名与升级说明](docs/releases/v0.6.0.md)。
+在「论文 → 定向研究」里勾选具体版本，写下问题，选择本次模型。
+结果单独保存，不覆盖全主题综述。点开依据，核对原句，返回时接着读。
 
-[![在中文精读中切换引文 1 和 2，右侧分别显示对应的英文原文和页码，关闭后回到正文。](docs/assets/reader.gif)](docs/assets/reader.png)
+[![从两篇论文的定向研究展开 MemGuide 的依据，跳到第 5 页英文原句，再返回展开的位置。](docs/assets/focused-study.gif)](docs/assets/focused-study.png)
 
-[高清静态截图](docs/assets/reader.png) · [论文原文](https://arxiv.org/abs/2604.04514v1)
+[高清回答截图](docs/assets/focused-study.png) · [单篇引文切换演示](docs/assets/reader.gif) · [阅读器截图](docs/assets/reader.png)
 
 **手里已经有论文？** 粘贴 arXiv、OpenReview 或公开 PDF 链接，也可以选择本地 PDF。
 同一主题下能确认是同一版本时，直接打开已有精读，不必再调用模型。
@@ -30,23 +32,23 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
 
 <p align="center">
   <a href="docs/assets/compact-zh.png"><img src="docs/assets/compact-zh.png" width="38%" alt="菜单栏小窗展示 Agent Memory 最新一期和精读论文入口。"></a>
-  <a href="docs/assets/relations-zh.png"><img src="docs/assets/relations-zh.png" width="58%" alt="选中 MemGuide 与 MemConflict 之间的连线，右侧展开关联理由和出处。"></a>
+  <a href="docs/assets/relations-zh.png"><img src="docs/assets/relations-zh.png" width="58%" alt="探索视图展示四篇论文，右侧可切换 MemGuide 与 MINTEval 之间的两条关系。"></a>
 </p>
 
 **今天有什么新论文？** 点开菜单栏小窗，扫一眼最新一期，切换主题，或者直接精读一篇。
 打开论文账本，还能分清哪些只是搜到了，哪些已经有精读。
 
-**这两篇为什么值得一起读？** MemGuide 实现了记忆重排序，MemConflict 则分析检索为什么失效。
-按需整理已读论文，点图谱上的连线，就能查看关联理由，分别回查两篇论文的依据。
-研究的问题相近，不代表实验分数能直接比较。
+**这两篇为什么值得一起读？** 在「探索」里，点分组看哪些论文有共同特征，点连线看具体比较。
+比如，MemGuide 的评测尽量避开历史记录之间的冲突，MINTEval 却主动引入干扰。
+先看清这个区别，再判断分数能不能直接比。
 
-*画面来自原生 App 的离线预览。图谱使用[人工复核过的双论文样例](tests/fixtures/topic_knowledge_real_case.json)，并非新一轮模型输出。*
+*定向研究和探索画面来自原生 App 对已保存结果的离线回放。引文方便你核对模型的推断，并不代表推断已经独立核验。*
 
 ## 开始使用
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg) | v0.5.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.5.0.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/ResearchRadar-v0.6.0-macos26-arm64.dmg) | v0.6.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.6.0.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 

@@ -6,20 +6,20 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v0.5.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.5.0)**
+**[v0.6.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.6.0)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. macOS may block it.** Downloaded-app Gatekeeper behavior,
 physical keyboard and mouse interaction, focus return, VoiceOver, display and accessibility changes, and a fresh
-daily run remain unverified. See the [release notes](releases/v0.5.0.md).
+daily run remain unverified. See the [release notes](releases/v0.6.0.md).
 
 ## 1. Open the App
 
-1. [Download the v0.5.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/ResearchRadar-v0.5.0-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.5.0/SHA256SUMS);
-   the [release notes](releases/v0.5.0.md) record the expected hash.
+1. [Download the v0.6.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/ResearchRadar-v0.6.0-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/SHA256SUMS);
+   the [release notes](releases/v0.6.0.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
-   do not run two copies together, as v0.5.0 shares the `ResearchRadar-Dev` data folder with v0.4.
+   do not run two copies together, as v0.6.0 shares the `ResearchRadar-Dev` data folder with v0.5.0.
    Older builds may not open a new synthesis snapshot. Keep the pre-upgrade backup for rollback.
 3. Open the copied App and look for its menu-bar icon. If macOS blocks it, verify its source and
    ask the maintainer to inspect signing. Do not disable Gatekeeper or remove quarantine to bypass it.
@@ -98,8 +98,8 @@ schedule research without these values. Estimates help group review requests; th
 shorten papers or block research. Provider limits and response validation still apply.
 This change does not update previously downloaded packages.
 
-The step numbers below follow the older v0.3.0b1 setup. In v0.5.0, use the setup
-flow above. The model defaults and migration notes below apply to v0.5.0.
+The step numbers below follow the older v0.3.0b1 setup. In v0.6.0, use the setup
+flow above. The model defaults and migration notes below apply to v0.6.0.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
 not stored as form drafts.
 
@@ -142,7 +142,7 @@ Homebrew/local bin directories. It does not load your shell configuration, insta
 widen the engine's PATH. If Node cannot be found, the check reports that requirement.
 Native Codex executables keep their existing launch behavior.
 
-**v0.5.0 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
+**v0.6.0 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
 `reasoning_effort: high`. The default verifier is Codex `gpt-6-luna` with `xhigh` effort.
 On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
 the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged.
@@ -281,20 +281,28 @@ Offline projection/protocol/navigation checks do not replace physical-input acce
 
 ### Organize Saved Papers
 
-In **Papers**, choose **Organize** (or **Reorganize**) and review the confirmation. This uses
-the configured reader model and may incur charges. It organizes the topic's saved public deep
-reads, not new search results or PDFs; it does not start research or delivery. Each operation
-uses all saved reports for the selected topic; there is no report/date-range picker yet.
-Automatic/incremental organization is not implemented. Version 0.5.0 sends all
-eligible facts and their source passages in one request, grouped by paper version. Local
-token estimates do not block or trim the request. If the model rejects it, the previous
-snapshot remains available. Eligible facts from local partial reports may also be sent.
+Open **Papers** and choose the scope:
+
+- **Topic synthesis** uses all eligible saved readings and the configured Reader.
+  Create or update it explicitly. In v0.5.0 this is **Organize** or **Reorganize**.
+- **Focused study** asks one question about one or more paper versions. Select the
+  readings and a model for this run. You do not need a topic synthesis first. Even
+  selecting every paper saves a separate study, not a new topic synthesis.
+
+Reopen a study from the scope menu by question and local time. Synthesis and Explore
+follow the selection. The ledger always shows the entire topic. New readings do not
+rewrite saved answers. Updating the topic synthesis does not rerun studies.
+
+Both actions can incur charges. The model receives eligible facts and passages from
+the selected scope, including material from local PDFs or partial reports. No search,
+new deep read or delivery runs. The request is not trimmed to fit a local estimate.
+If the model rejects it, the previous snapshot remains available.
 
 **Synthesis** opens with the saved research question, judgments and open questions when available.
 Expand a judgment to see the cited papers and passages. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
-**Explore (development build)** combines the separate Classification and Relations views
+**Explore (v0.6)** combines the separate Classification and Relations views
 in v0.5.0. Choose a dimension and select a group to
 highlight its members and their saved connections. A paper can have several group numbers;
 sharing a group does not create a relation. Select a paper for its grouping rationale or a line
@@ -385,7 +393,7 @@ The App does not automatically resend an unknown delivery.
 
 ## 5. Optional: Daily Scheduling
 
-In v0.5.0, a new schedule starts off with no channels selected. Existing
+In v0.6.0, a new schedule starts off with no channels selected. Existing
 selections are preserved, including when you only edit the time. The previous v0.3.0b1
 uses the older Settings layout and captures globally enabled channels on schedule save.
 
@@ -469,7 +477,7 @@ A notification failure does not change the research result.
 
 ## 8. Local Data and Current Limits
 
-The v0.5.0 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
+The v0.6.0 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
 
 - `config/app-config.json`: App settings, topics, and delivery configuration, without secret values.
 - `state/`: queue, report index, schedules, and interface state.

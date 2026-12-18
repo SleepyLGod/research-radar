@@ -6,7 +6,18 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-**2026-12-18 · [v0.5.0](releases/v0.5.0.md).** Papers now opens a saved
+**2026-12-19 · [v0.6.0](releases/v0.6.0.md).**
+The release includes [Explore](#papers-explore) and [focused studies](#v06-focused-research).
+
+**Build 5, offline:** 2,698 Python and 449 Swift tests passed, along with Ruff and
+the privacy scan. In the isolated App, a study saved at 16:01 UTC on Dec 18 showed
+00:01 on Dec 19 (UTC+8) in the menu and Dec 19 in the synthesis. Opening MemGuide
+p. 5 and returning preserved expanded evidence. [Package checks](releases/v0.6.0.md#verification-limits)
+are separate from the live runs below.
+
+### v0.5 baseline
+
+Papers opens a saved
 research synthesis when available. Judgments and open questions use the snapshot's
 own references, independent of graph filters and edges. They are not new verified
 paper facts. Older projections without these fields retain classification and ledger access.
@@ -122,17 +133,15 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 1. **B2 follow-up:** check whether readers can explain a judgment, its limits and a next
    experiment in both topics. Distinguish verified results from the original table:
    the Table 15 comparison was checked manually, not automatically rendered as a full grid.
-2. **Focused research (P1):** [two saved studies](#v06-focused-research-development-branch)
-   are ready for a reader check. Test whether the answer, limits and next experiment
-   are clear without opening the graph. Live quality of the new answer format is unverified.
-   **P2:** evaluate independent semantic review offline before adding any routine model call.
+2. **P2:** evaluate independent semantic review offline before adding any routine model call.
+   Check whether readers notice important limits that appear only in relation details.
 3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
-4. **Outstanding manual checks disclosed for v0.5.0:** verify physical input, focus return,
+4. **Outstanding manual checks disclosed for v0.6.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
-## Papers: Explore (merged into main, unreleased)
+## Papers: Explore
 
 Explore combines classification and relations. Groups explain membership; only saved
 relations connect papers. The ledger remains topic-wide. In v0.5.0 the two views are separate.
@@ -142,7 +151,7 @@ to the expected report, claim, quotes and locations, counted per snapshot. A nat
 test switched relations for one paper pair, opened evidence unique to the second relation
 and returned to the paper. This checks navigation and attribution, not the AI's reasoning.
 
-## v0.6 focused research (development branch)
+## v0.6 focused research
 
 Can the selected papers distinguish forgetting from a failure to retrieve information?
 Let readers ask a question like this using saved evidence, without another search or deep read.
@@ -166,11 +175,19 @@ in a separate process without replacing either topic snapshot. The native reader
 snapshots passed the existing integrity checks. These checks cover scope and provenance,
 not the quality of a new answer or a full installed-App run.
 
-Two later Astra 6.3 Medium studies used two papers each. MemGuide and MINTEval asked
-why higher recall need not improve task success. SemMV and Holistic Data Understanding
-asked when changing one row invalidates judgments about other rows. Both runs predate
-the role-based prompt. The new answer, findings, examples, tests and limits layout was
-checked with offline fixtures, not new model outputs.
+**Live App acceptance (2026-12-19, before the time display fix).** Two Astra 6.3 Medium
+studies repeated the earlier questions with identical saved inputs and the new answer format.
+No search, deep reading or delivery ran. MemGuide and MINTEval distinguished retrieval
+from task success without treating different baselines as a causal test. SemMV and
+Holistic Data Understanding separated reuse errors from model errors using a proposed
+two-ticket counterexample. The second answer grew longer; two samples do not establish
+a general quality improvement.
+
+Across the two runs, 46 cited facts and 109 excerpts matched the saved reports, counting
+judgments, questions and relations. Native navigation reached MemGuide p. 5 and Holistic
+p. 1 and returned with evidence expanded. Both studies reopened after restart with
+identical graphs. Neither full-topic pointer changed. These checks do not certify
+the inferences or test an upgrade of a personal workspace.
 
 Isolated native replay found saved studies on cold start without a full-topic snapshot.
 Switching studies kept Explore open and left topic coverage unchanged. The two studies
