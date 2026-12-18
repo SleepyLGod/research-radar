@@ -12,15 +12,15 @@ import Testing
         let graph = try #require(value.graph), edge = try #require(graph.relations.first)
         model.accept(value)
         model.setRelationCamera(.init(zoom: 1.3, offset: .init(x: 24, y: -12)), topicID: "memory")
-        model.selectRelation(edge.id, topicID: "memory")
-        model.selectGraphPaper(graph.papers[0].id, topicID: "memory")
-        model.selectGraphPaper(nil, topicID: "memory")
-        #expect(model.graphSelection(for: "memory").relationID == edge.id)
+        model.inspect(.relation(edge.id), topicID: "memory")
+        model.inspect(.paper(graph.papers[0].id), topicID: "memory", drillDown: true)
+        model.goBack(topicID: "memory")
+        #expect(model.graphSelection(for: "memory").focus == .relation(edge.id))
         #expect(model.graphSelection(for: "memory").relationCamera.zoom == 1.3)
         #expect(model.graphSelection(for: "memory").relationCamera.offset == .init(x: 24, y: -12))
-        #expect(model.graphSelection(for: "other").relationID == nil)
+        #expect(model.graphSelection(for: "other").focus == nil)
         model.accept(value)
-        #expect(model.graphSelection(for: "memory").relationID == edge.id)
+        #expect(model.graphSelection(for: "memory").focus == .relation(edge.id))
         let references = graph.referencesByPaper(for: edge.refIDs)
         #expect(references[edge.source]?.map(\.text) == ["The method selects useful memories."])
         #expect(references[edge.target]?.map(\.text) == ["The protocol evaluates conflicts."])
@@ -34,9 +34,9 @@ import Testing
         #expect(model.visibleGraphPapers(for: "memory").count == 2)
         model.toggleRelationKind(.sharedProblem, topicID: "memory")
         #expect(model.visibleRelations(for: "memory").count == 1)
-        model.selectGroup(value.graph?.groups[1].id, topicID: "memory")
-        #expect(model.visibleGraphPapers(for: "memory").count == 1)
-        #expect(model.visibleRelationPapers(for: "memory").count == 2)
+        let group = try #require(value.graph?.groups[1])
+        model.inspect(.group(group.id), topicID: "memory")
+        #expect(model.visibleGraphPapers(for: "memory").count == 2)
         #expect(model.visibleRelations(for: "memory").count == 1)
         model.setGraphQuery("paper B", topicID: "memory")
         #expect(model.visibleRelations(for: "memory").isEmpty)
@@ -59,12 +59,30 @@ import Testing
         }
     }
 
-    @Test func reversedUndirectedEndpointsKeepDifferentRelationLanesSeparate() {
-        let a = CGPoint(x: 20, y: 60), b = CGPoint(x: 320, y: 80)
-        let first = KnowledgeRelationLayout.controlPoint(from: a, to: b, lane: -25)
-        let second = KnowledgeRelationLayout.controlPoint(from: b, to: a, lane: 25)
-        #expect(first != second)
-        #expect(first == KnowledgeRelationLayout.controlPoint(from: b, to: a, lane: -25))
+    @Test func parallelRelationsShareALabelButNotAcrossEvidenceBases() throws {
+        let graph = try #require(semanticFixture().graph), edge = try #require(graph.relations.first)
+        func reversed(_ id: String, _ basis: String) throws -> KnowledgeRelationV1 {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "id": id, "source": edge.target, "target": edge.source, "kind": "shared_evaluation",
+                "basis": basis, "reason": "Offline fixture", "ref_ids": edge.refIDs])
+            return try JSONDecoder().decode(KnowledgeRelationV1.self, from: data)
+        }
+        let inferred = try reversed("second", "synthesis")
+        let stated = try reversed("third", "source_statement")
+        let model = TopicKnowledgeModel()
+        model.inspect(.paper(edge.source), topicID: "memory")
+        model.inspect(.relation(edge.id), topicID: "memory", drillDown: true)
+        model.inspect(.relation(inferred.id), topicID: "memory", drillDown: true)
+        #expect(model.graphSelection(for: "memory").focus == .relation(inferred.id))
+        model.goBack(topicID: "memory")
+        #expect(model.graphSelection(for: "memory").focus == .paper(edge.source))
+        let size = CGSize(width: 640, height: 400)
+        let layout = KnowledgeRelationLayout(papers: graph.papers, size: size, camera: .init())
+        let links = layout.links([edge, inferred, stated], size: size) { _ in 80 }
+        #expect(links.count == 2)
+        #expect(links.contains { $0.edges == [edge, inferred] })
+        #expect(links.contains { $0.edges == [stated] })
+        #expect(Set(links.compactMap(\.labelPoint)).count == 2)
     }
 
     @Test func exactReferenceMapsToItsReportAndVersionNotAnotherOccurrence() async throws {
@@ -127,11 +145,11 @@ import Testing
         } else { value = try semanticFixture() }
         let graph = try #require(value.graph), edge = try #require(graph.relations.first)
         let model = TopicKnowledgeModel(); model.accept(value)
-        model.setGraphMode(.relations, topicID: value.topicID)
+        model.setGraphMode(.explore, topicID: value.topicID)
         var openedReferences: [String] = []
         for language in [AppLanguagePreference.simplifiedChinese, .english] {
             for dark in [false, true] {
-                model.selectRelation(nil, topicID: value.topicID)
+                model.inspect(nil, topicID: value.topicID)
                 let localization = LocalizationStore(preference: language)
                 let host = NSHostingView(rootView: KnowledgeGraphView(topicID: value.topicID, model: model,
                     localization: localization, historyPaperIDs: [], openHistory: { _ in },
@@ -167,20 +185,35 @@ import Testing
                     for y in stride(from: 180.0, through: 290.0, by: 5) {
                         nativeRelationClick(host: host, window: window, point: .init(x: 360, y: y))
                         await Task.yield(); try await Task.sleep(for: .milliseconds(20))
-                        if model.graphSelection(for: value.topicID).relationID != nil { break }
+                        if model.graphSelection(for: value.topicID).focus != nil { break }
                     }
                 }
                 try await Task.sleep(for: .milliseconds(120)); host.layoutSubtreeIfNeeded()
-                let selectedID = try #require(model.graphSelection(for: value.topicID).relationID)
+                guard case .relation(let selectedID) = model.graphSelection(for: value.topicID).focus else {
+                    Issue.record("Selecting a visible edge must open its sources")
+                    return
+                }
                 let selected = try #require(graph.relations.first { $0.id == selectedID })
                 let labels = relationAccessibility(host).flatMap {
                     [$0.accessibilityLabel(), $0.accessibilityTitle(), $0.accessibilityValue() as? String].compactMap { $0 }
                 }.joined(separator: "\n")
                 #expect(Set(graph.referencesByPaper(for: selected.refIDs).keys) == [selected.source, selected.target])
-                if !labels.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    for ref in graph.references.filter({ selected.refIDs.contains($0.id) }) {
-                        #expect(labels.contains(ref.text))
-                        #expect(labels.contains(ref.evidence[0].quote))
+                let refs = graph.references(for: selected.refIDs)
+                for ref in refs {
+                    #expect(!labels.contains(ref.evidence[0].quote))
+                }
+                let disclosures = relationAccessibility(host).filter { $0.accessibilityRole() == .disclosureTriangle }
+                for disclosure in disclosures {
+                    #expect(disclosure.accessibilityPerformPress())
+                }
+                if !disclosures.isEmpty {
+                    try await Task.sleep(for: .milliseconds(250))
+                    let expanded = relationAccessibility(host).flatMap {
+                        [$0.accessibilityLabel(), $0.accessibilityTitle(), $0.accessibilityValue() as? String].compactMap { $0 }
+                    }.joined(separator: "\n")
+                    for ref in refs {
+                        #expect(expanded.contains(ref.text))
+                        #expect(expanded.contains(ref.evidence[0].quote))
                     }
                 }
                 if let root = environment["RESEARCH_RADAR_RELATION_QA_OUTPUT"] {
@@ -197,8 +230,8 @@ import Testing
                 }
                 let camera = KnowledgeRelationCamera(zoom: 1.15, offset: .init(x: 15, y: -8))
                 model.setRelationCamera(camera, topicID: value.topicID)
-                model.selectGraphPaper(graph.papers[0].id, topicID: value.topicID)
-                model.selectGraphPaper(nil, topicID: value.topicID)
+                model.inspect(.paper(graph.papers[0].id), topicID: value.topicID, drillDown: true)
+                model.goBack(topicID: value.topicID)
                 #expect(model.graphSelection(for: value.topicID).relationCamera == camera)
                 model.setRelationCamera(.init(), topicID: value.topicID)
             }

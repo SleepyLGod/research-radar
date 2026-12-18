@@ -2,66 +2,214 @@ import ResearchRadarCore
 import SwiftUI
 
 struct KnowledgePaperDetailView: View {
-    let paper: KnowledgePaperV1
     let graph: KnowledgeGraphV1
+    let selection: KnowledgeGraphSelection
+    let papers: [KnowledgePaperV1]
+    let relations: [KnowledgeRelationV1]
     let localization: LocalizationStore
+    let historyPaperIDs: Set<String>
+    let openHistory: (KnowledgePaperV1) -> Void
+    let availableReferences: Set<String>
+    let openEvidence: ((KnowledgeReferenceV1) -> Void)?
+    let inspect: (KnowledgeGraphSelection.Focus) -> Void
     let back: () -> Void
-    let openHistory: (() -> Void)?
+    let close: () -> Void
+
+    private var heading: String {
+        switch selection.focus {
+        case .relation(let id):
+            if let edge = relations.first(where: { $0.id == id }) {
+                return names(edge)
+            }
+            return localization.text("graph.relation_details")
+        case .group: return localization.text("graph.group_interpretation")
+        default: return localization.text("graph.papers")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button(action: back) { Label(localization.text("action.back"), systemImage: "chevron.left") }
+                if selection.path.count > 1 {
+                    Button(action: back) { Image(systemName: "chevron.left") }
+                        .accessibilityLabel(localization.text("action.back"))
+                }
+                Text(heading).lineLimit(2).help(heading).foregroundStyle(.secondary)
                 Spacer()
-                Button { openHistory?() } label: {
-                    Label(localization.text("graph.history"), systemImage: "clock.arrow.circlepath")
-                }.disabled(openHistory == nil)
-                    .help(localization.text(openHistory == nil ? "graph.history_unavailable" : "graph.history"))
-            }.controlSize(.small).padding(.horizontal, 20).padding(.vertical, 12)
+                Button(action: close) { Image(systemName: "xmark") }
+                    .help(localization.text("action.close")).accessibilityLabel(localization.text("action.close"))
+            }.font(.radar(12)).buttonStyle(.borderless).padding(12)
             Divider()
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(paper.title).font(.radar(20, bold: true))
-                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        if let version = paper.version { Text(version).font(.radar(12)).foregroundStyle(.secondary) }
-                        ForEach(Array(paper.keywords.enumerated()), id: \.offset) { _, keyword in
-                            KnowledgeReferencesView(references: graph.references(for: keyword.refIDs),
-                                localization: localization, label: keyword.label)
-                        }
+                VStack(alignment: .leading, spacing: 14) {
+                    switch selection.focus {
+                    case .paper(let id):
+                        if let paper = papers.first(where: { $0.id == id }) { paperDetail(paper) }
+                    case .group(let id):
+                        if let group = graph.groups.first(where: { $0.id == id }) { groupDetail(group) }
+                    case .relation(let id):
+                        if let edge = relations.first(where: { $0.id == id }) { relationDetail(edge) }
+                    case nil: EmptyView()
                     }
-                    ForEach(graph.groups.filter { $0.members.contains { $0.paperKey == paper.id } }) { group in
-                        if let member = group.members.first(where: { $0.paperKey == paper.id }) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Divider()
-                                HStack {
-                                    Text(group.label).font(.radar(15, bold: true))
-                                    Spacer()
-                                    Text(localization.text("graph.group_interpretation")).font(.radar(12)).foregroundStyle(.secondary)
-                                }
-                                Text(member.reason).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
-                                KnowledgeReferencesView(references: graph.references(for: member.refIDs), localization: localization)
-                            }
-                        }
-                    }
-                    ForEach(Array(paper.features.enumerated()), id: \.offset) { _, feature in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Divider()
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(feature.name).font(.radar(15, bold: true))
-                                Spacer()
-                                Text(localization.text("graph.basis.\(feature.basis.rawValue)"))
-                                    .font(.radar(12)).foregroundStyle(.secondary)
-                            }
-                            Text(feature.value ?? feature.missingReason ?? "")
-                                .font(.radar(14)).lineSpacing(4).textSelection(.enabled)
-                            if !feature.refIDs.isEmpty {
-                                KnowledgeReferencesView(references: graph.references(for: feature.refIDs), localization: localization)
-                            }
-                        }
-                    }
-                }.frame(maxWidth: 700, alignment: .leading).padding(20).frame(maxWidth: .infinity, alignment: .top)
+                }.font(.radar(14)).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }.id(selection.focus)
+        }
+    }
+
+    private func evidence(_ ids: [String], label: String? = nil) -> some View {
+        KnowledgeReferencesView(references: graph.references(for: ids), localization: localization, label: label,
+            availableReferences: availableReferences, openEvidence: openEvidence)
+    }
+
+    private func paperLink(_ paper: KnowledgePaperV1, compact: Bool = false) -> some View {
+        Button { inspect(.paper(paper.id)) } label: {
+            HStack(alignment: .top) {
+                Text(compact ? paper.graphTitle : paper.title).font(.radar(14, bold: true)).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if compact, let version = paper.version {
+                    Text(version).font(.radar(12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
             }
+        }.buttonStyle(.plain).foregroundStyle(.tint).help(paper.title)
+    }
+
+    private func kind(_ edge: KnowledgeRelationV1) -> String {
+        localization.text("graph.relation_kind.\(edge.kind.rawValue)")
+    }
+
+    private func names(_ edge: KnowledgeRelationV1, excluding paper: String? = nil) -> String {
+        papers.filter { $0.id != paper && ($0.id == edge.source || $0.id == edge.target) }
+            .map(\.graphTitle).joined(separator: " ↔ ")
+    }
+
+    @ViewBuilder private func links(_ edges: [KnowledgeRelationV1], excluding paper: String? = nil) -> some View {
+        let pairs = Dictionary(grouping: edges, by: \.pair)
+        ForEach(edges) { edge in
+            if let pair = pairs[edge.pair], pair.first?.id == edge.id {
+                Button { inspect(.relation(edge.id)) } label: {
+                    HStack {
+                        Text(names(edge, excluding: paper)).font(.radar(14, bold: true)).foregroundStyle(.tint)
+                        Spacer(minLength: 4)
+                        Text(pair.count == 1 ? kind(edge) : String(format: localization.text("graph.relation_total"), pair.count))
+                            .font(.radar(12)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func relationChoices(_ choices: [KnowledgeRelationV1], selectedID: String) -> some View {
+        ForEach(choices) { choice in
+            let selected = choice.id == selectedID
+            Button { inspect(.relation(choice.id)) } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(kind(choice)).font(.radar(14, bold: selected))
+                        if choices.contains(where: { $0.kind == choice.kind && $0.id != choice.id }) {
+                            Text(choice.reason).font(.radar(12)).lineLimit(1)
+                        }
+                    }
+                }.padding(.vertical, 5).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .accessibilityAddTraits(selected ? .isSelected : []).help(choice.reason)
+        }
+    }
+
+    @ViewBuilder private func relationDetail(_ edge: KnowledgeRelationV1) -> some View {
+        let choices = relations.filter { $0.pair == edge.pair }
+        if choices.count == 1 {
+            Text(kind(edge)).font(.radar(17, bold: true))
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { relationChoices(choices, selectedID: edge.id) }
+                VStack(alignment: .leading, spacing: 2) { relationChoices(choices, selectedID: edge.id) }
+            }
+        }
+        Text(localization.text("graph.basis.\(edge.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(edge.reason).lineSpacing(4).textSelection(.enabled)
+        let refs = graph.referencesByPaper(for: edge.refIDs)
+        ForEach(papers) { paper in
+            if let sources = refs[paper.id] {
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    paperLink(paper, compact: true)
+                    KnowledgeReferencesView(references: sources, localization: localization,
+                        label: String(format: localization.text("graph.excerpts"), sources.flatMap(\.evidence).count),
+                        availableReferences: availableReferences, openEvidence: openEvidence)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func groupDetail(_ group: KnowledgeGroupV1) -> some View {
+        Text(group.label).font(.radar(17, bold: true))
+        let ids = Set(group.members.map(\.paperKey))
+        let edges = relations.filter { ids.contains($0.source) && ids.contains($0.target) }
+        Text(localization.text("graph.within_group")).font(.radar(12)).foregroundStyle(.secondary)
+        if edges.isEmpty { Text(localization.text("graph.no_relations")).foregroundStyle(.secondary) }
+        links(edges)
+        ForEach(group.members, id: \.paperKey) { member in
+            if let paper = papers.first(where: { $0.id == member.paperKey }) {
+                Divider()
+                paperLink(paper)
+                groupReason(member)
+            }
+        }
+    }
+
+    @ViewBuilder private func paperDetail(_ paper: KnowledgePaperV1) -> some View {
+        Text(paper.title).font(.radar(17, bold: true)).textSelection(.enabled)
+        HStack {
+            if let version = paper.version { Text(version).foregroundStyle(.secondary) }
+            Spacer()
+            Button { openHistory(paper) } label: {
+                Label(localization.text("graph.history"), systemImage: "clock.arrow.circlepath")
+            }.disabled(!historyPaperIDs.contains(paper.paperID))
+                .help(localization.text(historyPaperIDs.contains(paper.paperID) ? "graph.history" : "graph.history_unavailable"))
+        }.font(.radar(12)).controlSize(.small)
+        links(relations.filter { $0.source == paper.id || $0.target == paper.id }, excluding: paper.id)
+        ForEach(graph.groups) { group in
+            if let member = group.members.first(where: { $0.paperKey == paper.id }) {
+                Divider()
+                if let facet = graph.facets.first(where: { $0.id == group.facetID }) {
+                    Text(localization.text("graph.group_interpretation") + " · " + facet.label)
+                        .font(.radar(12)).foregroundStyle(.secondary)
+                }
+                Text(group.label).font(.radar(14, bold: true))
+                groupReason(member)
+            }
+        }
+        if !paper.keywords.isEmpty {
+            Divider()
+            DisclosureGroup(localization.text("graph.keywords") + " · \(paper.keywords.count)") {
+                ForEach(Array(paper.keywords.enumerated()), id: \.offset) { _, keyword in
+                    evidence(keyword.refIDs, label: keyword.label).padding(.top, 6)
+                }
+            }
+        }
+        if !paper.features.isEmpty {
+            Divider()
+            DisclosureGroup(localization.text("graph.features") + " · \(paper.features.count)") {
+                ForEach(Array(paper.features.enumerated()), id: \.offset) { _, feature in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(feature.name).font(.radar(14, bold: true))
+                        Text(localization.text("graph.basis.\(feature.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
+                        Text(feature.value ?? feature.missingReason ?? "").lineSpacing(4).textSelection(.enabled)
+                        if !feature.refIDs.isEmpty { evidence(feature.refIDs) }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                }
+            }
+        }
+    }
+
+    private func groupReason(_ member: KnowledgeMembershipV1) -> some View {
+        DisclosureGroup(localization.text("graph.group_reason")) {
+            Text(member.reason).lineSpacing(4).textSelection(.enabled).padding(.vertical, 6)
+            evidence(member.refIDs)
         }
     }
 }

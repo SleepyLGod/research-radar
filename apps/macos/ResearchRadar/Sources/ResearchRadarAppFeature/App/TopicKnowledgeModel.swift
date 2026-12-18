@@ -15,6 +15,9 @@ import ResearchRadarCore
     func graph(for topicID: String) -> KnowledgeGraphV1? { values[topicID]?.graph }
     func graphSelection(for topicID: String) -> KnowledgeGraphSelection { selections[topicID] ?? .init() }
     func isLoading(topicID: String) -> Bool { loading.contains(topicID) }
+    func awaitingFirstResult(for topicID: String) -> Bool {
+        values[topicID] == nil && errors[topicID] == nil
+    }
     func invalidateCoverage(topicID: String) {
         requests[topicID] = UUID()
         loading.remove(topicID)
@@ -65,53 +68,59 @@ import ResearchRadarCore
     func selectFacet(_ id: String?, topicID: String) {
         guard id == nil || graph(for: topicID)?.facets.contains(where: { $0.id == id }) == true else { return }
         selections[topicID, default: .init()].facetID = id
-        selections[topicID, default: .init()].groupID = nil
+        selections[topicID]?.path.removeAll { if case .group = $0 { return true }; return false }
     }
-    func selectGroup(_ id: String?, topicID: String) {
-        guard id == nil || visibleGraphGroups(for: topicID).contains(where: { $0.id == id }) else { return }
-        selections[topicID, default: .init()].groupID = id
+    func inspect(_ item: KnowledgeGraphSelection.Focus?, topicID: String, drillDown: Bool = false) {
+        var state = graphSelection(for: topicID)
+        if !drillDown {
+            state.path = []
+        } else if case .relation = state.focus, case .relation = item {
+            // Switching interpretations of a paper pair stays at the same depth.
+            state.path.removeLast()
+        }
+        if let item {
+            if let index = state.path.firstIndex(of: item) {
+                state.path.removeSubrange((index + 1)...)
+            } else {
+                state.path.append(item)
+            }
+        }
+        selections[topicID] = state
     }
-    func selectGraphPaper(_ id: String?, topicID: String) {
-        guard id == nil || graph(for: topicID)?.papers.contains(where: { $0.id == id }) == true else { return }
-        selections[topicID, default: .init()].paperKey = id
+    func goBack(topicID: String) {
+        _ = selections[topicID]?.path.popLast()
     }
-    func setGraphQuery(_ query: String, topicID: String) { selections[topicID, default: .init()].query = query }
+    func setGraphQuery(_ query: String, topicID: String) {
+        selections[topicID, default: .init()].query = query
+        selections[topicID]?.path = []
+    }
     func setRelationCamera(_ camera: KnowledgeRelationCamera, topicID: String) {
         guard camera.zoom.isFinite, camera.offset.x.isFinite, camera.offset.y.isFinite else { return }
         selections[topicID, default: .init()].relationCamera = .init(
             zoom: min(2.5, max(0.6, camera.zoom)), offset: camera.offset)
     }
-    func selectRelation(_ id: String?, topicID: String) {
-        guard id == nil || visibleRelations(for: topicID).contains(where: { $0.id == id }) else { return }
-        selections[topicID, default: .init()].relationID = id
-    }
-    func focusRelationPaper(_ id: String?, topicID: String) {
-        guard id == nil || graph(for: topicID)?.papers.contains(where: { $0.id == id }) == true else { return }
-        selections[topicID, default: .init()].focusedRelationPaperKey = id
-    }
     func toggleRelationKind(_ kind: KnowledgeRelationV1.Kind, topicID: String) {
+        selections[topicID]?.path = []
         if !selections[topicID, default: .init()].relationKinds.insert(kind).inserted {
             selections[topicID, default: .init()].relationKinds.remove(kind)
         }
     }
     func visibleRelations(for topicID: String) -> [KnowledgeRelationV1] {
-        let ids = Set(visibleRelationPapers(for: topicID).map(\.id))
+        let ids = Set(visibleGraphPapers(for: topicID).map(\.id))
         let kinds = graphSelection(for: topicID).relationKinds
         return graph(for: topicID)?.relations.filter { kinds.contains($0.kind) && ids.contains($0.source) && ids.contains($0.target) } ?? []
     }
     func clearGraphFilters(topicID: String) {
-        selections[topicID, default: .init()].query = ""
-        selections[topicID, default: .init()].groupID = nil
-        selections[topicID, default: .init()].keywords = []
+        setGraphQuery("", topicID: topicID)
+        selections[topicID]?.keywords = []
     }
-    func setGraphScrollPosition(_ id: String?, sectionID: String? = nil, topicID: String) {
-        guard id == nil || graph(for: topicID)?.papers.contains(where: { $0.id == id }) == true else { return }
-        selections[topicID, default: .init()].scrollPaperKey = id
-        selections[topicID, default: .init()].scrollSectionID = id == nil ? nil : sectionID
+    func setKeywordMatchAll(_ all: Bool, topicID: String) {
+        selections[topicID, default: .init()].matchAll = all
+        selections[topicID]?.path = []
     }
-    func setKeywordMatchAll(_ all: Bool, topicID: String) { selections[topicID, default: .init()].matchAll = all }
     func toggleKeyword(_ keyword: String, topicID: String) {
         guard graph(for: topicID)?.papers.contains(where: { $0.keywords.contains(where: { $0.label == keyword }) }) == true else { return }
+        selections[topicID]?.path = []
         if selections[topicID, default: .init()].keywords.contains(keyword) {
             selections[topicID, default: .init()].keywords.remove(keyword)
         } else { selections[topicID, default: .init()].keywords.insert(keyword) }
@@ -121,70 +130,52 @@ import ResearchRadarCore
         return graph(for: topicID)?.groups.filter { $0.facetID == selection.facetID } ?? []
     }
     func visibleGraphPapers(for topicID: String) -> [KnowledgePaperV1] {
-        matchingPapers(for: topicID, includeGroup: true)
-    }
-    func visibleRelationPapers(for topicID: String) -> [KnowledgePaperV1] {
-        matchingPapers(for: topicID, includeGroup: false)
-    }
-    private func matchingPapers(for topicID: String, includeGroup: Bool) -> [KnowledgePaperV1] {
         let selection = graphSelection(for: topicID)
-        let group = includeGroup ? visibleGraphGroups(for: topicID).first { $0.id == selection.groupID } : nil
-        return (graph(for: topicID)?.papers ?? []).filter { paper in
-            let matchesGroup = group.map { $0.members.contains { $0.paperKey == paper.id } } ?? true
+        let papers = graph(for: topicID)?.papers ?? []
+        guard !selection.query.isEmpty || !selection.keywords.isEmpty else { return papers }
+        return papers.filter { paper in
             let terms = Set(paper.keywords.map(\.label)), selected = selection.keywords
             let matchesKeywords = selected.isEmpty || (selection.matchAll ? selected.isSubset(of: terms) : !selected.isDisjoint(with: terms))
             let text = ([paper.title] + paper.keywords.map(\.label) + paper.features.compactMap(\.value)).joined(separator: "\n")
-            return matchesGroup && matchesKeywords && (selection.query.isEmpty || text.localizedCaseInsensitiveContains(selection.query))
+            return matchesKeywords && (selection.query.isEmpty || text.localizedCaseInsensitiveContains(selection.query))
         }
-    }
-    func unclassifiedPaperKeys(for topicID: String) -> Set<String> {
-        let grouped = Set(visibleGraphGroups(for: topicID).flatMap { $0.members.map(\.paperKey) })
-        return Set((graph(for: topicID)?.papers ?? []).map(\.id)).subtracting(grouped)
     }
 
     private func reconcileSelection(topicID: String, previous: TopicKnowledgeV1?) {
         guard let graph = graph(for: topicID) else { selections[topicID] = .init(); return }
         var state = graphSelection(for: topicID)
         if previous == nil {
-            state.mode = graph.hasSynthesis ? .synthesis : .classification
+            state.mode = graph.hasSynthesis ? .synthesis : .explore
         } else if previous?.graph == nil {
             // The first background organization finished while the ledger was open.
             state.mode = .ledger
         } else if state.mode == .synthesis && !graph.hasSynthesis {
-            state.mode = .classification
+            state.mode = .explore
         }
         if graph.snapshotID != previous?.graph?.snapshotID {
             state.synthesisPosition = .init()
             state.synthesisReady = previous?.graph == nil && state.mode == .ledger && graph.hasSynthesis
+            state.path = []
+            state.relationCamera = .init()
         }
-        if !graph.facets.contains(where: { $0.id == state.facetID }) { state.facetID = graph.facets.first?.id; state.groupID = nil }
-        if !graph.groups.contains(where: { $0.id == state.groupID && $0.facetID == state.facetID }) { state.groupID = nil }
-        if !graph.papers.contains(where: { $0.id == state.paperKey }) { state.paperKey = nil }
-        if !graph.relations.contains(where: { $0.id == state.relationID }) { state.relationID = nil }
-        if !graph.papers.contains(where: { $0.id == state.focusedRelationPaperKey }) { state.focusedRelationPaperKey = nil }
-        if !graph.papers.contains(where: { $0.id == state.scrollPaperKey }) { state.scrollPaperKey = nil }
-        if state.scrollPaperKey == nil || (state.scrollSectionID != "unclassified"
-            && !graph.groups.contains(where: { "group:" + $0.id == state.scrollSectionID })) { state.scrollSectionID = nil }
+        if !graph.facets.contains(where: { $0.id == state.facetID }) { state.facetID = graph.facets.first?.id }
         state.keywords.formIntersection(Set(graph.papers.flatMap { $0.keywords.map(\.label) }))
         selections[topicID] = state
     }
 }
 
 struct KnowledgeGraphSelection {
-    enum Mode: Hashable { case synthesis, relations, classification, ledger }
-    var mode = Mode.classification
+    enum Mode: Hashable { case synthesis, explore, ledger }
+    enum Focus: Hashable { case paper(String), group(String), relation(String) }
+    var path: [Focus] = []
+    var focus: Focus? { path.last }
+    var mode = Mode.explore
     var synthesisReady = false
     var synthesisPosition = SynthesisPosition()
     var facetID: String?
-    var groupID: String?
-    var paperKey: String?
-    var scrollPaperKey: String?
-    var scrollSectionID: String?
     var query = ""
     var keywords: Set<String> = []
     var matchAll = false
-    var relationID: String?
-    var focusedRelationPaperKey: String?
     var relationKinds = Set(KnowledgeRelationV1.Kind.allCases)
     var relationCamera = KnowledgeRelationCamera()
 }

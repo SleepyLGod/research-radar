@@ -6,6 +6,18 @@ import ResearchRadarCore
 @testable import ResearchRadarAppFeature
 
 @Suite struct ClassificationWorkspaceLayoutTests {
+    @Test func expandedTrayKeepsOppositePaperLabelsApart() throws {
+        let graph = try #require(classificationLayoutFixture().graph)
+        let layout = KnowledgeRelationLayout(papers: Array(graph.papers.prefix(4)),
+            size: CGSize(width: 652, height: 204), camera: .init())
+        let points = Array(layout.positions.values)
+        for i in points.indices {
+            for p in points[..<i] {
+                #expect(abs(points[i].x - p.x) >= layout.nodeWidth || abs(points[i].y - p.y) >= 84)
+            }
+        }
+    }
+
     @Test func partitionsRetainOverlappingIdentityAndUnclassifiedPapers() throws {
         let value = try classificationLayoutFixture()
         let graph = try #require(value.graph)
@@ -30,14 +42,23 @@ import ResearchRadarCore
         let model = TopicKnowledgeModel(), value = try classificationLayoutFixture()
         let graph = try #require(value.graph)
         model.accept(value)
-        let sectionID = "group:" + graph.groups[1].id
-        model.setGraphScrollPosition(graph.papers[1].id, sectionID: sectionID, topicID: "memory")
-        model.selectGraphPaper(graph.papers[1].id, topicID: "memory")
-        model.selectGraphPaper(nil, topicID: "memory")
+        model.inspect(.group(graph.groups[1].id), topicID: "memory")
+        model.inspect(.paper(graph.papers[1].id), topicID: "memory", drillDown: true)
         model.accept(value)
-        #expect(model.graphSelection(for: "memory").scrollPaperKey == graph.papers[1].id)
-        #expect(model.graphSelection(for: "memory").scrollSectionID == sectionID)
-        #expect(model.graphSelection(for: "other").scrollSectionID == nil)
+        #expect(model.graphSelection(for: "memory").focus == .paper(graph.papers[1].id))
+        model.goBack(topicID: "memory")
+        #expect(model.graphSelection(for: "memory").focus == .group(graph.groups[1].id))
+        #expect(model.graphSelection(for: "other").focus == nil)
+    }
+
+    @Test func changingFacetKeepsThePaperButNotItsPreviousGroup() throws {
+        let model = TopicKnowledgeModel(), value = try classificationLayoutFixture()
+        let graph = try #require(value.graph)
+        model.accept(value)
+        model.inspect(.group(graph.groups[1].id), topicID: "memory")
+        model.inspect(.paper(graph.papers[1].id), topicID: "memory", drillDown: true)
+        model.selectFacet(graph.facets[1].id, topicID: "memory")
+        #expect(model.graphSelection(for: "memory").path == [.paper(graph.papers[1].id)])
     }
 
     @Test func clearingGraphFiltersKeepsFacetAndOtherTopicSelection() throws {
@@ -45,7 +66,7 @@ import ResearchRadarCore
         model.accept(value)
         let graph = try #require(value.graph)
         model.selectFacet(graph.facets[1].id, topicID: "memory")
-        model.selectGroup(graph.groups[3].id, topicID: "memory")
+        model.inspect(.group(graph.groups[3].id), topicID: "memory")
         model.toggleKeyword("Evaluation", topicID: "memory")
         model.setGraphQuery("no match", topicID: "memory")
         model.setGraphQuery("other filter", topicID: "other")
@@ -150,12 +171,11 @@ import ResearchRadarCore
         #expect(graph.papers.count == 6 && graph.facets.count == 2)
         #expect(model.visibleGraphGroups(for: "memory").count == 3)
         #expect(model.visibleGraphPapers(for: "memory").count == 6)
-        #expect(model.unclassifiedPaperKeys(for: "memory") == [graph.papers[5].id])
         #expect(graph.groups.filter { $0.members.contains { $0.paperKey == graph.papers[1].id } }.count >= 2)
-        model.selectGroup(graph.groups[1].id, topicID: "memory")
-        #expect(model.visibleGraphPapers(for: "memory").count == 2)
+        model.inspect(.group(graph.groups[1].id), topicID: "memory")
+        #expect(model.visibleGraphPapers(for: "memory").count == 6)
         model.selectFacet(graph.facets[1].id, topicID: "memory")
-        #expect(model.graphSelection(for: "memory").groupID == nil)
+        #expect(model.graphSelection(for: "memory").focus == nil)
         #expect(model.visibleGraphPapers(for: "memory").count == 6)
     }
 }

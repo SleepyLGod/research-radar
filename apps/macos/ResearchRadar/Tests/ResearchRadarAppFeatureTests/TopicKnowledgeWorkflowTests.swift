@@ -158,13 +158,22 @@ private struct KnowledgeNoSecrets: SecretStoring {
             snapshotID: String(repeating: "e", count: 32), createdAt: "2026-10-27T09:00:00Z",
             inputFingerprint: String(repeating: "f", count: 64), reportIDs: [UUID()],
             provider: "offline", model: "offline-model", paperCount: 1, featureCount: 1, groupCount: 0, relationCount: 0))
-        await model.load(topicID: "memory") { _ in old }
-        await model.load(topicID: "memory") { _ in throw EngineProtocolError.invalidJSON }
+        await model.load(topicID: "memory") { _ in
+            #expect(model.awaitingFirstResult(for: "memory"))
+            return old
+        }
+        await model.load(topicID: "memory") { _ in
+            #expect(!model.awaitingFirstResult(for: "memory"))
+            throw EngineProtocolError.invalidJSON
+        }
         #expect(model.error(for: "memory") == "knowledge.load_failed")
         #expect(model.current(for: "memory") == old.current)
         await model.load(topicID: "other") { _ in old }
         #expect(model.error(for: "other") == "knowledge.load_failed")
+        #expect(!model.awaitingFirstResult(for: "other"))
         #expect(model.current(for: "other") == nil)
+        model.accept(.init(topicID: "empty", current: nil))
+        #expect(!model.awaitingFirstResult(for: "empty"))
     }
 
     @Test func changedConfirmationDoesNotEnqueueAndEmptyTopicDoesNotStartEngine() async throws {
