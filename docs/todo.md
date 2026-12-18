@@ -122,14 +122,44 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 1. **B2 follow-up:** check whether readers can explain a judgment, its limits and a next
    experiment in both topics. Distinguish verified results from the original table:
    the Table 15 comparison was checked manually, not automatically rendered as a full grid.
-2. **Focused synthesis (P1):** expose gaps in partial inputs. Define how a selected set of
-   papers, question and model can coexist with the full-topic snapshot and its coverage.
+2. **Focused research (P1):** [select paper versions, run a study and reopen it](#v06-focused-research-proposal)
+   without replacing the topic-wide synthesis or changing its coverage.
    **P2:** evaluate independent semantic review offline before adding any routine model call.
 3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
 4. **Outstanding manual checks disclosed for v0.5.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
+
+## Papers: Explore (development build)
+
+Explore combines classification and relations. Groups explain membership; only saved
+relations connect papers. The ledger remains topic-wide. In v0.5.0 the two views are separate.
+
+Offline replay of three saved snapshots resolved all 319 Explore references (646 excerpts)
+to the expected report, claim, quotes and locations, counted per snapshot. A native click
+test switched relations for one paper pair, opened evidence unique to the second relation
+and returned to the paper. This checks navigation and attribution, not the AI's reasoning.
+
+## v0.6 focused research proposal
+
+Can the selected papers distinguish forgetting from a failure to retrieve information?
+Let readers ask a question like this using saved evidence, without another search or deep read.
+
+- **A. Select materials.** Use eligible paper versions from knowledge coverage, not report
+  titles or ledger presence. Allow a single version. Selecting A from a daily with A and B
+  must exclude B from model input. Attribute gaps only where recorded; a partial report
+  does not mean each paper is incomplete or that the authors omitted an experiment.
+- **B. Run and save.** Reuse organization with a question and one-run model choice
+  (default: Reader). Save each study separately, even if all papers were selected.
+  Preserve the full-topic snapshot, coverage and v0.5 snapshot integrity checks.
+- **C. Reopen and verify.** Show the scope and model. Find studies by question and date
+  after restart. Switch synthesis and exploration together; follow a citation to its
+  original report and return to the same study.
+
+Then test one question each in Agent Memory and Semantic Query Processing. A reader should
+be able to state the answer, its limits and a discriminating experiment, even when the
+answer is that the evidence is insufficient. Evaluate extra review separately (P2).
 
 ## Research follow-up
 

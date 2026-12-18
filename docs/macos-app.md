@@ -294,9 +294,16 @@ snapshot remains available. Eligible facts from local partial reports may also b
 Expand a judgment to see the cited papers and passages. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
-**Classification** groups papers by the saved AI-proposed facets and supports text/keyword
-filters. One paper can appear in several groups. **Relations** shows saved, typed paper-to-paper
-connections; selecting an edge reveals its reason and evidence from both papers. **View evidence
+**Explore (development build)** combines the separate Classification and Relations views
+in v0.5.0. Choose a dimension and select a group to
+highlight its members and their saved connections. A paper can have several group numbers;
+sharing a group does not create a relation. Select a paper for its grouping rationale or a line
+for the reason and sources on both sides. Solid lines represent source statements and dashed
+lines represent AI interpretations. Filter by text, keywords or relation type.
+
+If two papers have several relations, select one in the detail pane and expand either paper's
+excerpts. Switching relations changes the evidence without adding a step to Back. Drag the
+divider to resize the group list or, in narrow windows, the detail pane. **View evidence
 in report** opens the original reading at the cited claim. Report fingerprints prevent silently
 opening changed source content. Returning keeps the selected relation and current graph view.
 Saved views need no model or credential access. A failed or stopped operation retains the previous
