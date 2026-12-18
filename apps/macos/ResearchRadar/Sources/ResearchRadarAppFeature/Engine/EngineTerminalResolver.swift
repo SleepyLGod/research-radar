@@ -99,8 +99,15 @@ enum EngineTerminalResolver {
                       Set(current.reportIDs) == Set(payload.reports.map(\.reportID)) else {
                     throw EngineJobCoordinatorError.requestMismatch
                 }
+                if let study = payload.study {
+                    guard let graph = knowledge.graph, knowledge.selectedStudy != nil,
+                          graph.researchQuestion == payload.researchQuestion,
+                          Set(graph.papers.map(\.id)) == Set(study.papers)
+                    else { throw EngineJobCoordinatorError.requestMismatch }
+                } else if knowledge.selectedStudy != nil { throw EngineJobCoordinatorError.requestMismatch }
             case .readTopicKnowledge:
                 guard case .readTopicKnowledge(let payload) = request.payload,
+                      result.knowledge?.selectedStudy?.id == payload.studyID,
                       result.knowledge?.topicID == payload.topicID else {
                     throw EngineJobCoordinatorError.requestMismatch
                 }

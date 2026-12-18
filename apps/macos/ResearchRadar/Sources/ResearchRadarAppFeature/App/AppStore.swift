@@ -389,12 +389,34 @@ public final class AppStore {
         }, researchQuestion: topic.researchFocus, language: topic.reportLanguage)
     }
 
+    func studyProviderReady(_ id: String) -> Bool {
+        guard let provider = configuration.providers.first(where: { $0.id == id }) else { return false }
+        if let command = provider.commandPath { return Self.isExecutable(command) }
+        return provider.apiKeySecret.map { secretPresence[$0] == true } ?? false
+    }
+
     public func organizeSelectedTopic(expectedScope: OrganizeTopicPayloadV1? = nil) async {
         guard !behaviorChangesBlocked else { lastErrorCode = "engine_busy"; return }
         guard let payload = selectedTopicOrganization else { lastErrorCode = "knowledge_no_material"; return }
         guard expectedScope == nil || expectedScope == payload else {
             lastErrorCode = "knowledge_confirmation_changed"; return
         }
+        await enqueueOrganization(payload)
+    }
+
+    func startStudy(scope: OrganizeTopicPayloadV1, question: String, study: FocusedStudyV1) async {
+        guard !behaviorChangesBlocked else { lastErrorCode = "engine_busy"; return }
+        let papers = topicKnowledge.eligiblePapers(for: scope.topicID).filter { study.papers.contains($0.id) }
+        guard selectedTopicOrganization == scope, papers.count == study.papers.count,
+              studyProviderReady(study.provider) else { lastErrorCode = "knowledge_confirmation_changed"; return }
+        let ids = Set(papers.flatMap(\.reportIDs))
+        let reports = scope.reports.filter { ids.contains($0.reportID) }
+        guard reports.count == ids.count else { lastErrorCode = "knowledge_confirmation_changed"; return }
+        await enqueueOrganization(.init(topicID: scope.topicID, reports: reports,
+                                        researchQuestion: question, language: scope.language, study: study))
+    }
+
+    private func enqueueOrganization(_ payload: OrganizeTopicPayloadV1) async {
         admissionCount += 1
         defer { admissionCount -= 1 }
         do {
@@ -405,7 +427,7 @@ public final class AppStore {
         } catch { lastErrorCode = "configuration_write_failed" }
     }
 
-    public func readTopicKnowledge(topicID: String) async throws -> TopicKnowledgeV1 {
+    public func readTopicKnowledge(topicID: String, studyID: String? = nil) async throws -> TopicKnowledgeV1 {
         guard !behaviorChangesBlocked else { throw AppStoreError.busy }
         guard configuration.topics.contains(where: { $0.id == topicID }), let commandClient else {
             throw AppStoreError.invalidTopic
@@ -415,7 +437,7 @@ public final class AppStore {
         let scope = reports.filter { $0.topicID == topicID }.map {
             LedgerReportReferenceV1(reportID: $0.id, reportDate: $0.reportDate, runDirectory: $0.runDirectory)
         }
-        return try await commandClient.readTopicKnowledge(topicID: topicID, reports: scope)
+        return try await commandClient.readTopicKnowledge(topicID: topicID, reports: scope, studyID: studyID)
     }
 
     public func bootstrapTopic(description: String, language: ReportLanguageV1) async -> TopicDraftV1? {

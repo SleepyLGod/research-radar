@@ -24,6 +24,7 @@ struct KnowledgeRelationLayout {
     let compact: Bool
     let showsBadges: Bool
     let titleLines: Int
+    private let pitch: CGSize
 
     init(papers: [KnowledgePaperV1], size: CGSize, camera: KnowledgeRelationCamera) {
         let papers = papers.sorted { $0.id < $1.id }
@@ -45,6 +46,7 @@ struct KnowledgeRelationLayout {
         let columns = min(count, max(1, (count * size.width / max(1, size.height) / 1.65).squareRoot().rounded()))
         let rows = (count / columns).rounded(.up)
         let pitch = CGSize(width: size.width / columns, height: size.height / rows)
+        self.pitch = pitch
         let useRing = fits || papers.count <= 2
         let height = (useRing ? 118 : pitch.height) * camera.zoom
         compact = height < 104
@@ -86,7 +88,7 @@ struct KnowledgeRelationLayout {
                     (p.x == a.x && p.x == b.x && (p.y - a.y) * (p.y - b.y) < 0)
                         || (p.y == a.y && p.y == b.y && (p.x - a.x) * (p.x - b.x) < 0)
                 }) {
-                    bend = a.x == b.x ? min(86, a.x * 1.6) : -min(72, a.y * 1.6)
+                    bend = a.x == b.x ? min(86, pitch.width * 0.8) : -min(72, pitch.height * 0.8)
                 }
                 let c = Self.controlPoint(from: a, to: b, lane: bend)
                 let width = labelWidth(lane) + 28

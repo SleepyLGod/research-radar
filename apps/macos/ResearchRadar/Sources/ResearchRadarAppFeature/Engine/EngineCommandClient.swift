@@ -58,11 +58,12 @@ public actor EngineCommandClient {
 
     public func cancel() async { await gate.cancel() }
 
-    public func readTopicKnowledge(topicID: String, reports: [LedgerReportReferenceV1]? = nil) async throws -> TopicKnowledgeV1 {
+    public func readTopicKnowledge(topicID: String, reports: [LedgerReportReferenceV1]? = nil,
+                                   studyID: String? = nil) async throws -> TopicKnowledgeV1 {
         let request = try EngineRequestV1(requestID: UUID(), command: .readTopicKnowledge, createdAt: clock(),
             appSupportRoot: appSupportRoot.path,
             configPath: appSupportRoot.appending(path: "config/app-config.json").path,
-            payload: .readTopicKnowledge(.init(topicID: topicID, reports: reports)))
+            payload: .readTopicKnowledge(.init(topicID: topicID, reports: reports, studyID: studyID)))
         guard let knowledge = try await execute(request).knowledge else {
             throw EngineJobCoordinatorError.invalidTerminalArtifact
         }

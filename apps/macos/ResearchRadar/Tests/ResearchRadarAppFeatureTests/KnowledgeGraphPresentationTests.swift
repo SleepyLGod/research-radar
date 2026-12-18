@@ -6,15 +6,30 @@ import ResearchRadarCore
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeGraphPresentationTests {
-    @Test func synthesisDoesNotDependOnRelationsAndRespectsReadingState() throws {
+    private func synthesisSnapshot(study: Bool = false) throws -> TopicKnowledgeV1 {
         var object = try #require(JSONSerialization.jsonObject(with: sampleData()) as? [String: Any])
         var value = try #require(object["knowledge"] as? [String: Any])
         var graph = try #require(value["graph"] as? [String: Any])
         let refs = try #require(graph["references"] as? [[String: Any]])
         let id = try #require(refs.first?["ref_id"] as? String)
         graph["open_questions"] = [["text": "Does this transfer?", "ref_ids": [id]] as [String: Any]]
+        if study {
+            var summary = try #require(value["current"] as? [String: Any])
+            let snapshotID = String(repeating: "c", count: 32)
+            graph["snapshot_id"] = snapshotID
+            summary["snapshot_id"] = snapshotID
+            value["current"] = summary
+            var item = summary.filter { ["snapshot_id", "created_at", "model", "paper_count"].contains($0.key) }
+            item["research_question"] = graph["research_question"]
+            value["studies"] = [item]
+        }
         value["graph"] = graph; object["knowledge"] = value
-        let snapshot = try #require(EngineProtocolCodec.decodeResult(JSONSerialization.data(withJSONObject: object)).knowledge)
+        return try #require(EngineProtocolCodec.decodeResult(JSONSerialization.data(withJSONObject: object)).knowledge)
+    }
+
+    @Test func synthesisDoesNotDependOnRelationsAndRespectsReadingState() throws {
+        let snapshot = try synthesisSnapshot()
+        let id = try #require(snapshot.graph?.references.first?.id)
         let model = TopicKnowledgeModel(), original = try sample()
         model.accept(snapshot)
         #expect(model.graphSelection(for: "memory").mode == .synthesis)
@@ -38,6 +53,19 @@ import ResearchRadarCore
         model.setGraphMode(.ledger, topicID: "memory")
         model.accept(snapshot)
         #expect(!model.graphSelection(for: "memory").synthesisReady)
+    }
+
+    @Test func reopeningStudyFromExploreChangesScopeWithoutLeavingTheGraph() async throws {
+        let model = TopicKnowledgeModel()
+        let study = try synthesisSnapshot(study: true)
+        model.accept(try sample())
+        model.setGraphQuery("old filter", topicID: "memory")
+        await model.load(topicID: "memory") { _ in study }
+        #expect(model.graphSelection(for: "memory").mode == .explore)
+        #expect(model.graphSelection(for: "memory").query.isEmpty)
+        model.accept(.init(topicID: "memory", current: nil, studies: study.studies))
+        await model.load(topicID: "memory") { _ in study }
+        #expect(model.graphSelection(for: "memory").mode == .synthesis)
     }
 
     @Test func multiLabelGroupsKeepOnePaperAndKeywordFiltersDoNotInventEdges() throws {

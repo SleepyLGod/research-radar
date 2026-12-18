@@ -34,11 +34,13 @@ public struct KnowledgeGraphV1: Codable, Equatable, Sendable {
 public enum KnowledgeBasisV1: String, Codable, Sendable { case sourceStatement = "source_statement", synthesis }
 
 public struct KnowledgeStatementV1: Codable, Equatable, Sendable {
+    public enum Role: String, Codable, Sendable { case answer, finding, example, test, limit }
+    public let role: Role?
     public let text: String
     public let detail: String?
     public let basis: KnowledgeBasisV1
     public let refIDs: [String]
-    private enum CodingKeys: String, CodingKey { case text, detail, basis, refIDs = "ref_ids" }
+    private enum CodingKeys: String, CodingKey { case role, text, detail, basis, refIDs = "ref_ids" }
 }
 
 public struct KnowledgeQuestionV1: Codable, Equatable, Sendable {
@@ -90,17 +92,19 @@ public struct KnowledgePaperV1: Codable, Equatable, Sendable, Identifiable {
     public let paperID: String
     public let version: String?
     public let title: String
+    public let limitations: [ReadingLimitationV1]?
     public let keywords: [KnowledgeKeywordV1]
     public let features: [KnowledgeFeatureV1]
     public var id: String { paperKey }
     private enum CodingKeys: String, CodingKey {
-        case paperKey = "paper_key", paperID = "paper_id", version, title, keywords, features
+        case paperKey = "paper_key", paperID = "paper_id", version, title, keywords, features, limitations
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(paperKey, forKey: .paperKey); try c.encode(paperID, forKey: .paperID)
         try c.encode(version, forKey: .version); try c.encode(title, forKey: .title)
         try c.encode(keywords, forKey: .keywords); try c.encode(features, forKey: .features)
+        try c.encodeIfPresent(limitations, forKey: .limitations)
     }
 }
 
