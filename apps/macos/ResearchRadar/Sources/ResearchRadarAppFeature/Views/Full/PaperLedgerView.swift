@@ -62,7 +62,8 @@ struct PaperLedgerView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else if let topicID = store.selectedTopic?.id, knowledge.awaitingFirstResult(for: topicID) {
+            } else if let topicID = store.selectedTopic?.id, knowledge.awaitingFirstResult(for: topicID),
+                      model.deferredTopicID != topicID || model.snapshot == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let paper = model.selectedPaper {
                 paperHistory(paper)

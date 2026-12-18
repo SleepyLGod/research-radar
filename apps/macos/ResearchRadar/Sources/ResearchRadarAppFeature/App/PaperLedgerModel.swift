@@ -30,7 +30,7 @@ struct KnowledgeEvidenceTarget {
     private var generation = UUID()
     private var topicRequests: [String: UUID] = [:]
     private var pending: [String: (id: UUID, reports: [LedgerReportReferenceV1])] = [:]
-    private var deferredTopicID: String?
+    private(set) var deferredTopicID: String?
     private(set) var topicID: String?
     private(set) var loading = false
     private(set) var errorKey: String?

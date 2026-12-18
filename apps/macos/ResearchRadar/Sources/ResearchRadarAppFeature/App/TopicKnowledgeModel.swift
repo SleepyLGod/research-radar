@@ -66,20 +66,19 @@ import ResearchRadarCore
         selections[topicID, default: .init()].synthesisPosition = position
     }
     func selectFacet(_ id: String?, topicID: String) {
+        guard graphSelection(for: topicID).facetID != id else { return }
         guard id == nil || graph(for: topicID)?.facets.contains(where: { $0.id == id }) == true else { return }
         selections[topicID, default: .init()].facetID = id
         selections[topicID]?.path.removeAll { if case .group = $0 { return true }; return false }
     }
     func inspect(_ item: KnowledgeGraphSelection.Focus?, topicID: String, drillDown: Bool = false) {
         var state = graphSelection(for: topicID)
-        if !drillDown {
-            state.path = []
-        } else if case .relation = state.focus, case .relation = item {
-            // Switching interpretations of a paper pair stays at the same depth.
-            state.path.removeLast()
-        }
+        if !drillDown { state.path = [] }
         if let item {
-            if let index = state.path.firstIndex(of: item) {
+            if case .relation = state.focus, case .relation = item {
+                // Replace only the current choice, even if it also occurs above the parent.
+                state.path[state.path.count - 1] = item
+            } else if let index = state.path.firstIndex(of: item) {
                 state.path.removeSubrange((index + 1)...)
             } else {
                 state.path.append(item)
