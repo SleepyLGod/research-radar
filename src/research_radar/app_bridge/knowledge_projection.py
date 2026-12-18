@@ -25,15 +25,18 @@ def knowledge_summary(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def project_knowledge(topic_id: str, snapshot: dict[str, Any] | None) -> dict[str, Any]:
+def project_knowledge(topic_id: str, snapshot: dict[str, Any] | None, *,
+                      studies: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Project stored classifications and immutable references; never interpret evidence."""
+    index = {"studies": studies} if studies else {}
     if snapshot is None:
-        return {"topic_id": topic_id, "current": None}
+        return {"topic_id": topic_id, "current": None, **index}
     inputs, organization = snapshot["inputs"], snapshot["organization"]
     identities = {paper["paper_key"]: paper for paper in inputs["papers"]}
     reports = {report["report_id"]: report for report in inputs["reports"]}
     return {
         "topic_id": topic_id,
+        **index,
         "current": knowledge_summary(snapshot),
         "graph": {
             "snapshot_id": snapshot["snapshot_id"],
@@ -52,7 +55,8 @@ def project_knowledge(topic_id: str, snapshot: dict[str, Any] | None) -> dict[st
                 {
                     **{
                         key: identities[paper["paper_key"]][key]
-                        for key in ("paper_key", "paper_id", "version", "title")
+                        for key in ("paper_key", "paper_id", "version", "title", "limitations")
+                        if key in identities[paper["paper_key"]]
                     },
                     "keywords": paper["keywords"],
                     "features": paper["features"],

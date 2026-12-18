@@ -52,21 +52,27 @@ def organize_topic(
     provider: LLMProvider,
     model: str,
     language: str = "zh",
+    paper_keys: frozenset[str] | None = None,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> KnowledgeOrganizationResult:
-    """Organize the supplied full scope once; no discovery, secrets, delivery or fallback."""
+    """Organize saved evidence once, committing either a topic or a separate study."""
     _check_cancelled(cancelled)
     if not isinstance(model, str) or not model.strip():
         raise KnowledgeError("Knowledge model must be explicitly selected.")
     root = _topic_root(workspace, topic_id, create=True)
     with _topic_lock(root):
         # Existing corruption is not permission to reset the user's current knowledge.
-        load_current_knowledge(workspace, topic_id)
-        materials = build_knowledge_input(workspace, topic_id, reports, cancelled=cancelled)
+        if paper_keys is None:
+            load_current_knowledge(workspace, topic_id)
+        else:
+            studies = _study_index(root)
+        materials = build_knowledge_input(workspace, topic_id, reports, paper_keys=paper_keys,
+                                           cancelled=cancelled)
         if not materials.papers:
             raise KnowledgeError("No usable public deep reads are available for organization.")
         messages = organization_messages(
-            materials, research_question=research_question, language=language
+            materials, research_question=research_question, language=language,
+            focused=paper_keys is not None,
         )
         input_estimate = check_reader_input(messages, provider, model=model)
         _check_cancelled(cancelled)
@@ -94,18 +100,65 @@ def organize_topic(
         path = root / "snapshots" / f"{snapshot_id}.json"
         _validate_snapshot(snapshot, topic_id, snapshot_id)
         # A changed report is never silently combined with an earlier model response.
-        _check_fresh(workspace, topic_id, reports, materials, cancelled)
+        def check_fresh() -> None:
+            _check_cancelled(cancelled)
+            current = build_knowledge_input(workspace, topic_id, reports, paper_keys=paper_keys,
+                                              cancelled=cancelled)
+            if current.fingerprint != materials.fingerprint:
+                raise KnowledgeError("Knowledge inputs changed during organization.")
+            _check_cancelled(cancelled)
+
+        check_fresh()
         _write_private(path, snapshot)
-        _write_private(
-            root / "current.json",
-            {
-                "schema_version": 1,
-                "snapshot_id": snapshot_id,
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            },
-            before_replace=lambda: _check_fresh(workspace, topic_id, reports, materials, cancelled),
-        )
+        pointer = {"schema_version": 1, "snapshot_id": snapshot_id,
+                   "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        if paper_keys is None:
+            _write_private(root / "current.json", pointer, before_replace=check_fresh)
+        else:
+            studies.insert(0, {**pointer, **_study_summary(snapshot)})
+            _write_private(root / "studies.json", {"studies": studies}, before_replace=check_fresh)
         return KnowledgeOrganizationResult(snapshot, path)
+
+
+def _study_summary(snapshot: dict[str, Any]) -> dict[str, Any]:
+    return {**{k: snapshot[k] for k in ("snapshot_id", "research_question", "created_at", "model")},
+            "paper_count": len(snapshot["inputs"]["papers"])}
+
+
+def _study_index(root: Path) -> list[dict[str, Any]]:
+    path = root / "studies.json"
+    if not path.exists() and not path.is_symlink():
+        return []
+    value = _read_private_json(path)
+    if not isinstance(value, dict) or not isinstance(value.get("studies"), list):
+        raise KnowledgeError("Invalid study index.")
+    rows = value["studies"]
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {
+            "schema_version", "snapshot_id", "sha256", "research_question",
+            "created_at", "model", "paper_count"
+        }:
+            raise KnowledgeError("Invalid study record.")
+    return rows
+
+
+def list_studies(workspace: Path, topic_id: str) -> list[dict[str, Any]]:
+    """Read only the lightweight index, never enumerate snapshot files."""
+    rows = _study_index(_topic_root(workspace, topic_id, create=False))
+    return [{k: v for k, v in row.items() if k not in ("sha256", "schema_version")} for row in rows]
+
+
+def load_study(workspace: Path, topic_id: str, study_id: str) -> dict[str, Any]:
+    """Only reopen an indexed study belonging to this topic."""
+    root = _topic_root(workspace, topic_id, create=False)
+    for row in _study_index(root):
+        if row["snapshot_id"] == study_id:
+            pointer = {k: row[k] for k in ("schema_version", "snapshot_id", "sha256")}
+            snapshot = _load_snapshot(root, topic_id, pointer)
+            if row != {**pointer, **_study_summary(snapshot)}:
+                raise KnowledgeError("Study index does not match the saved snapshot.")
+            return snapshot
+    raise KnowledgeError("Unknown study.")
 
 
 def load_current_knowledge(workspace: Path, topic_id: str) -> dict[str, Any] | None:
@@ -114,8 +167,11 @@ def load_current_knowledge(workspace: Path, topic_id: str) -> dict[str, Any] | N
     pointer = root / "current.json"
     if not pointer.exists() and not pointer.is_symlink():
         return None
+    return _load_snapshot(root, topic_id, _read_private_json(pointer))
+
+
+def _load_snapshot(root: Path, topic_id: str, value: object) -> dict[str, Any]:
     try:
-        value = _read_private_json(pointer)
         if (
             not isinstance(value, dict)
             or set(value) != {"schema_version", "snapshot_id", "sha256"}
@@ -256,7 +312,10 @@ def _read_private_bytes(path: Path) -> bytes:
 
 
 def _read_private_json(path: Path) -> Any:
-    return json.loads(_read_private_bytes(path))
+    try:
+        return json.loads(_read_private_bytes(path))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise KnowledgeError("Could not read the knowledge index.") from exc
 
 
 def _write_private(
@@ -285,17 +344,3 @@ def _write_private(
 def _check_cancelled(cancelled: Callable[[], bool]) -> None:
     if cancelled():
         raise OperationCancelled("Knowledge organization cancelled.")
-
-
-def _check_fresh(
-    workspace: Path,
-    topic_id: str,
-    reports: list[LedgerReport],
-    original: KnowledgeInput,
-    cancelled: Callable[[], bool],
-) -> None:
-    _check_cancelled(cancelled)
-    current = build_knowledge_input(workspace, topic_id, reports, cancelled=cancelled)
-    if current.fingerprint != original.fingerprint:
-        raise KnowledgeError("Knowledge inputs changed during organization; current not updated.")
-    _check_cancelled(cancelled)

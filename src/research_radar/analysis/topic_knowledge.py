@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:7"
+PROMPT_VERSION = "topic-knowledge:9"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -25,6 +25,9 @@ evaluation conditions and limitations, only where covered. Each statement needs 
 refs. source_statement means a statement attributed to the supplied source, NOT independently
 verified by this organization. synthesis means your interpretation. Unknown features have
 value=null, basis=unknown, ref_ids=[] and a missing_reason. Missing coverage is not a paper flaw.
+Optional limitations describe gaps in the saved reading, not in the original paper.
+partial_report is report-level only: the affected paper is unknown. State where the
+available evidence cannot answer the question rather than filling gaps by inference.
 
 Classification:
 - Build useful source-backed groups first, then include only their populated facets with
@@ -61,15 +64,7 @@ Keep each reason focused on the concrete connection and its necessary qualificat
 infer support, contradiction, causation or superiority from similarity, shared groups or scores
 measured under different protocols. Do not turn missing coverage into a negative finding.
 
-Write for a colleague who hasn't read the papers. Only text is visible at first.
-- In synthesis, answer research_question. If it names a broad topic, focus on what the
-  evidence changes about how to study it. Prefer insights that emerge from reading papers
-  together: what does one reveal or qualify about the other that matters for interpreting
-  a result or designing an experiment? If the connection adds nothing, keep a useful
-  standalone finding instead. A shared term or benchmark alone is not an insight.
-  State the takeaway once in plain language in text, including any condition that changes
-  it. Use detail for the concrete evidence, what each paper contributes and the limits
-  of the comparison.
+Write for a colleague who hasn't read the papers. %(reading)s
 - In open_questions, ask directly in text what these papers leave unresolved. Use detail
   for a useful way to test it, not a reported finding or a claim about the whole field.
 Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
@@ -96,7 +91,7 @@ Return exactly one JSON object, no Markdown, duplicate keys or additional fields
 All six top-level arrays are required. Include each supplied paper_key exactly once.
 Before returning, check facet membership, edge type and clause-to-reference coverage. Do not
 output this check or extra fields, silently repair the supplied sources, or fill empty arrays
-just to resemble the schema example. The schema is unchanged.
+just to resemble the schema example.
 
 Schema (examples describe shapes, not required content or array lengths):
 {
@@ -110,12 +105,35 @@ Schema (examples describe shapes, not required content or array lengths):
   "relations": [{"source":"INPUT_KEY", "target":"OTHER_KEY", "kind":"shared_problem",
     "basis":"synthesis", "reason":"Common question and important difference",
     "ref_ids":["INPUT_REF", "OTHER_REF"]}],
-  "synthesis": [{"text":"Bounded answer", "detail":"Evidence and limits",
+  "synthesis": [{%(role)s"text":"Bounded answer", "detail":"Evidence and limits",
     "basis":"synthesis", "ref_ids":["INPUT_REF"]}],
   "open_questions": [{"text":"Unresolved question?", "detail":"Proposed comparison",
     "ref_ids":["INPUT_REF"]}]
 }
 """
+
+_TOPIC_READING = """Only text is visible at first.
+- In synthesis, answer research_question. If it names a broad topic, focus on what the
+  evidence changes about how to study it. Prefer insights that emerge from reading papers
+  together: what does one reveal or qualify about the other that matters for interpreting
+  a result or designing an experiment? If the connection adds nothing, keep a useful
+  standalone finding instead. A shared term or benchmark alone is not an insight.
+  State the takeaway once in plain language in text, including any condition that changes
+  it. Use detail for the concrete evidence, what each paper contributes and the limits
+  of the comparison."""
+
+_STUDY_READING = """Both text and detail are visible in this focused study.
+- Give each synthesis item a role. Start with one "answer":
+  in text, answer the question directly in one plain sentence, not a topic heading.
+  Keep the condition that makes it true. If the evidence cannot decide, say exactly
+  what remains unknown. In detail explain why, without repeating the answer.
+- Follow in reading order with only what helps decide the question: "finding" for a
+  result or comparison, "example" for an illustration, "test" for a proposed check,
+  "limit" for a remaining uncertainty. These are options, not sections to fill.
+  Put the point in text and the decisive evidence in detail.
+  Keep numbers with their baseline, metric and conditions; state what they cannot prove.
+  Label constructed examples and unrun tests as your synthesis, not measured results.
+  For a proposed test say what to hold fixed, what to change and how to read the outcome."""
 
 
 def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
@@ -127,6 +145,7 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
             "version": paper["version"],
             "title": paper["title"],
             "source_urls": paper["source_urls"],
+            **({"limitations": paper["limitations"]} if "limitations" in paper else {}),
             "references": [],
         }
         for paper in materials.papers
@@ -152,6 +171,7 @@ def organization_messages(
     *,
     research_question: str,
     language: str,
+    focused: bool = False,
 ) -> list[Message]:
     """Send the entire selected scope together so cross-paper comparisons remain possible."""
     if language not in {"zh", "en"}:
@@ -163,7 +183,11 @@ def organization_messages(
         "language": language,
     }
     content = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    return [Message("system", _INSTRUCTIONS), Message("user", content)]
+    instructions = _INSTRUCTIONS % {
+        "reading": _STUDY_READING if focused else _TOPIC_READING,
+        "role": '"role":"answer", ' if focused else "",
+    }
+    return [Message("system", instructions), Message("user", content)]
 
 
 def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, Any]:
@@ -266,13 +290,18 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
         relations.add(key)
     for section in ("synthesis", "open_questions"):
         keys = {"text", "basis", "ref_ids"} if section == "synthesis" else {"text", "ref_ids"}
+        optional = {"detail", "role"} if section == "synthesis" else {"detail"}
         for item in _list(data[section]):
-            item = _object(item, keys, optional={"detail"})
+            item = _object(item, keys, optional=optional)
             _text(item["text"])
             if "detail" in item:
                 _text(item["detail"])
             if section == "synthesis":
                 _basis(item["basis"])
+                if "role" in item and item["role"] not in (
+                    "answer", "finding", "example", "test", "limit"
+                ):
+                    raise KnowledgeError("Unknown synthesis role.")
             _references(item["ref_ids"], refs, paper_keys)
     return data
 

@@ -146,6 +146,16 @@ class ReadPaperLedgerPayloadV1:
 
 
 @dataclass(frozen=True, slots=True)
+class FocusedStudy:
+    """Selected version keys and a one-run route, never an edit to configuration."""
+
+    papers: frozenset[str]
+    provider: str
+    model: str
+    effort: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class OrganizeTopicPayloadV1:
     """Explicit organization scope captured from the saved App topic and report index."""
 
@@ -153,6 +163,7 @@ class OrganizeTopicPayloadV1:
     reports: list[LedgerReport]
     research_question: str
     language: str
+    study: FocusedStudy | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +172,7 @@ class ReadTopicKnowledgePayloadV1:
 
     topic_id: str
     reports: list[LedgerReport] | None = None
+    study_id: str | None = None
 
 
 EnginePayloadV1 = (
@@ -265,8 +277,15 @@ def _parse_payload(
     if not isinstance(value, dict):
         raise ProtocolError(f"{command.value} payload must be an object.")
     expected = _PAYLOAD_FIELDS[command.value]
-    if command is EngineCommand.READ_TOPIC_KNOWLEDGE and "reports" in value:
-        expected = expected | {"reports"}
+    if command is EngineCommand.READ_TOPIC_KNOWLEDGE:
+        expected = expected | ({"reports", "study_id"} & value.keys())
+        study_id = value.get("study_id")
+        if "study_id" in value and not re.fullmatch(
+            r"[0-9a-f]{32}", _require_str(value, "study_id")
+        ):
+            raise ProtocolError("Invalid study ID.")
+    if command is EngineCommand.ORGANIZE_TOPIC and "study" in value:
+        expected = expected | {"study"}
     if command is EngineCommand.READ_PAPER_LEDGER and "paper_url" in value:
         expected = expected | {"paper_url"}
     if set(value) != expected:
@@ -280,7 +299,7 @@ def _parse_payload(
     if command is EngineCommand.PREFLIGHT:
         return PreflightPayloadV1(live_probe=_require_bool(value, "live_probe"))
     if command is EngineCommand.READ_TOPIC_KNOWLEDGE and "reports" not in value:
-        return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"))
+        return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), study_id=study_id)
     if command in {EngineCommand.READ_PAPER_LEDGER, EngineCommand.ORGANIZE_TOPIC,
                    EngineCommand.READ_TOPIC_KNOWLEDGE}:
         references = value["reports"]
@@ -309,14 +328,15 @@ def _parse_payload(
                 _require_str(value, "paper_url") if "paper_url" in value else None,
             )
         if command is EngineCommand.READ_TOPIC_KNOWLEDGE:
-            return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), reports)
+            return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), reports, study_id)
         if not reports or len({UUID(report.report_id) for report in reports}) != len(reports):
             raise ProtocolError("Organization requires saved report references.")
         question = _require_str(value, "research_question")
         if len(question) > 10_000:
             raise ProtocolError("Organization research question is too long.")
+        study = _study(value["study"]) if "study" in value else None
         return OrganizeTopicPayloadV1(_require_str(value, "topic_id"), reports,
-                                     question, _require_language(value, "language"))
+                                     question, _require_language(value, "language"), study)
     if command is EngineCommand.UPLOAD_WECHAT_COVER:
         image = Path(_require_str(value, "image_path"))
         digest = _require_str(value, "image_sha256")
@@ -382,6 +402,19 @@ def _parse_payload(
         allow_resend=_require_bool(value, "allow_resend"),
         acknowledge_unknown_outcome=_require_bool(value, "acknowledge_unknown_outcome"),
     )
+
+
+def _study(value: object) -> FocusedStudy:
+    if not isinstance(value, dict) or set(value) - {"effort"} != {"papers", "provider", "model"}:
+        raise ProtocolError("Invalid study fields.")
+    papers = value["papers"]
+    if (not isinstance(papers, list) or not papers
+            or not all(isinstance(k, str) and re.fullmatch(r"[0-9a-f]{64}", k) for k in papers)
+            or len(set(papers)) != len(papers)):
+        raise ProtocolError("Invalid study paper selection.")
+    return FocusedStudy(frozenset(papers), _require_str(value, "provider"),
+                        _require_str(value, "model"),
+                        _require_str(value, "effort") if "effort" in value else None)
 
 
 def _parse_optional_contained_path(value: Any, app_root: Path) -> Path | None:

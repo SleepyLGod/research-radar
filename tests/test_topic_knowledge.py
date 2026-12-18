@@ -12,7 +12,9 @@ from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.topic_knowledge import KnowledgeError, validate_organization
 from research_radar.application.topic_knowledge import (
+    list_studies,
     load_current_knowledge,
+    load_study,
     organize_topic,
 )
 from research_radar.exceptions import AnalysisError, OperationCancelled
@@ -140,6 +142,46 @@ def run(root: Path, reports: list[LedgerReport], provider=None, **kwargs):
     )
 
 
+def test_focused_study_preserves_topic_and_isolates_versions_in_one_daily(tmp_path: Path) -> None:
+    item = report(tmp_path, "daily")
+    other = report(tmp_path, "other", version="v2", claim="Only in version two")
+    path = item.run_dir / "article_draft.json"
+    draft = json.loads(path.read_text())
+    draft["metadata"] = {"partial": True}
+    rows = draft["sections"][0]["metadata"]["deep_reads"]
+    second = json.loads((other.run_dir / "article_draft.json").read_text())
+    rows.extend(second["sections"][0]["metadata"]["deep_reads"])
+    path.write_text(json.dumps(draft))
+    (item.run_dir / "publication_gaps.json").write_text(json.dumps({
+        rows[0]["source"]["url"]: {
+            "missing_result_ids": ["internal-id"], "method_flow": ["private"],
+        },
+    }))
+    topic = run(tmp_path, [item])
+    papers = {p["version"]: p for p in topic.snapshot["inputs"]["papers"]}
+    assert "limitations" not in papers["v2"]
+    provider = OfflineProvider(lambda result: result["synthesis"][0].update(role="answer"))
+    study = run(tmp_path, [item], provider, paper_keys=frozenset([papers["v1"]["paper_key"]]))
+    request = provider.messages[1].content
+    assert json.loads(request)["papers"][0]["limitations"] == ["comparison", "method"]
+    assert all(text not in request for text in ("Only in version two", "internal-id", "private"))
+    all_keys = frozenset(p["paper_key"] for p in papers.values())
+    both = run(tmp_path, [item], paper_keys=all_keys)
+    assert [s["paper_count"] for s in list_studies(tmp_path, "memory")] == [2, 1]
+    assert load_current_knowledge(tmp_path, "memory") == topic.snapshot
+    reopened = load_study(tmp_path, "memory", study.snapshot["snapshot_id"])
+    assert reopened == study.snapshot
+    assert reopened["organization"]["synthesis"][0]["role"] == "answer"
+    with pytest.raises(KnowledgeError):
+        load_study(tmp_path, "memory", topic.snapshot["snapshot_id"])
+    with pytest.raises(KnowledgeError):
+        run(tmp_path, [item], provider, paper_keys=all_keys | {"a" * 64})
+    assert provider.calls == 1
+    both.path.write_bytes(b"{}")
+    with pytest.raises(KnowledgeError, match="checksum"):
+        load_study(tmp_path, "memory", both.snapshot["snapshot_id"])
+
+
 def test_input_uses_ledger_identity_versions_and_exact_source_provenance(tmp_path: Path) -> None:
     a, b, c = [
         report(tmp_path, name, version=version)
@@ -222,7 +264,7 @@ def test_cross_paper_evidence_cannot_become_a_feature_input(tmp_path: Path) -> N
 def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
     data = organization(materials.papers)
-    data["synthesis"][0]["detail"] = "The selection budget is fixed."
+    data["synthesis"][0].update(role="answer", detail="The selection budget is fixed.")
     question = data["open_questions"][0]
     question["detail"] = "Compare both methods under the same budget."
     assert validate_organization(json.dumps(data), materials) == data
@@ -230,6 +272,10 @@ def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
     with pytest.raises(KnowledgeError, match="text"):
         validate_organization(json.dumps(data), materials)
     del question["detail"]
+    data["synthesis"][0]["role"] = "ranking"
+    with pytest.raises(KnowledgeError, match="role"):
+        validate_organization(json.dumps(data), materials)
+    data["synthesis"][0]["role"] = "test"
     data["synthesis"][0]["ref_ids"] = ["invented"]
     with pytest.raises(KnowledgeError, match="reference"):
         validate_organization(json.dumps(data), materials)
