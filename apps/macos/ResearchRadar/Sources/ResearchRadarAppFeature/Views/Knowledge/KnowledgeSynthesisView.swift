@@ -36,7 +36,7 @@ struct KnowledgeSynthesisView: View {
                             Text(localization.text("graph.basis.\(basis.rawValue)")).foregroundStyle(.tint)
                         }
                         if let summary {
-                            Text("\(summary.createdAt.prefix(10)) · \(summary.model)")
+                            Text("\(TopicKnowledgePresentation.localDate(summary.createdAt)) · \(summary.model)")
                                 .foregroundStyle(.secondary)
                         }
                     }

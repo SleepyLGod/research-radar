@@ -6,6 +6,15 @@ import ResearchRadarCore
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeGraphPresentationTests {
+    @Test func studyMenuAndSummaryUseTheLocalCreationDate() {
+        let instant = Date(timeIntervalSince1970: 1_797_610_044)
+        for stamp in ["2026-12-18T16:07:24.487459+00:00", "2026-12-19T00:07:24+08:00"] {
+            #expect(TopicKnowledgePresentation.localDate(stamp) == instant.formatted(date: .abbreviated, time: .omitted))
+            #expect(TopicKnowledgePresentation.localDate(stamp, time: .shortened)
+                    == instant.formatted(date: .abbreviated, time: .shortened))
+        }
+    }
+
     private func synthesisSnapshot(study: Bool = false) throws -> TopicKnowledgeV1 {
         var object = try #require(JSONSerialization.jsonObject(with: sampleData()) as? [String: Any])
         var value = try #require(object["knowledge"] as? [String: Any])

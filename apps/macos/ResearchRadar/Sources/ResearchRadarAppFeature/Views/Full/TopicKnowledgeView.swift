@@ -93,7 +93,7 @@ struct TopicKnowledgeView: View {
             )) {
                 Text(localization.text("study.all")).tag(String?.none)
                 ForEach(studies) { item in
-                    let date = item.createdAt.prefix(16).replacingOccurrences(of: "T", with: " ")
+                    let date = TopicKnowledgePresentation.localDate(item.createdAt, time: .shortened)
                     Text("\(date) · \(item.paperCount) \(localization.text("knowledge.papers")) · \(item.researchQuestion)")
                         .tag(Optional(item.id))
                 }
@@ -115,7 +115,7 @@ struct TopicKnowledgeView: View {
                 count(summary.groupCount, "knowledge.groups")
                 count(summary.relationCount, "knowledge.relations")
             }
-            Text(String(summary.createdAt.prefix(10))).monospacedDigit().foregroundStyle(.secondary)
+            Text(TopicKnowledgePresentation.localDate(summary.createdAt)).monospacedDigit().foregroundStyle(.secondary)
             if model.study(for: topicID) == nil, model.coverage(for: topicID)?.status == .current {
                 Text(localization.text("knowledge.coverage.current")).foregroundStyle(.secondary)
             }

@@ -185,6 +185,11 @@ struct KnowledgeGraphSelection {
 }
 
 struct TopicKnowledgePresentation {
+    static func localDate(_ timestamp: String, time: Date.FormatStyle.TimeStyle = .omitted) -> String {
+        guard let date = try? Date(timestamp, strategy: .iso8601) else { return timestamp }
+        return date.formatted(date: .abbreviated, time: time)
+    }
+
     let job: JobRecordV1?
     init(topicID: String, jobs: [JobRecordV1]) {
         job = jobs.filter { $0.kind == .organization && $0.topicID == topicID }.max {
