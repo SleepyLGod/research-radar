@@ -46,6 +46,7 @@ def knowledge_coverage(
         rows.append({
             "paper_key": key, "paper_id": paper["paper_id"], "version": paper["version"],
             "title": paper["title"], "status": status,
+            **({"limitations": paper["limitations"]} if "limitations" in paper else {}),
             "report_ids": sorted({ref["report_id"] for ref in refs}),
         })
     status = "unorganized" if snapshot is None else (

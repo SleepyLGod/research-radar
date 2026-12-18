@@ -7,6 +7,7 @@ import os
 import shlex
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from typing import cast
@@ -47,10 +48,16 @@ from research_radar.application.knowledge_coverage import knowledge_coverage
 from research_radar.application.paper import run_paper_application
 from research_radar.application.provider_probe import probe_excerpt, probe_provider
 from research_radar.application.search_probe import probe_web_search
-from research_radar.application.topic_knowledge import load_current_knowledge, organize_topic
+from research_radar.application.topic_knowledge import (
+    list_studies,
+    load_current_knowledge,
+    load_study,
+    organize_topic,
+)
 from research_radar.application.wechat import WeChatDraftOptions, publish_wechat_draft
 from research_radar.application.wechat_cover import upload_wechat_cover
 from research_radar.compose.draft_io import load_article_draft
+from research_radar.config import TaskRouteConfig
 from research_radar.discovery.dedupe import local_pdf_digest
 from research_radar.exceptions import IngestionError, ResearchRadarError
 from research_radar.ingestion.public_pdf import public_paper_url
@@ -69,21 +76,36 @@ def handle_organize_topic(
     secrets: object, events: EventWriter, pdf_helper_path: Path | None,
     cancellation_event: Event | None = None,
 ) -> dict[str, object]:
-    """Explicit organization only; reuse the configured reader, never the verifier or discovery."""
+    """Resolve a one-run study choice through the existing reader route."""
     payload = cast(OrganizeTopicPayloadV1, request.payload)
     _require_knowledge_topic(config, payload.topic_id)
     assert config is not None
     events.write("stage_changed", stage="knowledge", message="Organizing saved public deep reads.")
-    route = resolve_task_route(config.research, cast(SecretManager, secrets), "deep_reading",
+    research = config.research
+    study = payload.study
+    if study:
+        routes = research.models.task_routes
+        choice = TaskRouteConfig(study.provider, study.model, study.effort)
+        reader = routes["deep_reading"]
+        if (choice.provider, choice.model) != (reader.provider, reader.model) and not any(
+            (option.provider_id, option.model) == (choice.provider, choice.model)
+            for option in MODEL_OPTIONS
+        ):
+            raise ValueError("Unavailable study model.")
+        models = replace(research.models, task_routes={**routes, "deep_reading": choice})
+        research = replace(research, models=models)
+    route = resolve_task_route(research, cast(SecretManager, secrets), "deep_reading",
                                cancellation_event=cancellation_event)
     if route.provider is None or route.model is None:
         raise ValueError("Organization requires a configured model route.")
     result = organize_topic(config.workspace_root, payload.topic_id, payload.reports,
                            research_question=payload.research_question, language=payload.language,
+                           paper_keys=study.papers if study else None,
                            provider=route.provider, model=route.model,
                            cancelled=(cancellation_event.is_set
                                       if cancellation_event else lambda: False))
-    return _knowledge_projection(payload.topic_id, result.snapshot)
+    return _knowledge_projection(payload.topic_id, result.snapshot,
+                                 studies=list_studies(config.workspace_root, payload.topic_id))
 
 
 def handle_read_topic_knowledge(
@@ -91,15 +113,18 @@ def handle_read_topic_knowledge(
     secrets: object, events: EventWriter, pdf_helper_path: Path | None,
     cancellation_event: Event | None = None,
 ) -> dict[str, object]:
-    """Read only the last validated local snapshot; never resolve a provider or secret."""
+    """Open the requested study but always compare coverage with the topic snapshot."""
     payload = cast(ReadTopicKnowledgePayloadV1, request.payload)
     _require_knowledge_topic(config, payload.topic_id)
     assert config is not None
-    snapshot = load_current_knowledge(config.workspace_root, payload.topic_id)
-    result = _knowledge_projection(payload.topic_id, snapshot)
+    current = load_current_knowledge(config.workspace_root, payload.topic_id)
+    snapshot = (load_study(config.workspace_root, payload.topic_id, payload.study_id)
+                if payload.study_id else current)
+    result = _knowledge_projection(payload.topic_id, snapshot,
+                                   studies=list_studies(config.workspace_root, payload.topic_id))
     if payload.reports is not None:
         result["coverage"] = knowledge_coverage(
-            config.workspace_root, payload.topic_id, payload.reports, snapshot,
+            config.workspace_root, payload.topic_id, payload.reports, current,
             cancelled=cancellation_event.is_set if cancellation_event else lambda: False,
         )
     return result

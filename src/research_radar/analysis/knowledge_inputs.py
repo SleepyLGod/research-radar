@@ -66,6 +66,7 @@ def build_knowledge_input(
     topic_id: str,
     reports: list[LedgerReport],
     *,
+    paper_keys: frozenset[str] | None = None,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> KnowledgeInput:
     """Adapt admitted public claims; never promote raw reader prose or title-only papers."""
@@ -80,7 +81,6 @@ def build_knowledge_input(
     references: list[dict[str, Any]] = []
     manifests: list[dict[str, str]] = []
     coverage = {
-        "reports": len(selected),
         "deep_reads": 0,
         "excluded_claims": 0,
         "readings_without_public_claims": 0,
@@ -93,9 +93,8 @@ def build_knowledge_input(
             draft, digest = read_saved_draft(root, report.run_dir)
             if draft.get("topic_id") != topic_id or not isinstance(draft.get("sections"), list):
                 raise KnowledgeError("Knowledge report topic or sections do not match.")
-            manifests.append(
-                {"report_id": report.report_id, "report_date": report.report_date, "sha256": digest}
-            )
+            gaps = _report_gaps(report.run_dir, draft)
+            start = len(references)
             for si, section in enumerate(draft["sections"]):
                 metadata = section.get("metadata") if isinstance(section, dict) else None
                 if not isinstance(metadata, dict) or metadata.get("kind") != "deep_reads":
@@ -104,10 +103,18 @@ def build_knowledge_input(
                 if not isinstance(entries, list):
                     raise KnowledgeError("Knowledge deep reads must be a list.")
                 for ei, entry in enumerate(entries):
-                    coverage["deep_reads"] += 1
-                    _include_entry(entry, si, ei, report, digest, papers, references, coverage)
+                    _include_entry(entry, si, ei, report, digest, papers, references, coverage,
+                                   paper_keys, gaps)
+            if paper_keys is None or len(references) > start:
+                manifests.append(
+                    {"report_id": report.report_id, "report_date": report.report_date,
+                     "sha256": digest}
+                )
     except (OSError, ValueError, UnicodeError) as exc:
         raise KnowledgeError("Could not read a safe knowledge report.") from exc
+    if paper_keys is not None and (not paper_keys or papers.keys() != paper_keys):
+        raise KnowledgeError("Selected paper versions no longer have usable evidence.")
+    coverage["reports"] = len(manifests)
     return KnowledgeInput(
         topic_id,
         sorted(papers.values(), key=lambda p: p["paper_key"]),
@@ -130,6 +137,17 @@ def _source_identity(source: dict[str, Any]) -> tuple[str, str | None, str]:
     return family, explicit or inferred, url
 
 
+def _report_gaps(run: Path, draft: dict[str, Any]) -> dict[str, Any] | None:
+    """None denotes a partial report without attributable paper-level details."""
+    path = run / "publication_gaps.json"
+    if not path.is_symlink() and path.is_file():
+        gaps = json.loads(path.read_bytes())
+        if isinstance(gaps, dict) and gaps and all(isinstance(v, dict) for v in gaps.values()):
+            return gaps
+    metadata = draft.get("metadata")
+    return None if isinstance(metadata, dict) and metadata.get("partial") else {}
+
+
 def _include_entry(
     entry: object,
     section: int,
@@ -139,17 +157,22 @@ def _include_entry(
     papers: dict[str, dict[str, Any]],
     references: list[dict[str, Any]],
     coverage: dict[str, int],
+    paper_keys: frozenset[str] | None,
+    gaps: dict[str, Any] | None,
 ) -> None:
     if not isinstance(entry, dict) or not isinstance(entry.get("source"), dict):
         raise KnowledgeError("Knowledge reading must identify its paper.")
     family, version, url = _source_identity(entry["source"])
+    key = fingerprint(["paper-version:1", family, version])
+    if paper_keys is not None and key not in paper_keys:
+        return
+    coverage["deep_reads"] += 1
     title = entry.get("title") or entry["source"].get("title")
     if not isinstance(title, str) or not title.strip():
         raise KnowledgeError("Knowledge paper title is missing.")
     claims = entry.get("claims")
     if not isinstance(claims, list):
         raise KnowledgeError("Knowledge public claims must be a list.")
-    key = fingerprint(["paper-version:1", family, version])
     ids = []
     for ci, claim in enumerate(claims):
         if not isinstance(claim, dict):
@@ -213,3 +236,16 @@ def _include_entry(
     if url not in paper["source_urls"]:
         paper["source_urls"].append(url)
     paper["ref_ids"].extend(ids)
+    # Keep only public categories, never internal IDs or reviewer messages.
+    if gaps is None:
+        limits = {"partial_report"}
+    else:
+        detail = gaps.get(url, {})
+        limits = {kind for kind, fields in (
+            ("comparison", ("missing_result_ids", "invalid_result_bindings")),
+            ("evaluation", ("unscoped_evaluation_claim_ids",)),
+            ("method", ("method_flow",)),
+            ("explanation", ("uncovered_claim_ids", "final_prose_sections")),
+        ) if any(detail.get(field) for field in fields)}
+    if limits:
+        paper["limitations"] = sorted(limits.union(paper.get("limitations", [])))

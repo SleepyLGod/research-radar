@@ -18,6 +18,7 @@ from research_radar.app_bridge import handlers
 from research_radar.app_bridge.events import EventWriter
 from research_radar.app_bridge.protocol import load_request
 from research_radar.app_bridge.runner import BridgeDependencies, run_bridge
+from research_radar.config import AppConfig, ModelConfig, ProjectConfig, TaskRouteConfig
 
 
 def setup_request(root: Path, command: str = "organize_topic") -> tuple[Path, SimpleNamespace]:
@@ -161,6 +162,52 @@ def test_manual_handler_uses_saved_topic_and_reader_route_and_read_never_resolve
         pdf_helper_path=None,
     )
     assert loaded == result and requested == []
+
+
+def test_study_uses_one_run_model_and_reopens_without_topic_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job, config = setup_request(tmp_path)
+    reader = TaskRouteConfig("deepseek", "deepseek-flash", "high")
+    config.research = AppConfig(ProjectConfig(), config.research.topics,
+                                models=ModelConfig(task_routes={"deep_reading": reader}))
+    request = job / "request.json"
+    body = json.loads(request.read_text())
+    read_job, _ = setup_request(tmp_path, "read_topic_knowledge")
+    reports = body["payload"]["reports"]
+    run = Path(reports[0]["run_dir"])
+    draft = run / "article_draft.json"
+    draft.write_text(json.dumps({**json.loads(draft.read_text()), "metadata": {"partial": True}}))
+    kwargs = dict(config=config, secrets=None, pdf_helper_path=None,
+                  events=EventWriter(job / "events.jsonl", request_id=job.name))
+    read_path = read_job / "request.json"
+    read = json.loads(read_path.read_text())
+    read["payload"]["reports"] = reports
+    read_path.write_text(json.dumps(read))
+    initial = handlers.handle_read_topic_knowledge(
+        load_request(read_path, job_dir=read_job), **kwargs,
+    )
+    paper = initial["coverage"]["papers"][0]
+    assert paper["limitations"] == ["partial_report"]
+    body["payload"]["study"] = {"papers": [paper["paper_key"]], "provider": "codex",
+                                "model": "gpt-6.3-astra", "effort": "medium"}
+    request.write_text(json.dumps(body))
+
+    def resolve(research, secrets, task, **kwargs):
+        route = research.models.task_routes[task]
+        assert route == TaskRouteConfig("codex", "gpt-6.3-astra", "medium")
+        return TaskModelRoute(OfflineModel(), route.model, route.provider)
+
+    monkeypatch.setattr(handlers, "resolve_task_route", resolve)
+    saved = handlers.handle_organize_topic(load_request(request, job_dir=job), **kwargs)
+    assert config.research.models.task_routes["deep_reading"] == reader
+    read["payload"]["study_id"] = saved["studies"][0]["snapshot_id"]
+    read_path.write_text(json.dumps(read))
+    loaded = handlers.handle_read_topic_knowledge(
+        load_request(read_path, job_dir=read_job), **kwargs,
+    )
+    assert loaded["graph"] == saved["graph"]
+    assert loaded["coverage"] == initial["coverage"]
 
 
 def test_read_dispatch_does_not_even_construct_a_secret_manager(tmp_path: Path) -> None:
