@@ -530,7 +530,6 @@
 "knowledge.stop" = "Stop organizing";
 "knowledge.confirm" = "Generate a synthesis for the whole topic?";
 "knowledge.confirm_detail" = "Uses saved deep reads and the Reader model. Charges may apply. Focused studies stay unchanged. No search or delivery.";
-"knowledge.empty" = "No knowledge snapshot yet";
 "knowledge.queued" = "Queued";
 "knowledge.running" = "Organizing";
 "knowledge.ready" = "Snapshot saved";
@@ -540,7 +539,6 @@
 "knowledge.failed" = "Organization failed; previous snapshot retained";
 "knowledge.load_failed" = "Could not read the saved snapshot. Refresh after the current task ends.";
 "knowledge.papers" = "papers";
-"knowledge.features" = "features";
 "knowledge.groups" = "groups";
 "knowledge.relations" = "relations";
 "graph.view" = "Paper view";

@@ -530,7 +530,6 @@
 "knowledge.stop" = "停止整理";
 "knowledge.confirm" = "生成全主题综述？";
 "knowledge.confirm_detail" = "用当前精读模型整理本主题已有的精读材料，可能产生费用。已有定向研究保持不变，不搜索、不投递。";
-"knowledge.empty" = "还没有整理快照";
 "knowledge.queued" = "已排队";
 "knowledge.running" = "正在整理";
 "knowledge.ready" = "快照已保存";
@@ -540,7 +539,6 @@
 "knowledge.failed" = "整理失败，保留旧快照";
 "knowledge.load_failed" = "暂时无法读取旧快照，可在当前任务结束后刷新。";
 "knowledge.papers" = "篇论文";
-"knowledge.features" = "项特征";
 "knowledge.groups" = "个分类";
 "knowledge.relations" = "条关联";
 "graph.view" = "论文视图";

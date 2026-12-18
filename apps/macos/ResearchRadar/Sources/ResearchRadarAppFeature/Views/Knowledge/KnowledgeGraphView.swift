@@ -43,7 +43,6 @@ struct KnowledgeGraphControls: View {
     var body: some View {
         if let graph = model.graph(for: topicID) {
             HStack(spacing: 12) {
-                Spacer(minLength: 4)
                 if searching || !selection.query.isEmpty {
                     TextField(localization.text("ledger.search"), text: Binding(
                         get: { selection.query }, set: { model.setGraphQuery($0, topicID: topicID) }))
@@ -57,6 +56,7 @@ struct KnowledgeGraphControls: View {
                 } label: {
                     Image(systemName: searching || !selection.query.isEmpty ? "xmark.circle" : "magnifyingglass")
                 }.help(localization.text(searching || !selection.query.isEmpty ? "action.close" : "ledger.search"))
+                .buttonStyle(.borderless)
                 .accessibilityLabel(localization.text(searching || !selection.query.isEmpty ? "action.close" : "ledger.search"))
                 Menu {
                     Toggle(localization.text("graph.match_all"), isOn: Binding(

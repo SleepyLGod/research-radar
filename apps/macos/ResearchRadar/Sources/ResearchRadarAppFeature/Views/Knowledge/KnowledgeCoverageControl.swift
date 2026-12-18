@@ -18,9 +18,13 @@ struct KnowledgeCoverageControl: View {
 
     var body: some View {
         Button { showingChanges.toggle() } label: {
-            Label(summary, systemImage: "circle.badge.clock").font(.radar(12)).monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                Label(summary, systemImage: "doc.badge.clock").fixedSize()
+                Image(systemName: "doc.badge.clock")
+            }.font(.radar(12)).monospacedDigit()
         }.buttonStyle(.borderless)
-            .help(localization.text("knowledge.coverage.pending"))
+            .accessibilityLabel(summary)
+            .help(localization.text("knowledge.coverage.pending") + ": " + summary)
             .popover(isPresented: $showingChanges) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(localization.text("knowledge.coverage.pending")).font(.radar(14, bold: true))

@@ -60,7 +60,11 @@ import ResearchRadarCore
         let study = try synthesisSnapshot(study: true)
         model.accept(try sample())
         model.setGraphQuery("old filter", topicID: "memory")
-        await model.load(topicID: "memory") { _ in study }
+        await model.load(topicID: "memory") { topicID in
+            model.invalidateCoverage(topicID: topicID)
+            return study
+        }
+        #expect(model.study(for: "memory")?.id == study.current?.snapshotID)
         #expect(model.graphSelection(for: "memory").mode == .explore)
         #expect(model.graphSelection(for: "memory").query.isEmpty)
         model.accept(.init(topicID: "memory", current: nil, studies: study.studies))

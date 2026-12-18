@@ -21,6 +21,7 @@ struct TopicKnowledgeView: View {
         let study = model.study(for: topicID)
         let summary = model.current(for: topicID)
         let coverage = model.coverage(for: topicID)
+        let exploring = model.graphSelection(for: topicID).mode == .explore
         let action = summary == nil ? "knowledge.organize" :
             (coverage?.needsUpdate == true ? "knowledge.update" : "knowledge.reorganize")
         HStack(spacing: 12) {
@@ -32,20 +33,31 @@ struct TopicKnowledgeView: View {
             if let summary {
                 Text("\(summary.paperCount) \(localization.text("knowledge.papers"))")
                     .foregroundStyle(.secondary).fixedSize()
-                Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
-                    .buttonStyle(.borderless).help(localization.text("knowledge.title"))
-                    .accessibilityLabel(localization.text("knowledge.title"))
-                    .popover(isPresented: $showingInfo, arrowEdge: .bottom) { snapshotInfo }
+                if exploring {
+                    Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
+                        .buttonStyle(.borderless).help(localization.text("knowledge.title"))
+                        .accessibilityLabel(localization.text("knowledge.title"))
+                        .popover(isPresented: $showingInfo, arrowEdge: .bottom) { snapshotInfo(summary) }
+                }
             }
             Spacer(minLength: 0)
+            if exploring {
+                KnowledgeGraphControls(topicID: topicID, model: model, localization: localization)
+            }
             if study == nil {
                 if let coverage, coverage.needsUpdate {
                     KnowledgeCoverageControl(coverage: coverage, localization: localization, openPaper: openPaper)
                 }
                 if !progress.isActive {
                     Button { confirmedScope = store.selectedTopicOrganization; confirming = true } label: {
-                        Label(localization.text(action), systemImage: "square.stack.3d.up")
+                        ViewThatFits(in: .horizontal) {
+                            Label(localization.text(action), systemImage: "square.stack.3d.up").fixedSize()
+                            Image(systemName: "square.stack.3d.up")
+                        }
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(localization.text(action))
+                    .help(localization.text(action))
                     .foregroundStyle(coverage?.status == .current ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
                     .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
                 }
@@ -87,27 +99,23 @@ struct TopicKnowledgeView: View {
                 }
             }.pickerStyle(.inline)
         } label: {
-            Text(title).font(.radar(13, bold: true)).lineLimit(1)
+            Text(title).font(.radar(13, bold: true)).lineLimit(1).truncationMode(.tail)
         }
         .menuStyle(.borderlessButton)
+        .frame(maxWidth: current == nil ? nil : 320, alignment: .leading)
+        .fixedSize(horizontal: current == nil, vertical: true)
         .disabled(store.behaviorChangesBlocked || model.isLoading(topicID: topicID))
         .help(title)
     }
 
-    private var snapshotInfo: some View {
+    private func snapshotInfo(_ summary: KnowledgeSummaryV1) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(localization.text("knowledge.title")).font(.radar(14, bold: true))
-            if let summary = model.current(for: topicID) {
-                HStack(spacing: 12) {
-                    count(summary.paperCount, "knowledge.papers")
-                    count(summary.groupCount, "knowledge.groups")
-                }
-                HStack(spacing: 12) {
-                    count(summary.featureCount, "knowledge.features")
-                    count(summary.relationCount, "knowledge.relations")
-                }
-                Text(String(summary.createdAt.prefix(10))).monospacedDigit().foregroundStyle(.secondary)
-            } else { Text(localization.text("knowledge.empty")) }
+            HStack(spacing: 12) {
+                count(summary.groupCount, "knowledge.groups")
+                count(summary.relationCount, "knowledge.relations")
+            }
+            Text(String(summary.createdAt.prefix(10))).monospacedDigit().foregroundStyle(.secondary)
             if model.study(for: topicID) == nil, model.coverage(for: topicID)?.status == .current {
                 Text(localization.text("knowledge.coverage.current")).foregroundStyle(.secondary)
             }
