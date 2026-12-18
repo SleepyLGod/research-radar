@@ -2,21 +2,6 @@ import AppKit
 import ResearchRadarCore
 import SwiftUI
 
-struct ReadingHighlight: ViewModifier {
-    var selected = false
-    @State private var hovered = false
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(.tint.opacity(selected ? 0.16 : hovered ? 0.08 : 0))
-                    .allowsHitTesting(false)
-            }
-            .onHover { hovered = $0 }
-    }
-}
-
 struct PaperDetailView: View {
     let paper: ReportContents.Paper
     let figures: [PaperFiguresModel.Figure]
@@ -31,7 +16,7 @@ struct PaperDetailView: View {
         let hasCitations = paper.paragraphs.contains { $0.blocks.contains { $0.citation != nil } }
         let gallery = figures.filter { !inline.contains($0.content.relativePath) }
         VStack(alignment: .leading, spacing: 12) {
-            ReadingTypography.text(paper.title, size: 22, title: true).lineSpacing(3)
+            ReadingTypography.text(paper.title, size: 22, role: .title).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
                 if let version = paper.version {
@@ -62,7 +47,7 @@ struct PaperDetailView: View {
                                     .frame(minWidth: 42, minHeight: 22).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).foregroundStyle(.tint)
-                            .modifier(ReadingHighlight(selected: selectedCitation == citation.number))
+                            .modifier(RadarHighlight(selected: selectedCitation == citation.number))
                             .focused(focus, equals: origin)
                             .help(label).accessibilityLabel(label)
                             .accessibilityIdentifier("paper.citation.\(citation.number)")

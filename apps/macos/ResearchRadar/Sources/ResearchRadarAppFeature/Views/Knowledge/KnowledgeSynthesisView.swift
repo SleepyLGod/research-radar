@@ -28,7 +28,7 @@ struct KnowledgeSynthesisView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !focused {
                         Text(localization.text("graph.research_question")).font(.radar(13)).foregroundStyle(.secondary)
-                        ReadingTypography.text(graph.researchQuestion, size: 21, title: true)
+                        ReadingTypography.text(graph.researchQuestion, size: 21, role: .title)
                             .lineSpacing(5).textSelection(.enabled)
                     }
                     HStack(spacing: 12) {
@@ -110,7 +110,7 @@ struct KnowledgeSynthesisView: View {
                     Text(localization.text("graph.basis.\(item.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
                 }
             }
-            ReadingTypography.text(item.text, size: item.role == .answer ? 23 : 18, title: true)
+            ReadingTypography.text(item.text, size: item.role == .answer ? 23 : 18, role: .title)
                 .lineSpacing(5).textSelection(.enabled).accessibilityAddTraits(.isHeader)
             if let detail = item.detail {
                 ReadingTypography.text(detail, size: 16).lineSpacing(6).textSelection(.enabled)

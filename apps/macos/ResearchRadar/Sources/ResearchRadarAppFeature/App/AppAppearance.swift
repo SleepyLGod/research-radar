@@ -48,6 +48,25 @@ extension ColorScheme {
     }
 }
 
+struct RadarHighlight: ViewModifier {
+    var selected = false
+    var hover: Color?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(selected ? scheme.radarTint.opacity(0.16)
+                          : (hover ?? scheme.radarTint).opacity(enabled && hovered ? 0.08 : 0))
+                    .allowsHitTesting(false)
+            }
+            .onHover { hovered = $0 }
+    }
+}
+
 struct RadarButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
@@ -60,8 +79,14 @@ struct RadarButtonStyle: ButtonStyle {
             .foregroundStyle(color)
             .padding(.horizontal, 11)
             .frame(minHeight: 26)
-            .background(prominent ? scheme.radarFill : Color.primary.opacity(0.09),
+            .background(prominent ? scheme.radarFill : Color.primary.opacity(scheme == .dark ? 0.08 : 0.06),
                         in: RoundedRectangle(cornerRadius: 6))
+            .overlay {
+                if scheme == .dark {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
+                }
+            }
+            .modifier(RadarHighlight(hover: prominent ? .white : .primary))
             .contentShape(Rectangle())
             .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
     }

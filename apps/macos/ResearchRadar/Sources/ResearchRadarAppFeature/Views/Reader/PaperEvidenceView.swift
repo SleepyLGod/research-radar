@@ -85,7 +85,7 @@ struct PaperEvidenceView: View {
                     if let location = evidence.location {
                         Text(location).font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
                     }
-                    ReadingTypography.text(evidence.quote, size: 14).lineSpacing(5)
+                    ReadingTypography.text(evidence.quote, size: 14, role: .quote).lineSpacing(5)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     if let url = evidence.url {
                         Link(destination: url) {

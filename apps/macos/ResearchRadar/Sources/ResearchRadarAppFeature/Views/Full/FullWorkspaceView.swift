@@ -279,7 +279,7 @@ struct ReportPreview: View {
                     Button { openPaper(report, index) } label: {
                         row.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).modifier(ReadingHighlight())
+                    .buttonStyle(.plain).modifier(RadarHighlight())
                     .accessibilityLabel("\(localization.text("paper.open")): \(titles[index])")
                 } else {
                     row
@@ -307,7 +307,7 @@ struct ReportRow: View {
         Button { open(report) } label: {
             ReportPreview(report: report, localization: localization)
                 .padding(.vertical, 12).contentShape(Rectangle())
-        }.buttonStyle(.plain).modifier(ReadingHighlight())
+        }.buttonStyle(.plain).modifier(RadarHighlight())
     }
 }
 
