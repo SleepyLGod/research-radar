@@ -24,8 +24,6 @@ import ResearchRadarCore
         values[topicID] == nil && errors[topicID] == nil
     }
     func invalidateCoverage(topicID: String) {
-        requests[topicID] = UUID()
-        loading.remove(topicID)
         guard let value = values[topicID] else { return }
         values[topicID] = .init(topicID: value.topicID, current: value.current, graph: value.graph,
                                 studies: value.studies)

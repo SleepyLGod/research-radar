@@ -41,6 +41,10 @@ struct PaperLedgerView: View {
     var body: some View {
         VStack(spacing: 0) {
             WorkspaceHeading(title: localization.text("nav.papers")) {
+                if model.selectedPaper == nil, let graph = knowledge.graph(for: topicID) {
+                    modePicker(graph: graph)
+                    Spacer(minLength: 0)
+                }
                 if organizationControlsVisible {
                     if progress.isActive {
                         Button { Task { await store.cancelActiveJob() } } label: {
@@ -53,6 +57,7 @@ struct PaperLedgerView: View {
                             Label(localization.text("study.title"), systemImage: "plus")
                         }
                         .help(localization.text("study.new"))
+                        .buttonStyle(RadarButtonStyle()).fixedSize()
                         .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil ||
                                   knowledge.eligiblePapers(for: topicID).isEmpty)
                     }
@@ -84,7 +89,7 @@ struct PaperLedgerView: View {
             } else if let paper = model.selectedPaper {
                 paperHistory(paper)
             } else if let topicID = store.selectedTopic?.id, let graph = knowledge.graph(for: topicID) {
-                knowledgeWorkspace(topicID: topicID, graph: graph)
+                knowledgeWorkspace(graph: graph)
             } else {
                 paperList
             }
@@ -99,8 +104,7 @@ struct PaperLedgerView: View {
         }
     }
 
-    private func knowledgeWorkspace(topicID: String, graph: KnowledgeGraphV1) -> some View {
-        let selection = knowledge.graphSelection(for: topicID)
+    private func modePicker(graph: KnowledgeGraphV1) -> some View {
         let picker = Picker(localization.text("graph.view"), selection: Binding(
             get: { knowledge.graphSelection(for: topicID).mode },
             set: { knowledge.setGraphMode($0, topicID: topicID) })) {
@@ -113,17 +117,15 @@ struct PaperLedgerView: View {
             Label(localization.text("graph.ledger"), systemImage: "list.bullet")
                 .tag(KnowledgeGraphSelection.Mode.ledger)
         }.labelsHidden()
+        return ViewThatFits(in: .horizontal) {
+            picker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
+            picker.pickerStyle(.menu).fixedSize()
+        }
+    }
+
+    private func knowledgeWorkspace(graph: KnowledgeGraphV1) -> some View {
+        let selection = knowledge.graphSelection(for: topicID)
         return VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                ViewThatFits(in: .horizontal) {
-                    picker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
-                    picker.pickerStyle(.menu).fixedSize()
-                }
-                if selection.mode == .explore {
-                    KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
-                } else { Spacer(minLength: 0) }
-            }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
-            Divider()
             if selection.mode == .ledger {
                 if selection.synthesisReady {
                     Button { knowledge.setGraphMode(.synthesis, topicID: topicID) } label: {
@@ -184,6 +186,7 @@ struct PaperLedgerView: View {
             Button { Task { await load(force: true) } } label: {
                 Image(systemName: "arrow.clockwise")
             }.help(localization.text("ledger.refresh"))
+                .buttonStyle(.borderless)
                 .accessibilityLabel(localization.text("ledger.refresh"))
                 .disabled(model.loading || store.behaviorChangesBlocked)
         }

@@ -100,8 +100,10 @@ struct FocusedStudyView: View {
                     dismiss()
                     Task { await store.startStudy(scope: scope, question: query, study: study) }
                 }
-                .disabled(query.isEmpty || query.count > 10_000 || selected.isEmpty || route == nil || store.behaviorChangesBlocked)
-            }
+                .disabled(query.isEmpty || query.unicodeScalars.count > 10_000 ||
+                          selected.isEmpty || route == nil || store.behaviorChangesBlocked)
+                .buttonStyle(RadarButtonStyle(prominent: true))
+            }.buttonStyle(RadarButtonStyle())
         }.font(.radar(13)).padding(22).frame(width: 540, height: 478)
             .task { await store.loadModelOptionsIfNeeded() }
     }
