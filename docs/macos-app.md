@@ -70,7 +70,7 @@ Look for the icon in the menu bar at the top of your screen:
 - Left-click to open or close the panel below the icon.
 - Right-click for the native menu, including running the selected topic, pausing schedules, and quitting.
 - Use the upper-right control to switch between compact and expanded views.
-  The toolbar topic menu applies to **Overview**, **Papers** and **Reports**.
+  The toolbar topic menu applies to **Overview**, **Papers** and report history.
   Diagnostics are under **Settings > Storage & Diagnostics**, also reachable from errors.
 - Click outside the panel or press Escape to close it without cancelling research.
   If a confirmation dialog is open, deal with that first.
@@ -189,14 +189,14 @@ Changing the interface language does not rewrite saved topics.
 3. Resolve failures for the service shown. After changing a key, model, or effort, run the checks again.
 4. Leave delivery and daily scheduling disabled for now, then click **Start first research**.
 
-You can also choose **Finish without running** and use **Run Now** later.
+You can also choose **Finish without running** and use **Research Now** later (**Run Now** in v0.6).
 Research needs network access. Time varies with discovery, full-text retrieval, models, and paper count.
 Some settings are locked while work is active or queued; wait or cancel the task before changing them.
 
 ## 3. Read the Report
 
 The overview separates the latest attempt from the last useful report.
-Open **Reports**, select a report, and open its body.
+Open **Overview > Report history** (**Reports** in v0.6), then select a report.
 Source, full-text read, and verified-claim counts belong to that report, not to a newer failed attempt.
 
 | Result | What it means |
@@ -210,7 +210,7 @@ The read limit is not an output promise. Insufficient evidence does not lower th
 and empty results are not automatically delivered.
 If the optional PDF figure helper fails, its figures are omitted and the reason is recorded in
 diagnostics. This does not discard an otherwise valid report or relax its evidence requirements.
-If there is already a useful daily report today, **Run Now** selects it.
+If there is already a useful daily report today, **Research Now** selects it.
 Use **Run Again** and confirm to start a new attempt. This is not a resume operation and may incur new charges.
 
 Research continues when the panel closes. Use the task's cancel action to stop it.
@@ -266,8 +266,9 @@ their original formatting.
 The bundle includes the upstream MIT notice; no system font installation is required.
 
 Open **Papers** in the full workspace. Select a topic, search its saved papers, or filter for **With reading** and
-**Source only**. Open a paper to see its inclusion dates and recorded versions. Each occurrence
-links back to its original report; a public reading also offers its text and evidence.
+**Source only**. In **Library**, select a paper to open its most recent saved reading. The clock
+opens its inclusion dates and versions. Source-only papers open that history directly, as in
+the v0.6 ledger. Each occurrence links back to its original report.
 
 Dates mean inclusion in a saved report, not publication or the first search result. A reading of
 v1 does not mark a source-only v2 as read. Missing version information remains unknown. Identity
@@ -284,7 +285,7 @@ Offline projection/protocol/navigation checks do not replace physical-input acce
 Open **Papers** and choose the scope:
 
 - **Topic synthesis** uses all eligible saved readings and the configured Reader.
-  Create or update it explicitly. In v0.5.0 this is **Organize** or **Reorganize**.
+  Create or update it explicitly. When up to date, the regenerate action is in the **…** menu.
 - **Focused study** asks one question about one or more paper versions. Select the
   readings and a model for this run. You do not need a topic synthesis first. Even
   selecting every paper saves a separate study, not a new topic synthesis.
@@ -303,7 +304,7 @@ Expand a judgment to see the cited papers and passages. These interpretations ha
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
 **Explore (v0.6)** combines the separate Classification and Relations views
-in v0.5.0. Choose a dimension and select a group to
+in v0.5.0. Expand the classification tray to show group numbers. Choose a dimension and select a group to
 highlight its members and their saved connections. A paper can have several group numbers;
 sharing a group does not create a relation. Select a paper for its grouping rationale or a line
 for the reason and sources on both sides. Solid lines represent source statements and dashed
@@ -327,13 +328,14 @@ remain future work; physical keyboard, VoiceOver and multiple-display checks rem
 
 Open **Settings > Delivery**. Use **Configure** to save credentials
 without turning on automatic delivery. Channel changes require an explicit save.
-**Once enabled and saved, future manual research runs automatically queue delivery of eligible reports.
-There is no additional confirmation for each automatic delivery.**
-WeChat and email run as separate jobs. A scheduled run requests only the channels
-selected for its topic and enabled globally when the job is queued.
+**Development build:** manual research and retries save the report without automatic delivery.
+To send an eligible report, use its WeChat draft or email action and confirm. Scheduled runs
+still request the channels selected for the topic and enabled globally at queue time. They run
+as separate jobs without another prompt. A manual attempt counts for that topic and day:
+the scheduler will not repeat it or deliver it later.
 
-To read before sending, leave both switches off during research. Once a report exists, configure
-and enable the channel you want, then use the report's delivery button and confirm.
+**v0.6.0:** manual research also queues all enabled channels automatically. For local-only
+reports on that release, disable both channels before running.
 Saving delivery settings alone does not send old reports.
 Turning a channel off and saving pauses it for all future runs but keeps topic selections.
 Re-enabling it resumes those selections for future runs only. To remove a selection,
@@ -398,7 +400,7 @@ selections are preserved, including when you only edit the time. The previous v0
 uses the older Settings layout and captures globally enabled channels on schedule save.
 
 1. Select the topic in the toolbar menu, choose **Edit current topic**, then **Daily schedule**.
-2. Choose a time, select **Enable for selected topic**, check delivery choices, and click **Save schedule**.
+2. Select **Enable for selected topic**, choose a time, check delivery choices, and click **Save schedule**.
 3. Check that neither **Settings > General > Pause all schedules** nor the topic's pause switch is enabled.
    Saving a schedule does not clear a global pause.
 4. If you want the App to start when you sign in to your Mac, explicitly enable **Start at Login**

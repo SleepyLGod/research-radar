@@ -6,6 +6,25 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### v0.7 Stage A · development only
+
+- **A1 · Delivery:** manual App research and retries save reports without queuing delivery.
+  Sending an eligible report requires an explicit action. Schedules still use the topic's
+  selected channels that are enabled globally. A manual attempt counts for the same day;
+  the scheduler does not send that report later. **v0.6.0 still auto-queues enabled channels.**
+- **A2 · Navigation:** report history lives under Overview. Library opens the latest deep
+  read, keeps version history accessible and searches titles across versions. Going back
+  or switching topics respects where reading started.
+- **A3 · Reading:** focused studies lead with the answer and limits. Analysis, experiments
+  and sources remain available on demand. Explore shows group numbers with the legend.
+  The reader shows page numbers without changing evidence identity or stored text.
+
+**Offline checks:** replayed six reports from two topics in an isolated workspace, including
+SemMV p. 2 and return to expanded evidence. Separate tests exercised the library return path
+and simulated delivery with both channels enabled. No live delivery or new model output.
+
+### Released baseline
+
 **2026-12-19 · [v0.6.0](releases/v0.6.0.md).**
 The release includes [Explore](#papers-explore) and [focused studies](#v06-focused-research).
 
@@ -130,12 +149,14 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **B2 follow-up:** check whether readers can explain a judgment, its limits and a next
-   experiment in both topics. Distinguish verified results from the original table:
-   the Table 15 comparison was checked manually, not automatically rendered as a full grid.
-2. **P2:** evaluate independent semantic review offline before adding any routine model call.
-   Check whether readers notice important limits that appear only in relation details.
-3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
+1. **v0.7 Stage B: report quality.** Start with [saved readings](#research-follow-up).
+   Separate missing evidence from binding or review errors in partial reports. Check whether
+   readers can explain a result, its conditions and limits without rereading the whole report.
+   The Table 15 comparison was checked manually, not automatically rendered as a full grid.
+2. **Cross-paper judgments:** use the two saved topics to test whether readers can identify
+   a next experiment. Evaluate overstatement and missed counterevidence offline before
+   considering any routine model call.
+3. **Later: compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
 4. **Outstanding manual checks disclosed for v0.6.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
