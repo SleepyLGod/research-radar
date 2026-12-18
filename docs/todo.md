@@ -122,8 +122,9 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 1. **B2 follow-up:** check whether readers can explain a judgment, its limits and a next
    experiment in both topics. Distinguish verified results from the original table:
    the Table 15 comparison was checked manually, not automatically rendered as a full grid.
-2. **Focused research (P1):** [select paper versions, run a study and reopen it](#v06-focused-research-proposal)
-   without replacing the topic-wide synthesis or changing its coverage.
+2. **Focused research (P1):** [two saved studies](#v06-focused-research-development-branch)
+   are ready for a reader check. Test whether the answer, limits and next experiment
+   are clear without opening the graph. Live quality of the new answer format is unverified.
    **P2:** evaluate independent semantic review offline before adding any routine model call.
 3. **B3: Compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
@@ -131,7 +132,7 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
-## Papers: Explore (development build)
+## Papers: Explore (merged into main, unreleased)
 
 Explore combines classification and relations. Groups explain membership; only saved
 relations connect papers. The ledger remains topic-wide. In v0.5.0 the two views are separate.
@@ -141,7 +142,7 @@ to the expected report, claim, quotes and locations, counted per snapshot. A nat
 test switched relations for one paper pair, opened evidence unique to the second relation
 and returned to the paper. This checks navigation and attribution, not the AI's reasoning.
 
-## v0.6 focused research proposal
+## v0.6 focused research (development branch)
 
 Can the selected papers distinguish forgetting from a failure to retrieve information?
 Let readers ask a question like this using saved evidence, without another search or deep read.
@@ -153,13 +154,28 @@ Let readers ask a question like this using saved evidence, without another searc
 - **B. Run and save.** Reuse organization with a question and one-run model choice
   (default: Reader). Save each study separately, even if all papers were selected.
   Preserve the full-topic snapshot, coverage and v0.5 snapshot integrity checks.
-- **C. Reopen and verify.** Show the scope and model. Find studies by question and date
-  after restart. Switch synthesis and exploration together; follow a citation to its
-  original report and return to the same study.
+- **C. Reopen and verify.** Find saved studies by question and date, even before the
+  first full-topic synthesis. Synthesis and Explore follow the selected study; the
+  ledger always covers the topic. New readings do not automatically rewrite either
+  a study or the full-topic synthesis.
 
-Then test one question each in Agent Memory and Semantic Query Processing. A reader should
-be able to state the answer, its limits and a discriminating experiment, even when the
-answer is that the evidence is insufficient. Evaluate extra review separately (P2).
+Offline replay used archived outputs for Agent Memory (4 papers) and Semantic Query
+Processing (3 papers), not fresh model responses. Two-paper and all-paper studies reopened
+in a separate process without replacing either topic snapshot. The native reader resolved
+578 references and 1,151 excerpts across the two all-paper replays. Two older v0.5
+snapshots passed the existing integrity checks. These checks cover scope and provenance,
+not the quality of a new answer or a full installed-App run.
+
+Two later Astra 6.3 Medium studies used two papers each. MemGuide and MINTEval asked
+why higher recall need not improve task success. SemMV and Holistic Data Understanding
+asked when changing one row invalidates judgments about other rows. Both runs predate
+the role-based prompt. The new answer, findings, examples, tests and limits layout was
+checked with offline fixtures, not new model outputs.
+
+Isolated native replay found saved studies on cold start without a full-topic snapshot.
+Switching studies kept Explore open and left topic coverage unchanged. The two studies
+resolved 46 references to 107 excerpts. A click through to MemGuide page 7 and back
+preserved the expanded evidence. This verifies attribution, not the inferences.
 
 ## Research follow-up
 
