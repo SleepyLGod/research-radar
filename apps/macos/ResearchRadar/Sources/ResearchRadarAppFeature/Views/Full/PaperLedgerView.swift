@@ -14,8 +14,12 @@ struct PaperLedgerView: View {
     private var topicID: String { store.selectedTopic?.id ?? "" }
     private var progress: TopicKnowledgePresentation { .init(topicID: topicID, jobs: store.jobs) }
     var organizationControlsVisible: Bool { model.selectedPaper == nil || progress.isActive }
-    @State private var studyScope: OrganizeTopicPayloadV1?
-    @State private var creatingStudy = false
+    @State private var studySheet: StudySheet?
+
+    private struct StudySheet: Identifiable {
+        let scope: OrganizeTopicPayloadV1
+        var id: String { scope.topicID }
+    }
 
     private var references: [LedgerReportReferenceV1] {
         store.selectedTopicReports.map {
@@ -44,8 +48,7 @@ struct PaperLedgerView: View {
                         }.disabled(store.cancellationRequested || progress.job?.state == .pending)
                     } else {
                         Button {
-                            studyScope = store.selectedTopicOrganization
-                            creatingStudy = true
+                            studySheet = store.selectedTopicOrganization.map(StudySheet.init)
                         } label: {
                             Label(localization.text("study.title"), systemImage: "plus")
                         }
@@ -55,10 +58,8 @@ struct PaperLedgerView: View {
                     }
                 }
             }.controlSize(.small)
-            .sheet(isPresented: $creatingStudy) {
-                if let studyScope {
-                    FocusedStudyView(store: store, scope: studyScope, localization: localization)
-                }
+            .sheet(item: $studySheet) { sheet in
+                FocusedStudyView(store: store, scope: sheet.scope, localization: localization)
             }
             TopicKnowledgeNotice(store: store, model: knowledge, localization: localization)
             Divider()
