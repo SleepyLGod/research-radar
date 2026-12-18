@@ -140,7 +140,8 @@ struct ReportBrowserView: View {
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
         let isPaper = browser.selectedPaper != nil
         let fromKnowledge = ledgerEntry?.evidencePointer != nil
-        let exitsReport = browser.page == .overview || (isPaper && (report.isPaper || previewIndex != nil || fromKnowledge))
+        let openedPaperDirectly = report.isPaper || previewIndex != nil || ledgerEntry?.paperIndex != nil
+        let exitsReport = browser.page == .overview || (isPaper && openedPaperDirectly)
         let exitKey: String
         if fromKnowledge { exitKey = "action.back" }
         else if fromOverview { exitKey = "action.back_overview" }

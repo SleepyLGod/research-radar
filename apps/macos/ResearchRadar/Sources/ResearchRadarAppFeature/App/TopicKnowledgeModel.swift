@@ -69,6 +69,9 @@ import ResearchRadarCore
         guard graph(for: topicID)?.snapshotID == snapshotID else { return }
         selections[topicID, default: .init()].synthesisPosition = position
     }
+    func setGroupsExpanded(_ expanded: Bool, topicID: String) {
+        selections[topicID, default: .init()].groupsExpanded = expanded
+    }
     func selectFacet(_ id: String?, topicID: String) {
         guard graphSelection(for: topicID).facetID != id else { return }
         guard id == nil || graph(for: topicID)?.facets.contains(where: { $0.id == id }) == true else { return }
@@ -176,6 +179,7 @@ struct KnowledgeGraphSelection {
     var mode = Mode.explore
     var synthesisReady = false
     var synthesisPosition = SynthesisPosition()
+    var groupsExpanded = false
     var facetID: String?
     var query = ""
     var keywords: Set<String> = []

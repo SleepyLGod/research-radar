@@ -210,22 +210,43 @@ struct PaperLedgerView: View {
                         model.setQuery(""); model.setFilter(.all)
                     })
             } else {
+                let order = Dictionary(uniqueKeysWithValues: references.enumerated().map { ($1.reportID, $0) })
                 List(model.papers) { paper in
-                    Button { model.select(paper.id) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(paper.title).font(.radar(15, bold: true))
-                                .foregroundStyle(.primary).lineLimit(3).help(paper.title)
-                            HStack {
-                                Label(localization.text(paper.hasPublicReading ? "ledger.reading" : "ledger.source_only"),
-                                    systemImage: paper.hasPublicReading ? "doc.text.magnifyingglass" : "link")
-                                Spacer(minLength: 8)
-                                Text([paper.firstIncluded, paper.lastIncluded].compactMap { $0 }
-                                    .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined(separator: " – "))
-                                    .monospacedDigit()
-                            }.font(.radar(12)).foregroundStyle(.secondary)
-                        }.padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(.plain)
+                    paperRow(paper, reading: paper.latestReading(reportOrder: order))
                 }.listStyle(.inset)
+            }
+        }
+    }
+
+    private func paperRow(_ paper: LedgerPaperV1, reading: PaperOccurrenceV1?) -> some View {
+        let history = localization.text("ledger.history")
+        let title = reading?.title ?? paper.title
+        let status = localization.text(reading == nil ? "ledger.source_only" : "ledger.reading")
+        return HStack(spacing: 12) {
+            Button {
+                if let reading { open(reading, false, true) }
+                else { model.select(paper.id) }
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title).font(.radar(15, bold: true))
+                        .foregroundStyle(.primary).lineLimit(3).help(title)
+                    HStack {
+                        Label([status, reading?.version].compactMap { $0 }.joined(separator: " · "),
+                              systemImage: reading == nil ? "link" : "doc.text.magnifyingglass")
+                        Spacer(minLength: 8)
+                        Text([paper.firstIncluded, paper.lastIncluded].compactMap { $0 }
+                            .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined(separator: " – "))
+                            .monospacedDigit()
+                    }.font(.radar(12)).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if reading != nil {
+                Button { model.select(paper.id) } label: {
+                    Image(systemName: "clock.arrow.circlepath").frame(width: 30, height: 30)
+                }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .accessibilityLabel(history).help(history)
             }
         }
     }

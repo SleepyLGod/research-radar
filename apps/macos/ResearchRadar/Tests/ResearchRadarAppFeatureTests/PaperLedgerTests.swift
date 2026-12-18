@@ -215,15 +215,38 @@ import Testing
         #expect(model.papers.count == 2 && !model.loading)
     }
 
+    @Test func libraryOpensTheLatestReadingNotANewerSourceOnlyVersion() async {
+        let older = ledgerFixture(topic: "memory", report: UUID()).papers[0].occurrences[0]
+        let rerun = ledgerFixture(topic: "memory", report: UUID()).papers[0].occurrences[0]
+        let source = PaperOccurrenceV1(occurrenceID: "source", reportID: UUID(), reportDate: "2026-10-28",
+            version: "v2", sourceURL: "https://arxiv.org/abs/2601.01234v2", title: "Revised title", paperIndex: nil)
+        let paper = LedgerPaperV1(paperID: "memory", title: source.title, occurrences: [source, older, rerun])
+        let order = [source.reportID: 0, rerun.reportID: 1, older.reportID: 2]
+        #expect(paper.latestReading(reportOrder: order)?.reportID == rerun.reportID)
+        #expect(paper.latestReading(reportOrder: [source.reportID: 0]) == nil)
+
+        let model = PaperLedgerModel()
+        await model.load(topicID: "memory", reports: []) { topic, _ in
+            .init(topicID: topic, reportIDs: Array(order.keys), papers: [paper])
+        }
+        model.setQuery(rerun.title)
+        #expect(model.papers.first?.id == paper.id)
+    }
+
     @Test func ledgerNavigationReturnsToLedgerAndNormalReportsKeepTheirRoute() {
         let occurrence = ledgerFixture(topic: "memory", report: UUID()).papers[0].occurrences[0]
         var navigation = WorkspaceNavigation()
         navigation.openOccurrence(occurrence, evidence: true)
+        #expect(navigation.railSelection == .papers)
         #expect(navigation.isReading && navigation.ledgerEntry?.evidence == true)
         navigation.leaveReport()
         #expect(navigation.section == .papers && !navigation.isReading)
+        navigation.openOccurrence(occurrence, evidence: false)
+        navigation.clearReading()
+        #expect(navigation.section == .papers && navigation.ledgerEntry == nil)
         navigation.openReport(UUID()); navigation.leaveReport()
         #expect(navigation.section == .reports && !navigation.isReading)
+        #expect(navigation.railSelection == .overview)
     }
 
     @Test(arguments: ["https://example.org/paper", "https://example.org/café.pdf",

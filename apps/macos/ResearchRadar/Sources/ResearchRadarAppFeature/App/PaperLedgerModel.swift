@@ -2,6 +2,16 @@ import Foundation
 import Observation
 import ResearchRadarCore
 
+extension LedgerPaperV1 {
+    // Use the report list order, including creation time for same-day reruns.
+    func latestReading(reportOrder: [UUID: Int]) -> PaperOccurrenceV1? {
+        occurrences.compactMap { item -> (Int, PaperOccurrenceV1)? in
+            guard item.paperIndex != nil, let order = reportOrder[item.reportID] else { return nil }
+            return (order, item)
+        }.min { $0.0 < $1.0 }?.1
+    }
+}
+
 struct PaperLedgerEntry: Equatable {
     let reportID: UUID
     let paperIndex: Int?
@@ -44,7 +54,7 @@ struct KnowledgeEvidenceTarget {
     var papers: [LedgerPaperV1] {
         (snapshot?.papers ?? []).filter { paper in
             (filter == .all || (filter == .publicReading ? paper.hasPublicReading : !paper.hasPublicReading))
-            && (query.isEmpty || paper.title.localizedCaseInsensitiveContains(query))
+            && (query.isEmpty || paper.occurrences.contains { $0.title.localizedCaseInsensitiveContains(query) })
         }
     }
     func deferLoad(for topicID: String?) { deferredTopicID = topicID }

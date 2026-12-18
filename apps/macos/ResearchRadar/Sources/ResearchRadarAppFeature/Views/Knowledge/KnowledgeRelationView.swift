@@ -12,7 +12,6 @@ struct KnowledgeRelationView: View {
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
 
     private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
-    @State private var groupsExpanded = true
     @State private var groupsHeight: CGFloat?
     @State private var detailHeight: CGFloat?
     @GestureState private var dragHeight: CGFloat = 0
@@ -29,6 +28,7 @@ struct KnowledgeRelationView: View {
         } else {
             GeometryReader { geometry in
                 let narrow = geometry.size.width < 840
+                let detailBelow = narrow && selection.focus != nil
                 let detail = KnowledgePaperDetailView(graph: graph, selection: selection, papers: papers,
                     relations: relations, localization: localization, historyPaperIDs: historyPaperIDs,
                     openHistory: openHistory, availableReferences: availableReferences, openEvidence: openEvidence,
@@ -37,21 +37,24 @@ struct KnowledgeRelationView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         KnowledgeRelationCanvas(papers: papers, relations: relations, sections: sections,
+                            showGroups: selection.groupsExpanded && !detailBelow,
                             camera: Binding(get: { selection.relationCamera },
                                 set: { model.setRelationCamera($0, topicID: topicID) }),
                             focus: selection.focus, localization: localization,
                             inspect: { model.inspect($0, topicID: topicID) })
-                        if narrow && selection.focus != nil {
+                        if detailBelow {
                             bottomPane(height: $detailHeight, available: geometry.size.height,
                                        initial: geometry.size.height * 0.40, minimum: 150) { detail }
                         } else if !graph.facets.isEmpty {
                             let initial = min(geometry.size.height / 3, 44 + CGFloat(sections.count) * 38)
                             bottomPane(height: $groupsHeight, available: geometry.size.height,
-                                       initial: initial, minimum: 80, expanded: groupsExpanded) {
+                                       initial: initial, minimum: 80, expanded: selection.groupsExpanded) {
                                 KnowledgeClassificationCanvas(facets: graph.facets, sections: sections,
                                     selection: selection, localization: localization,
                                     selectFacet: { model.selectFacet($0, topicID: topicID) },
-                                    inspect: { model.inspect($0, topicID: topicID) }, expanded: $groupsExpanded)
+                                    inspect: { model.inspect($0, topicID: topicID) }, expanded: Binding(
+                                        get: { selection.groupsExpanded },
+                                        set: { model.setGroupsExpanded($0, topicID: topicID) }))
                             }
                         }
                     }

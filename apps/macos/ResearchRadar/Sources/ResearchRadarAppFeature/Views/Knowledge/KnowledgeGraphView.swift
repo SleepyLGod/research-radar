@@ -59,22 +59,16 @@ struct KnowledgeGraphControls: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(localization.text(searching || !selection.query.isEmpty ? "action.close" : "ledger.search"))
                 Menu {
-                    Toggle(localization.text("graph.match_all"), isOn: Binding(
-                        get: { selection.matchAll }, set: { model.setKeywordMatchAll($0, topicID: topicID) }))
+                    Menu(localization.text("graph.keywords")) {
+                        Toggle(localization.text("graph.match_all"), isOn: Binding(
+                            get: { selection.matchAll }, set: { model.setKeywordMatchAll($0, topicID: topicID) }))
+                        Divider()
+                        ForEach(Array(Set(graph.papers.flatMap { $0.keywords.map(\.label) })).sorted(), id: \.self) { word in
+                            Toggle(word, isOn: Binding(get: { selection.keywords.contains(word) },
+                                set: { _ in model.toggleKeyword(word, topicID: topicID) }))
+                        }
+                    }
                     Divider()
-                    ForEach(Array(Set(graph.papers.flatMap { $0.keywords.map(\.label) })).sorted(), id: \.self) { word in
-                        Toggle(word, isOn: Binding(get: { selection.keywords.contains(word) },
-                            set: { _ in model.toggleKeyword(word, topicID: topicID) }))
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "tag")
-                        if !selection.keywords.isEmpty { Text("\(selection.keywords.count)").monospacedDigit() }
-                    }
-                }.menuStyle(.borderlessButton).fixedSize()
-                    .help(localization.text("graph.keywords"))
-                    .accessibilityLabel(localization.text("graph.keywords"))
-                Menu {
                     ForEach(KnowledgeRelationV1.Kind.allCases, id: \.self) { kind in
                         Toggle(localization.text("graph.relation_kind.\(kind.rawValue)"),
                             isOn: Binding(get: { selection.relationKinds.contains(kind) },
@@ -82,14 +76,14 @@ struct KnowledgeGraphControls: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
+                        Image(systemName: selection.keywords.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                         if selection.relationKinds.count != KnowledgeRelationV1.Kind.allCases.count {
                             Text("\(selection.relationKinds.count)")
                         }
                     }
                 }.menuStyle(.borderlessButton).fixedSize()
-                    .help(localization.text("graph.relations"))
-                    .accessibilityLabel(localization.text("graph.relations"))
+                    .help(localization.text("graph.filters"))
+                    .accessibilityLabel(localization.text("graph.filters"))
             }
         }
     }

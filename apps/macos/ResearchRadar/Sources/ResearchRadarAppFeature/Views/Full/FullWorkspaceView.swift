@@ -2,7 +2,7 @@ import AppKit
 import ResearchRadarCore
 import SwiftUI
 
-enum WorkspaceSection: String, CaseIterable, Identifiable {
+enum WorkspaceSection: String, Identifiable {
     case overview, papers, reports, settings
     var id: String { rawValue }
     var symbol: String {
@@ -25,6 +25,11 @@ struct WorkspaceNavigation {
     private(set) var ledgerEntry: PaperLedgerEntry?
     private var showingReport = false
     var isReading: Bool { section == .reports && showingReport && reportID != nil }
+    var railSelection: WorkspaceSection {
+        guard section == .reports else { return section }
+        return isReading && returnSection == .papers ? .papers : .overview
+    }
+
     mutating func openReport(_ id: UUID, from origin: WorkspaceSection = .reports, previewIndex: Int? = nil) {
         returnSection = origin
         section = .reports; reportID = id; showingReport = true; ledgerEntry = nil
@@ -45,7 +50,7 @@ struct WorkspaceNavigation {
         section = returnSection
     }
     mutating func clearReading() {
-        showingReport = false
+        if isReading { leaveReport() }
         reportID = nil
         previewIndex = nil
         ledgerEntry = nil
@@ -77,8 +82,7 @@ struct FullWorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.leading, sidebarVisible ? WorkspaceRail.width : 0)
             if sidebarVisible || peeking {
-                WorkspaceRail(store: store, localization: localization, selection: navigation.section) { section in
-                    if section == .reports { navigation.showReportList() }
+                WorkspaceRail(store: store, localization: localization, selection: navigation.railSelection) { section in
                     navigation.section = section
                     peeking = false
                 }
@@ -164,7 +168,7 @@ struct FullWorkspaceView: View {
         .onChange(of: store.selectedReportID) { _, id in
             if let id {
                 if navigation.reportID != id { navigation.openReport(id) }
-            } else { navigation.showReportList() }
+            } else { navigation.clearReading() }
         }
         .onChange(of: store.runtime.selectedTopicID) { _, _ in
             if !store.selectedTopicReports.contains(where: { $0.id == navigation.reportID }) {
@@ -227,7 +231,7 @@ struct FullWorkspaceView: View {
                 fromOverview: navigation.returnSection == .overview)
                 .id(navigation.ledgerEntry?.sourceURL ?? report.id.uuidString)
         } else {
-            ReportListView(store: store, localization: localization) { report in
+            ReportListView(store: store, localization: localization, back: { navigation.section = .overview }) { report in
                 store.selectReport(report.id)
                 navigation.openReport(report.id)
             }
@@ -314,6 +318,7 @@ struct ReportRow: View {
 private struct ReportListView: View {
     @Bindable var store: AppStore
     let localization: LocalizationStore
+    let back: () -> Void
     let open: (ReportRecordV1) -> Void
 
     private var reports: [ReportRecordV1] {
@@ -322,7 +327,10 @@ private struct ReportListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WorkspaceHeading(title: localization.text("nav.reports")) {}
+            WorkspaceHeading(title: localization.text("nav.reports")) {
+                Button(localization.text("nav.overview"), systemImage: "chevron.left", action: back)
+                    .buttonStyle(.plain).foregroundStyle(.tint)
+            }
             if reports.isEmpty {
                 WorkspaceEmptyState(title: localization.text("empty.reports"), symbol: "doc.text")
             } else {

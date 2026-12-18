@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension LocalizationStore {
+    func evidenceLocation(_ location: String) -> String {
+        location.evidencePage.map { String(format: text("paper.page"), $0) } ?? location
+    }
+}
+
 struct PaperEvidenceSheet: View {
     let evidence: ReportBrowserModel.EvidencePresentation
     let localization: LocalizationStore
@@ -83,7 +89,8 @@ struct PaperEvidenceView: View {
                 let evidence = claim.evidence[index]
                 VStack(alignment: .leading, spacing: 8) {
                     if let location = evidence.location {
-                        Text(location).font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(localization.evidenceLocation(location)).font(.radar(12)).monospacedDigit()
+                            .foregroundStyle(.secondary).help(location)
                     }
                     ReadingTypography.text(evidence.quote, size: 14, role: .quote).lineSpacing(5)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
