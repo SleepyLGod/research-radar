@@ -13,7 +13,7 @@ private struct FrozenSecrets: SecretStoring {
 
 @MainActor
 @Suite struct FrozenDailyWorkflowTests {
-    private func fixture() throws -> (AppStore, URL, URL, URL) {
+    private func fixture(schedules: ScheduleSnapshotV1 = .init()) throws -> (AppStore, URL, URL, URL) {
         let environment = ProcessInfo.processInfo.environment
         let engine = URL(fileURLWithPath: try #require(environment["RESEARCH_RADAR_OFFLINE_ENGINE"]))
         let helper = URL(fileURLWithPath: try #require(environment["RESEARCH_RADAR_OFFLINE_PDF_HELPER"]))
@@ -57,8 +57,9 @@ private struct FrozenSecrets: SecretStoring {
         let persistence = AtomicJSONStore(root: root)
         try persistence.write(config, to: "config/app-config.json")
         try persistence.write(runtime, to: "state/app-state.json")
+        try persistence.write(schedules, to: "state/schedules.json")
         let store = AppStore(
-            configuration: config, runtime: runtime, appSupportRoot: root, engineURL: engine,
+            configuration: config, scheduleSnapshot: schedules, runtime: runtime, appSupportRoot: root, engineURL: engine,
             pdfHelperURL: helper, runner: EngineProcessSupervisor(), secretStore: FrozenSecrets()
         )
         return (store, root, engine, helper)
@@ -208,15 +209,13 @@ private struct FrozenSecrets: SecretStoring {
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RESEARCH_RADAR_OFFLINE_ENGINE"] != nil))
-    func frozenPipelinePersistsReportAndChannelOutcomesAcrossRestart() async throws {
-        let (store, root, engine, helper) = try fixture()
+    func frozenScheduledPipelinePersistsReportAndChannelOutcomesAcrossRestart() async throws {
+        let schedule = DailyScheduleV1(topicID: "memory", hour: 0, minute: 0, deliveryChannels: [.wechat, .email])
+        let (store, root, engine, helper) = try fixture(schedules: .init(schedules: [schedule]))
         let persistence = AtomicJSONStore(root: root)
-        let date = DateFormatter()
-        date.locale = Locale(identifier: "en_US_POSIX")
-        date.timeZone = .current
-        date.dateFormat = "yyyy-MM-dd"
         let started = Date()
-        await store.runNow(topicID: "memory", reportDate: date.string(from: started))
+        await store.startScheduling()
+        await store.stopScheduling()
         let elapsed = Date().timeIntervalSince(started)
         let report = try #require(store.reports.first)
         #expect(report.deepReadCount == 1)

@@ -690,8 +690,7 @@ public final class AppStore {
             _ = try await queue.enqueueResearch(
                 topicID: topicID,
                 reportDate: reportDate,
-                trigger: .runNow,
-                deliveryChannels: enabledDeliveryChannels
+                trigger: .runNow
             )
             jobs = await queue.jobs(); lastErrorCode = nil
         } catch {

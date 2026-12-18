@@ -227,7 +227,7 @@ private actor FakeDailyWorkflowRunner: EngineProcessRunning {
         #expect(restarted.jobs.first?.state == .succeeded)
     }
 
-    @Test func oneUnconfirmedDeliveryDoesNotBlockTheOtherChannel() async throws {
+    @Test func onlyScheduledResearchDeliversAndOneUnconfirmedChannelDoesNotBlockAnother() async throws {
         let root = try fakeWorkflowRoot()
         defer { try? trashFakeWorkflowRoot(root) }
         var configuration = AppConfigurationDefaults.make(
@@ -257,6 +257,9 @@ private actor FakeDailyWorkflowRunner: EngineProcessRunning {
         )
         let store = AppStore(
             configuration: configuration,
+            scheduleSnapshot: .init(schedules: [
+                .init(topicID: "memory", hour: 0, minute: 0, deliveryChannels: [.wechat, .email])
+            ]),
             runtime: runtime,
             appSupportRoot: root,
             engineURL: URL(fileURLWithPath: "/fixture/engine"),
@@ -264,11 +267,15 @@ private actor FakeDailyWorkflowRunner: EngineProcessRunning {
         )
 
         await store.runNow(topicID: "memory", reportDate: "2026-08-30")
+        #expect(store.reports.first?.canDeliver == true)
+        #expect(store.jobs.allSatisfy { $0.kind == .research })
+        await store.startScheduling()
+        await store.stopScheduling()
 
         let deliveryJobs = store.jobs.filter { $0.kind == .delivery }
         #expect(deliveryJobs.first { $0.deliveryChannel == .wechat }?.state == .deliveryUnknown)
         #expect(deliveryJobs.first { $0.deliveryChannel == .email }?.state == .succeeded)
-        let report = try #require(store.reports.first)
+        let report = try #require(store.reports.first { $0.reportDate != "2026-08-30" })
         #expect(report.deliveries.first { $0.channel == .wechat }?.state == .unknown)
         #expect(report.deliveries.first { $0.channel == .email }?.state == .sent)
     }

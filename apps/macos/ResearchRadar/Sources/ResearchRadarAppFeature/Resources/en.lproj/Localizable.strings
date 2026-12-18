@@ -25,7 +25,7 @@
 "action.save" = "Save";
 "action.run_again" = "Run Again";
 "confirm.run_again" = "Create another attempt today?";
-"confirm.run_again_detail" = "This starts new research for today and may incur model costs. After research succeeds, currently enabled channels run again and may repeat deliveries. Disabled channels do not run.";
+"confirm.run_again_detail" = "This starts another research run for today and may incur model costs. The report won’t be delivered automatically.";
 "today.codex_setup" = "Codex unavailable";
 "today.setup" = "Setup required";
 "today.last_successful_report" = "Last successful report";
@@ -142,7 +142,7 @@
 "action.generate_topic" = "Generate topic draft";
 "action.approve_topic" = "Approve topic";
 "action.regenerate" = "Generate again";
-"action.run_now" = "Run Now";
+"action.run_now" = "Research Now";
 "action.pause_schedules" = "Pause schedules";
 "action.resume_schedules" = "Resume schedules";
 "status.connections_ready" = "Connections ready";
@@ -179,7 +179,7 @@
 "setting.models" = "Models & Services";
 "action.configure_channel" = "Configure";
 "setting.maintenance" = "Storage & Diagnostics";
-"setting.delivery_scope" = "Manual runs use all enabled channels. Scheduled runs use only those selected for the topic.";
+"setting.delivery_scope" = "Manual runs never send automatically. Scheduled runs use only channels selected for the topic and enabled here.";
 "setting.enable_wechat" = "Enable WeChat drafts";
 "setting.enable_email" = "Enable email delivery";
 "schedule.channel_off" = "Disabled in Settings";

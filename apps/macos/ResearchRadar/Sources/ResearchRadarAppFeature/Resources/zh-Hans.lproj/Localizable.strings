@@ -25,7 +25,7 @@
 "action.save" = "保存";
 "action.run_again" = "重新运行";
 "confirm.run_again" = "今天再创建一次运行？";
-"confirm.run_again_detail" = "将重新开展今天的研究，可能产生模型费用。研究成功后，当前已启用的渠道会再次执行，可能重复投递；未启用的渠道不会执行。";
+"confirm.run_again_detail" = "将重新开展今天的研究，可能产生模型费用。报告不会自动投递。";
 "today.codex_setup" = "Codex 暂不可用";
 "today.setup" = "需要配置";
 "today.last_successful_report" = "最近一次成功报告";
@@ -142,7 +142,7 @@
 "action.generate_topic" = "生成主题草稿";
 "action.approve_topic" = "确认这个主题";
 "action.regenerate" = "重新生成";
-"action.run_now" = "立即运行";
+"action.run_now" = "立即研究";
 "action.pause_schedules" = "暂停定时任务";
 "action.resume_schedules" = "恢复定时任务";
 "status.connections_ready" = "连接正常";
@@ -179,7 +179,7 @@
 "setting.models" = "模型与服务";
 "action.configure_channel" = "编辑配置";
 "setting.maintenance" = "存储与诊断";
-"setting.delivery_scope" = "手动运行使用所有已启用的渠道。定时运行只使用该主题勾选的已启用渠道。";
+"setting.delivery_scope" = "手动研究不自动投递。定时研究只使用主题中勾选且在此启用的渠道。";
 "setting.enable_wechat" = "启用微信草稿";
 "setting.enable_email" = "启用邮件投递";
 "schedule.channel_off" = "全局未启用";

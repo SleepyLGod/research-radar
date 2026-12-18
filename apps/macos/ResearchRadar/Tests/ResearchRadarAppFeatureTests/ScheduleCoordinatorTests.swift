@@ -74,7 +74,7 @@ private final class ScheduleFailureSwitch: @unchecked Sendable {
         #expect(store.schedules == saved.schedules)
         await store.enqueueRunNow(topicID: "queries", reportDate: "2020-01-01")
         let manual = try #require(store.jobs.first { $0.trigger == .runNow })
-        #expect(manual.requestedDeliveryChannels == (emailEnabled ? [.wechat, .email] : [.wechat]))
+        #expect(manual.requestedDeliveryChannels.isEmpty)
         await store.shutdown()
     }
 
