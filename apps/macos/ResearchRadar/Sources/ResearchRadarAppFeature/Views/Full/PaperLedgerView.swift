@@ -62,6 +62,8 @@ struct PaperLedgerView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            } else if let topicID = store.selectedTopic?.id, knowledge.awaitingFirstResult(for: topicID) {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let paper = model.selectedPaper {
                 paperHistory(paper)
             } else if let topicID = store.selectedTopic?.id, let graph = knowledge.graph(for: topicID) {
@@ -89,10 +91,8 @@ struct PaperLedgerView: View {
                 Label(localization.text("graph.synthesis"), systemImage: "text.book.closed")
                     .tag(KnowledgeGraphSelection.Mode.synthesis)
             }
-            Label(localization.text("graph.relations"), systemImage: "point.3.connected.trianglepath.dotted")
-                .tag(KnowledgeGraphSelection.Mode.relations)
-            Label(localization.text("graph.classification"), systemImage: "square.grid.2x2")
-                .tag(KnowledgeGraphSelection.Mode.classification)
+            Label(localization.text("graph.explore"), systemImage: "point.3.connected.trianglepath.dotted")
+                .tag(KnowledgeGraphSelection.Mode.explore)
             Label(localization.text("graph.ledger"), systemImage: "list.bullet")
                 .tag(KnowledgeGraphSelection.Mode.ledger)
         }.labelsHidden()
@@ -104,7 +104,7 @@ struct PaperLedgerView: View {
                 }
                 if selection.mode == .ledger {
                     ledgerFilters
-                } else if selection.mode != .synthesis && selection.paperKey == nil {
+                } else if selection.mode == .explore {
                     KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
                 } else { Spacer(minLength: 0) }
             }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)

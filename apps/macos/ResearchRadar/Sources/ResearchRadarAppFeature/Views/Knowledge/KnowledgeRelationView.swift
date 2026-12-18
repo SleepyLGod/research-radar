@@ -6,119 +6,83 @@ struct KnowledgeRelationView: View {
     let model: TopicKnowledgeModel
     let graph: KnowledgeGraphV1
     let localization: LocalizationStore
-    var availableReferences: Set<String> = []
-    var openEvidence: ((KnowledgeReferenceV1) -> Void)? = nil
-
-    private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
-    private var papers: [KnowledgePaperV1] { model.visibleRelationPapers(for: topicID) }
-    private var relations: [KnowledgeRelationV1] { model.visibleRelations(for: topicID) }
-    private var selectedRelation: KnowledgeRelationV1? { relations.first { $0.id == selection.relationID } }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if papers.isEmpty {
-                WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",
-                    clearTitle: localization.text("action.clear_filters"), clearFilters: {
-                        model.clearGraphFilters(topicID: topicID)
-                    })
-            } else {
-                HStack(spacing: 0) {
-                    KnowledgeRelationCanvas(papers: papers, relations: relations,
-                        camera: Binding(get: { selection.relationCamera },
-                            set: { model.setRelationCamera($0, topicID: topicID) }),
-                        selectedRelationID: selectedRelation?.id, focusedPaperKey: selection.focusedRelationPaperKey,
-                        localization: localization, selectPaper: { id in
-                            model.focusRelationPaper(id, topicID: topicID)
-                            model.selectGraphPaper(id, topicID: topicID)
-                        }, selectRelation: { model.selectRelation($0, topicID: topicID) })
-                    if let relation = selectedRelation {
-                        Divider()
-                        KnowledgeRelationDetailView(relation: relation, graph: graph, localization: localization,
-                            availableReferences: availableReferences, openEvidence: openEvidence,
-                            selectPaper: { model.selectGraphPaper($0, topicID: topicID) },
-                            close: { model.selectRelation(nil, topicID: topicID) })
-                            .frame(width: 300)
-                    }
-                }
-            }
-            Divider()
-            HStack(spacing: 4) {
-                ForEach(KnowledgeRelationV1.Kind.allCases, id: \.self) { kind in
-                    Button { model.toggleRelationKind(kind, topicID: topicID) } label: {
-                        HStack(spacing: 5) {
-                            Rectangle().fill(kind.tint).frame(width: 14, height: 2)
-                            Text(localization.text("graph.relation_kind.\(kind.rawValue)"))
-                        }.opacity(selection.relationKinds.contains(kind) ? 1 : 0.4)
-                    }.buttonStyle(.borderless)
-                        .accessibilityAddTraits(selection.relationKinds.contains(kind) ? .isSelected : [])
-                }
-                Spacer(minLength: 0)
-                Text(String(format: localization.text("graph.relation_counts"), papers.count, relations.count))
-                    .monospacedDigit().foregroundStyle(.secondary)
-            }.font(.radar(12)).controlSize(.small).padding(.horizontal, 12).padding(.vertical, 9)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .textBackgroundColor))
-    }
-}
-
-private struct KnowledgeRelationDetailView: View {
-    let relation: KnowledgeRelationV1
-    let graph: KnowledgeGraphV1
-    let localization: LocalizationStore
+    let historyPaperIDs: Set<String>
+    let openHistory: (KnowledgePaperV1) -> Void
     let availableReferences: Set<String>
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
-    let selectPaper: (String) -> Void
-    let close: () -> Void
+
+    private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
+    @State private var groupsExpanded = true
+    @State private var groupsHeight: CGFloat?
+    @State private var detailHeight: CGFloat?
+    @GestureState private var dragHeight: CGFloat = 0
 
     var body: some View {
-        let references = graph.referencesByPaper(for: relation.refIDs)
-        VStack(spacing: 0) {
-            HStack {
-                Text(localization.text("graph.relation_details")).foregroundStyle(.secondary)
-                Spacer()
-                Button(action: close) { Image(systemName: "xmark") }
-                    .help(localization.text("action.close"))
-                    .accessibilityLabel(localization.text("action.close"))
-            }.font(.radar(12)).buttonStyle(.borderless).padding(12)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text(localization.text("graph.relation_kind.\(relation.kind.rawValue)"))
-                        .font(.radar(17, bold: true))
-                    Text(localization.text("graph.basis.\(relation.basis.rawValue)"))
-                        .font(.radar(12)).foregroundStyle(.secondary)
-                    Text(relation.reason).font(.radar(14)).lineSpacing(4).textSelection(.enabled)
-                    ForEach([relation.source, relation.target], id: \.self) { id in
-                        if let paper = graph.papers.first(where: { $0.id == id }) {
-                            Divider()
-                            Button { selectPaper(id) } label: {
-                                HStack(alignment: .top) {
-                                    Text(paper.title).font(.radar(14, bold: true))
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 4)
-                                    Image(systemName: "chevron.right")
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.plain).help(localization.text("paper.open"))
-                            if let version = paper.version {
-                                Text(version).font(.radar(12)).foregroundStyle(.secondary)
+        let papers = model.visibleGraphPapers(for: topicID)
+        let relations = model.visibleRelations(for: topicID)
+        let sections = KnowledgeClassificationLayout.sections(groups: model.visibleGraphGroups(for: topicID), papers: papers)
+        if papers.isEmpty {
+            WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",
+                clearTitle: localization.text("action.clear_filters"), clearFilters: {
+                    model.clearGraphFilters(topicID: topicID)
+                })
+        } else {
+            GeometryReader { geometry in
+                let narrow = geometry.size.width < 840
+                let detail = KnowledgePaperDetailView(graph: graph, selection: selection, papers: papers,
+                    relations: relations, localization: localization, historyPaperIDs: historyPaperIDs,
+                    openHistory: openHistory, availableReferences: availableReferences, openEvidence: openEvidence,
+                    inspect: { model.inspect($0, topicID: topicID, drillDown: true) },
+                    back: { model.goBack(topicID: topicID) }, close: { model.inspect(nil, topicID: topicID) })
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        KnowledgeRelationCanvas(papers: papers, relations: relations, sections: sections,
+                            camera: Binding(get: { selection.relationCamera },
+                                set: { model.setRelationCamera($0, topicID: topicID) }),
+                            focus: selection.focus, localization: localization,
+                            inspect: { model.inspect($0, topicID: topicID) })
+                        if narrow && selection.focus != nil {
+                            bottomPane(height: $detailHeight, available: geometry.size.height,
+                                       initial: geometry.size.height * 0.40, minimum: 150) { detail }
+                        } else if !graph.facets.isEmpty {
+                            let initial = min(geometry.size.height / 3, 44 + CGFloat(sections.count) * 38)
+                            bottomPane(height: $groupsHeight, available: geometry.size.height,
+                                       initial: initial, minimum: 80, expanded: groupsExpanded) {
+                                KnowledgeClassificationCanvas(facets: graph.facets, sections: sections,
+                                    selection: selection, localization: localization,
+                                    selectFacet: { model.selectFacet($0, topicID: topicID) },
+                                    inspect: { model.inspect($0, topicID: topicID) }, expanded: $groupsExpanded)
                             }
-                            KnowledgeReferencesView(references: references[id] ?? [],
-                                localization: localization, expanded: true, availableReferences: availableReferences, openEvidence: openEvidence)
                         }
                     }
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    if !narrow && selection.focus != nil {
+                        Divider()
+                        detail.frame(width: min(416, max(310, geometry.size.width * 0.345)))
+                    }
+                }
             }
         }
     }
-}
 
-extension KnowledgeRelationV1.Kind {
-    var tint: Color {
-        switch self {
-        case .sharedProblem: .blue
-        case .relatedMechanism: .teal
-        case .differentAssumption: .orange
-        case .sharedEvaluation: .pink
+    @ViewBuilder private func bottomPane(height: Binding<CGFloat?>, available: CGFloat,
+                                        initial: CGFloat, minimum: CGFloat, expanded: Bool = true,
+                                        @ViewBuilder content: () -> some View) -> some View {
+        if expanded {
+            let maximum = max(available / 2, available - 260)
+            let base = min(maximum, max(minimum, height.wrappedValue ?? initial))
+            Divider()
+                .overlay { Capsule().fill(.secondary).frame(width: 32, height: 3) }
+                .frame(height: 9).contentShape(Rectangle())
+                .pointerStyle(.rowResize)
+                .gesture(DragGesture(coordinateSpace: .global)
+                    .updating($dragHeight) { value, delta, _ in delta = -value.translation.height }
+                    .onEnded { value in
+                        height.wrappedValue = min(maximum, max(minimum, base - value.translation.height))
+                    })
+            content().frame(height: min(maximum, max(minimum, base + dragHeight)))
+        } else {
+            Divider()
+            content()
         }
     }
 }

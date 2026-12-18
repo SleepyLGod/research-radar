@@ -1,7 +1,6 @@
 import ResearchRadarCore
 import SwiftUI
 
-/// Native browser of saved classification partitions and exact source material.
 struct KnowledgeGraphView: View {
     let topicID: String
     let model: TopicKnowledgeModel
@@ -22,55 +21,14 @@ struct KnowledgeGraphView: View {
                         model.rememberSynthesis($0, topicID: topicID, snapshotID: graph.snapshotID)
                     }
                     .id(graph.snapshotID)
-            } else if let paper = graph.papers.first(where: { $0.id == selection.paperKey }) {
-                KnowledgePaperDetailView(paper: paper, graph: graph, localization: localization,
-                    back: { model.selectGraphPaper(nil, topicID: topicID) },
-                    openHistory: historyPaperIDs.contains(paper.paperID) ? { openHistory(paper) } : nil)
-                    .id(graph.snapshotID + paper.id)
             } else {
-                if selection.mode == .relations {
-                    KnowledgeRelationView(topicID: topicID, model: model, graph: graph, localization: localization,
-                        availableReferences: availableReferences, openEvidence: openEvidence)
-                } else { classification }
+                KnowledgeRelationView(topicID: topicID, model: model, graph: graph, localization: localization,
+                    historyPaperIDs: historyPaperIDs, openHistory: openHistory,
+                    availableReferences: availableReferences, openEvidence: openEvidence)
+                    .id(graph.snapshotID)
             }
         }
     }
-
-    private var classification: some View {
-        let groups = model.visibleGraphGroups(for: topicID)
-        let selectedGroup = groups.first { $0.id == selection.groupID }
-        let sections = KnowledgeClassificationLayout.sections(groups: selectedGroup.map { [$0] } ?? groups,
-            papers: model.visibleGraphPapers(for: topicID))
-        return VStack(spacing: 0) {
-            if let selectedGroup {
-                HStack {
-                    Button { model.selectGroup(nil, topicID: topicID) } label: {
-                        Label(selectedGroup.label, systemImage: "xmark")
-                    }.buttonStyle(.borderless).help(localization.text("graph.clear_group"))
-                    Spacer()
-                }.font(.radar(12)).padding(.horizontal, 20).padding(.vertical, 8)
-            }
-            if sections.isEmpty {
-                WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",
-                    clearTitle: localization.text("action.clear_filters"), clearFilters: hasFilters ? {
-                        model.clearGraphFilters(topicID: topicID)
-                    } : nil)
-            } else {
-                KnowledgeClassificationCanvas(sections: sections, localization: localization,
-                    position: Binding(get: {
-                        guard let key = selection.scrollPaperKey,
-                              let section = sections.first(where: { $0.id == selection.scrollSectionID && $0.papers.contains { $0.id == key } })
-                                ?? sections.first(where: { $0.papers.contains { $0.id == key } }) else { return nil }
-                        return .init(sectionID: section.id, paperKey: key)
-                    }, set: { target in
-                        model.setGraphScrollPosition(target?.paperKey, sectionID: target?.sectionID, topicID: topicID)
-                    }), selectGroup: { model.selectGroup($0, topicID: topicID) },
-                    selectPaper: { model.selectGraphPaper($0, topicID: topicID) })
-            }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var hasFilters: Bool { selection.groupID != nil || !selection.query.isEmpty || !selection.keywords.isEmpty }
 }
 
 struct KnowledgeGraphControls: View {
@@ -79,18 +37,26 @@ struct KnowledgeGraphControls: View {
     let localization: LocalizationStore
     private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
 
+    @State private var searching = false
+
     var body: some View {
         if let graph = model.graph(for: topicID) {
             HStack(spacing: 12) {
-                if selection.mode != .relations && !graph.facets.isEmpty {
-                    Picker(localization.text("graph.facet"), selection: Binding(
-                        get: { selection.facetID ?? graph.facets[0].id },
-                        set: { model.selectFacet($0, topicID: topicID) })) {
-                        ForEach(graph.facets) { Text($0.label).tag($0.id) }
-                    }.labelsHidden().frame(minWidth: 62, maxWidth: 140)
-                        .help(graph.facets.first(where: { $0.id == selection.facetID })?.description ?? "")
-                }
                 Spacer(minLength: 4)
+                if searching || !selection.query.isEmpty {
+                    TextField(localization.text("ledger.search"), text: Binding(
+                        get: { selection.query }, set: { model.setGraphQuery($0, topicID: topicID) }))
+                        .textFieldStyle(.roundedBorder).frame(minWidth: 70, maxWidth: 180)
+                }
+                Button {
+                    if searching || !selection.query.isEmpty {
+                        model.setGraphQuery("", topicID: topicID)
+                        searching = false
+                    } else { searching = true }
+                } label: {
+                    Image(systemName: searching || !selection.query.isEmpty ? "xmark.circle" : "magnifyingglass")
+                }.help(localization.text(searching || !selection.query.isEmpty ? "action.close" : "ledger.search"))
+                .accessibilityLabel(localization.text(searching || !selection.query.isEmpty ? "action.close" : "ledger.search"))
                 Menu {
                     Toggle(localization.text("graph.match_all"), isOn: Binding(
                         get: { selection.matchAll }, set: { model.setKeywordMatchAll($0, topicID: topicID) }))
@@ -107,9 +73,22 @@ struct KnowledgeGraphControls: View {
                 }.menuStyle(.borderlessButton).fixedSize()
                     .help(localization.text("graph.keywords"))
                     .accessibilityLabel(localization.text("graph.keywords"))
-                TextField(localization.text("ledger.search"), text: Binding(
-                    get: { selection.query }, set: { model.setGraphQuery($0, topicID: topicID) }))
-                    .textFieldStyle(.roundedBorder).frame(width: 180)
+                Menu {
+                    ForEach(KnowledgeRelationV1.Kind.allCases, id: \.self) { kind in
+                        Toggle(localization.text("graph.relation_kind.\(kind.rawValue)"),
+                            isOn: Binding(get: { selection.relationKinds.contains(kind) },
+                                set: { _ in model.toggleRelationKind(kind, topicID: topicID) }))
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                        if selection.relationKinds.count != KnowledgeRelationV1.Kind.allCases.count {
+                            Text("\(selection.relationKinds.count)")
+                        }
+                    }
+                }.menuStyle(.borderlessButton).fixedSize()
+                    .help(localization.text("graph.relations"))
+                    .accessibilityLabel(localization.text("graph.relations"))
             }
         }
     }
