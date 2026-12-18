@@ -9,8 +9,10 @@ enum KnowledgeGraphValidation {
         let graph = try exact(object, base, optional: optional)
         for section in ["synthesis", "open_questions"] where graph[section] != nil {
             let keys: Set<String> = section == "synthesis" ? ["text", "basis", "ref_ids"] : ["text", "ref_ids"]
+            let extras: Set<String> = section == "synthesis" ? ["detail", "role"] : ["detail"]
             for entry in try array(graph[section]) {
-                let item = try exact(entry, keys, optional: ["detail"])
+                let item = try exact(entry, keys, optional: extras)
+                if item["role"] is NSNull { throw EngineProtocolError.invalidValue }
                 if let detail = item["detail"] {
                     guard let detail = detail as? String, text(detail) else { throw EngineProtocolError.invalidValue }
                 }
@@ -27,7 +29,8 @@ enum KnowledgeGraphValidation {
             for member in try array(g["members"]) { _ = try exact(member, ["paper_key", "reason", "ref_ids"]) }
         }
         for paper in try array(graph["papers"]) {
-            let p = try exact(paper, ["paper_key", "paper_id", "version", "title", "keywords", "features"])
+            let p = try exact(paper, ["paper_key", "paper_id", "version", "title", "keywords", "features"],
+                              optional: ["limitations"])
             for keyword in try array(p["keywords"]) { _ = try exact(keyword, ["label", "ref_ids"]) }
             for feature in try array(p["features"]) {
                 _ = try exact(feature, ["name", "value", "basis", "ref_ids", "missing_reason"])

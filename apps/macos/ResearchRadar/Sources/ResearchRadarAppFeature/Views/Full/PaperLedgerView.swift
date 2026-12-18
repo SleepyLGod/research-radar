@@ -11,9 +11,11 @@ struct PaperLedgerView: View {
     var openEvidence: ((KnowledgeEvidenceTarget) -> Void)? = nil
     let open: (PaperOccurrenceV1, Bool, Bool) -> Void
     private var knowledge: TopicKnowledgeModel { store.topicKnowledge }
-    var organizationControlsVisible: Bool {
-        model.selectedPaper == nil || TopicKnowledgePresentation(topicID: store.selectedTopic?.id ?? "", jobs: store.jobs).isActive
-    }
+    private var topicID: String { store.selectedTopic?.id ?? "" }
+    private var progress: TopicKnowledgePresentation { .init(topicID: topicID, jobs: store.jobs) }
+    var organizationControlsVisible: Bool { model.selectedPaper == nil || progress.isActive }
+    @State private var studyScope: OrganizeTopicPayloadV1?
+    @State private var creatingStudy = false
 
     private var references: [LedgerReportReferenceV1] {
         store.selectedTopicReports.map {
@@ -36,15 +38,28 @@ struct PaperLedgerView: View {
         VStack(spacing: 0) {
             WorkspaceHeading(title: localization.text("nav.papers")) {
                 if organizationControlsVisible {
-                    TopicKnowledgeView(store: store, model: knowledge, localization: localization,
-                        openPaper: { model.select($0) })
+                    if progress.isActive {
+                        Button { Task { await store.cancelActiveJob() } } label: {
+                            Label(localization.text("knowledge.stop"), systemImage: "stop.fill")
+                        }.disabled(store.cancellationRequested || progress.job?.state == .pending)
+                    } else {
+                        Button {
+                            studyScope = store.selectedTopicOrganization
+                            creatingStudy = true
+                        } label: {
+                            Label(localization.text("study.title"), systemImage: "plus")
+                        }
+                        .help(localization.text("study.new"))
+                        .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil ||
+                                  knowledge.eligiblePapers(for: topicID).isEmpty)
+                    }
                 }
-                Button { Task { await load(force: true) } } label: {
-                    Image(systemName: "arrow.clockwise")
-                }.help(localization.text("ledger.refresh"))
-                    .accessibilityLabel(localization.text("ledger.refresh"))
-                    .disabled(model.loading || store.behaviorChangesBlocked)
             }.controlSize(.small)
+            .sheet(isPresented: $creatingStudy) {
+                if let studyScope {
+                    FocusedStudyView(store: store, scope: studyScope, localization: localization)
+                }
+            }
             TopicKnowledgeNotice(store: store, model: knowledge, localization: localization)
             Divider()
             if let key = model.errorKey {
@@ -103,9 +118,7 @@ struct PaperLedgerView: View {
                     picker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
                     picker.pickerStyle(.menu).fixedSize()
                 }
-                if selection.mode == .ledger {
-                    ledgerFilters
-                } else if selection.mode == .explore {
+                if selection.mode == .explore {
                     KnowledgeGraphControls(topicID: topicID, model: knowledge, localization: localization)
                 } else { Spacer(minLength: 0) }
             }.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
@@ -119,8 +132,9 @@ struct PaperLedgerView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 24).padding(.vertical, 10)
                 }
-                paperResults
+                paperList
             } else {
+                researchScope
                 KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,
                     historyPaperIDs: Set(model.snapshot?.papers.map(\.id) ?? []),
                     openHistory: { model.select($0.paperID) },
@@ -131,8 +145,20 @@ struct PaperLedgerView: View {
         }
     }
 
+    private var researchScope: some View {
+        TopicKnowledgeView(store: store, model: knowledge, localization: localization,
+            openPaper: { model.select($0) })
+            .padding(.horizontal, 24).padding(.vertical, 9)
+            .overlay(alignment: .bottom) { Divider() }
+    }
+
     private var paperList: some View {
         VStack(spacing: 0) {
+            // A saved study can predate the first whole-topic synthesis.
+            if knowledge.graph(for: topicID) == nil,
+               !knowledge.studies(for: topicID).isEmpty || store.selectedTopicOrganization != nil {
+                researchScope
+            }
             ledgerFilters.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
             paperResults
         }
@@ -145,6 +171,8 @@ struct PaperLedgerView: View {
 
     private var ledgerFilters: some View {
         HStack(spacing: 12) {
+            Text("\(localization.text("ledger.all_papers")) · \(model.snapshot?.papers.count ?? 0)")
+                .font(.radar(13, bold: true)).fixedSize()
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
                 filterPicker.pickerStyle(.segmented).tint(scheme.radarFill).fixedSize()
@@ -152,6 +180,11 @@ struct PaperLedgerView: View {
             }
             TextField(localization.text("ledger.search"), text: Binding(get: { model.query }, set: { model.setQuery($0) }))
                 .textFieldStyle(.roundedBorder).frame(width: 180)
+            Button { Task { await load(force: true) } } label: {
+                Image(systemName: "arrow.clockwise")
+            }.help(localization.text("ledger.refresh"))
+                .accessibilityLabel(localization.text("ledger.refresh"))
+                .disabled(model.loading || store.behaviorChangesBlocked)
         }
     }
 
@@ -248,6 +281,7 @@ struct PaperLedgerView: View {
             try await store.readPaperLedger(topicID: topic, reports: reports)
         }
         guard store.selectedTopic?.id == topicID, loadKey.visible else { return }
-        await knowledge.load(topicID: topicID) { try await store.readTopicKnowledge(topicID: $0) }
+        let studyID = knowledge.study(for: topicID)?.id
+        await knowledge.load(topicID: topicID) { try await store.readTopicKnowledge(topicID: $0, studyID: studyID) }
     }
 }

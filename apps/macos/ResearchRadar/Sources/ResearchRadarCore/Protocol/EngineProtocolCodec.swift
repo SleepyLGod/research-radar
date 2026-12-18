@@ -96,6 +96,18 @@ public enum EngineProtocolCodec {
         var expectedKeys = payloadKeys[command]!
         if command == .readPaperLedger, payload["paper_url"] != nil { expectedKeys.insert("paper_url") }
         if command == .readTopicKnowledge, payload["reports"] != nil { expectedKeys.insert("reports") }
+        if command == .readTopicKnowledge, let id = payload["study_id"] {
+            expectedKeys.insert("study_id")
+            guard let id = id as? String, id.wholeMatch(of: /[0-9a-f]{32}/) != nil
+            else { throw EngineProtocolError.invalidValue }
+        }
+        if command == .organizeTopic, let study = payload["study"] {
+            expectedKeys.insert("study")
+            let item = try requireObject(study)
+            try requireExactKeys(item, item["effort"] == nil ? ["papers", "provider", "model"]
+                                 : ["papers", "provider", "model", "effort"])
+            try decode(FocusedStudyV1.self, from: JSONSerialization.data(withJSONObject: item)).validate()
+        }
         guard Set(payload.keys) == expectedKeys else {
             if payloadKeys.values.contains(Set(payload.keys)) {
                 throw EngineProtocolError.commandPayloadMismatch
@@ -199,13 +211,27 @@ public enum EngineProtocolCodec {
     private static func validateKnowledge(_ value: [String: Any], requiresCurrent: Bool) throws {
         var keys: Set<String> = ["topic_id", "current"]
         if value["graph"] != nil { keys.insert("graph") }
+        if let studies = value["studies"] {
+            keys.insert("studies")
+            guard let rows = studies as? [[String: Any]] else { throw EngineProtocolError.invalidValue }
+            var ids = Set<String>()
+            for row in rows {
+                try requireExactKeys(row, ["snapshot_id", "created_at", "research_question", "model", "paper_count"])
+                let item = try decode(StudySummaryV1.self, from: JSONSerialization.data(withJSONObject: row))
+                guard item.id.wholeMatch(of: /[0-9a-f]{32}/) != nil, ids.insert(item.id).inserted,
+                      !item.researchQuestion.isEmpty, !item.model.isEmpty, item.paperCount > 0,
+                      !item.createdAt.isEmpty else { throw EngineProtocolError.invalidValue }
+            }
+        }
         if let coverage = value["coverage"] {
             keys.insert("coverage")
             let object = try requireObject(coverage)
             try requireExactKeys(object, ["status", "papers"])
             guard let papers = object["papers"] as? [[String: Any]] else { throw EngineProtocolError.invalidValue }
             for paper in papers {
-                try requireExactKeys(paper, ["paper_key", "paper_id", "version", "title", "status", "report_ids"])
+                var fields: Set<String> = ["paper_key", "paper_id", "version", "title", "status", "report_ids"]
+                if paper["limitations"] != nil { fields.insert("limitations") }
+                try requireExactKeys(paper, fields)
             }
             try decode(KnowledgeCoverageV1.self, from: JSONSerialization.data(withJSONObject: object)).validate()
         }

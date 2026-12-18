@@ -25,9 +25,12 @@ import Testing
             result["knowledge"] = knowledge
             return try EngineProtocolCodec.decodeResult(JSONSerialization.data(withJSONObject: result))
         }
-        #expect(try decode([ids[0]]).knowledge?.graph?.synthesis.first?.detail == nil)
+        let legacy = try #require(decode([ids[0]]).knowledge?.graph?.synthesis.first)
+        #expect(legacy.role == nil && legacy.detail == nil)
+        finding["role"] = "answer"
         finding["detail"] = "Only one task requires an action."
         let decoded = try decode([ids[0]])
+        #expect(decoded.knowledge?.graph?.synthesis.first?.role == .answer)
         #expect(decoded.knowledge?.graph?.synthesis.first?.detail == "Only one task requires an action.")
         #expect(decoded.knowledge?.graph?.openQuestions.first?.detail == "Hold inputs fixed.")
         #expect(decoded.knowledge?.graph?.synthesis.first?.refIDs == ids)

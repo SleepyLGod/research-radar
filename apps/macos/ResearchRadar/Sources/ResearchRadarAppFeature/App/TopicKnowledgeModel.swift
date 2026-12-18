@@ -11,6 +11,11 @@ import ResearchRadarCore
     private var loading: Set<String> = []
 
     func current(for topicID: String) -> KnowledgeSummaryV1? { values[topicID]?.current }
+    func studies(for topicID: String) -> [StudySummaryV1] { values[topicID]?.studies ?? [] }
+    func study(for topicID: String) -> StudySummaryV1? { values[topicID]?.selectedStudy }
+    func eligiblePapers(for topicID: String) -> [KnowledgeCoverageV1.Paper] {
+        coverage(for: topicID)?.papers.filter { $0.status != .removed } ?? []
+    }
     func error(for topicID: String) -> String? { errors[topicID] }
     func graph(for topicID: String) -> KnowledgeGraphV1? { values[topicID]?.graph }
     func graphSelection(for topicID: String) -> KnowledgeGraphSelection { selections[topicID] ?? .init() }
@@ -22,7 +27,8 @@ import ResearchRadarCore
         requests[topicID] = UUID()
         loading.remove(topicID)
         guard let value = values[topicID] else { return }
-        values[topicID] = .init(topicID: value.topicID, current: value.current, graph: value.graph)
+        values[topicID] = .init(topicID: value.topicID, current: value.current, graph: value.graph,
+                                studies: value.studies)
     }
     func coverage(for topicID: String) -> KnowledgeCoverageV1? {
         if loading.contains(topicID) || errors[topicID] != nil { return .init(status: .unknown, papers: []) }
@@ -32,13 +38,13 @@ import ResearchRadarCore
         coverage(for: topicID)?.papers.first { $0.paperID == paperID && $0.version == version }
     }
 
-    func accept(_ value: TopicKnowledgeV1) {
+    func accept(_ value: TopicKnowledgeV1, reopening: Bool = false) {
         requests[value.topicID] = UUID()
         let previous = values[value.topicID]
         values[value.topicID] = value
         errors[value.topicID] = nil
         loading.remove(value.topicID)
-        reconcileSelection(topicID: value.topicID, previous: previous)
+        reconcileSelection(topicID: value.topicID, previous: previous, reopening: reopening)
     }
 
     func load(topicID: String, fetch: (String) async throws -> TopicKnowledgeV1) async {
@@ -50,7 +56,7 @@ import ResearchRadarCore
             let value = try await fetch(topicID)
             guard requests[topicID] == request else { return }
             guard value.topicID == topicID else { throw EngineProtocolError.invalidValue }
-            accept(value)
+            accept(value, reopening: true)
         } catch {
             guard requests[topicID] == request else { return }
             errors[topicID] = "knowledge.load_failed"
@@ -140,11 +146,12 @@ import ResearchRadarCore
         }
     }
 
-    private func reconcileSelection(topicID: String, previous: TopicKnowledgeV1?) {
+    private func reconcileSelection(topicID: String, previous: TopicKnowledgeV1?, reopening: Bool) {
         guard let graph = graph(for: topicID) else { selections[topicID] = .init(); return }
         var state = graphSelection(for: topicID)
-        if previous == nil {
-            state.mode = graph.hasSynthesis ? .synthesis : .explore
+        if previous == nil || previous?.selectedStudy?.id != study(for: topicID)?.id {
+            let keepExploring = reopening && previous?.graph != nil && state.mode == .explore
+            state = .init(mode: graph.hasSynthesis && !keepExploring ? .synthesis : .explore)
         } else if previous?.graph == nil {
             // The first background organization finished while the ledger was open.
             state.mode = .ledger

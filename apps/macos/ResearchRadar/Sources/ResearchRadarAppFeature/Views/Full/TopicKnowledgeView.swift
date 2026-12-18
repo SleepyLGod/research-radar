@@ -18,37 +18,80 @@ struct TopicKnowledgeView: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let coverage = model.coverage(for: topicID), coverage.needsUpdate {
-                KnowledgeCoverageControl(coverage: coverage, localization: localization, openPaper: openPaper)
-            }
-            Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
-                .buttonStyle(.borderless).help(localization.text("knowledge.title"))
-                .accessibilityLabel(localization.text("knowledge.title"))
-                .popover(isPresented: $showingInfo, arrowEdge: .bottom) { snapshotInfo }
-            if progress.isActive {
-                Button { Task { await store.cancelActiveJob() } } label: {
-                    Label(localization.text("knowledge.stop"), systemImage: "stop.fill")
-                }.disabled(store.cancellationRequested || progress.job?.state == .pending)
+        let study = model.study(for: topicID)
+        let summary = model.current(for: topicID)
+        let coverage = model.coverage(for: topicID)
+        let action = summary == nil ? "knowledge.organize" :
+            (coverage?.needsUpdate == true ? "knowledge.update" : "knowledge.reorganize")
+        HStack(spacing: 12) {
+            if model.studies(for: topicID).isEmpty {
+                Text(localization.text("study.all")).font(.radar(13, bold: true))
             } else {
-                Button { confirmedScope = store.selectedTopicOrganization; confirming = true } label: {
-                    Label(localization.text(model.current(for: topicID) == nil ? "knowledge.organize" :
-                        (model.coverage(for: topicID)?.needsUpdate == true ? "knowledge.update" : "knowledge.reorganize")),
-                          systemImage: "square.stack.3d.up")
+                studyMenu
+            }
+            if let summary {
+                Text("\(summary.paperCount) \(localization.text("knowledge.papers"))")
+                    .foregroundStyle(.secondary).fixedSize()
+                Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
+                    .buttonStyle(.borderless).help(localization.text("knowledge.title"))
+                    .accessibilityLabel(localization.text("knowledge.title"))
+                    .popover(isPresented: $showingInfo, arrowEdge: .bottom) { snapshotInfo }
+            }
+            Spacer(minLength: 0)
+            if study == nil {
+                if let coverage, coverage.needsUpdate {
+                    KnowledgeCoverageControl(coverage: coverage, localization: localization, openPaper: openPaper)
                 }
-                .foregroundStyle(model.coverage(for: topicID)?.status == .current ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
-                .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
+                if !progress.isActive {
+                    Button { confirmedScope = store.selectedTopicOrganization; confirming = true } label: {
+                        Label(localization.text(action), systemImage: "square.stack.3d.up")
+                    }
+                    .foregroundStyle(coverage?.status == .current ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                    .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
+                }
             }
         }
-        .controlSize(.small).fixedSize()
+        .controlSize(.small).font(.radar(12))
         .confirmationDialog(localization.text("knowledge.confirm"), isPresented: $confirming, titleVisibility: .visible) {
-            Button(localization.text("knowledge.organize")) {
+            Button(localization.text(action)) {
                 if let scope = confirmedScope { Task { await store.organizeSelectedTopic(expectedScope: scope) } }
             }
             Button(localization.text("action.cancel"), role: .cancel) {}
         } message: {
             Text(localization.text("knowledge.confirm_detail") + "\n" + route)
         }
+    }
+
+    private var studyMenu: some View {
+        let studies = model.studies(for: topicID)
+        let current = model.study(for: topicID)
+        let title = current?.researchQuestion ?? localization.text(
+            model.current(for: topicID) == nil ? "study.saved" : "study.all")
+        return Menu {
+            Picker(localization.text("study.scope"), selection: Binding(
+                get: { current?.id },
+                set: { [topicID] id in
+                    guard id != current?.id else { return }
+                    Task {
+                        await model.load(topicID: topicID) {
+                            try await store.readTopicKnowledge(topicID: $0, studyID: id)
+                        }
+                    }
+                }
+            )) {
+                Text(localization.text("study.all")).tag(String?.none)
+                ForEach(studies) { item in
+                    let date = item.createdAt.prefix(16).replacingOccurrences(of: "T", with: " ")
+                    Text("\(date) · \(item.paperCount) \(localization.text("knowledge.papers")) · \(item.researchQuestion)")
+                        .tag(Optional(item.id))
+                }
+            }.pickerStyle(.inline)
+        } label: {
+            Text(title).font(.radar(13, bold: true)).lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+        .disabled(store.behaviorChangesBlocked || model.isLoading(topicID: topicID))
+        .help(title)
     }
 
     private var snapshotInfo: some View {
@@ -65,10 +108,9 @@ struct TopicKnowledgeView: View {
                 }
                 Text(String(summary.createdAt.prefix(10))).monospacedDigit().foregroundStyle(.secondary)
             } else { Text(localization.text("knowledge.empty")) }
-            Text(localization.text(model.coverage(for: topicID)?.status == .current ?
-                "knowledge.coverage.current" : (model.coverage(for: topicID)?.needsUpdate == true ?
-                    "knowledge.coverage.pending" : "knowledge.coverage.unknown")))
-                .foregroundStyle(.secondary)
+            if model.study(for: topicID) == nil, model.coverage(for: topicID)?.status == .current {
+                Text(localization.text("knowledge.coverage.current")).foregroundStyle(.secondary)
+            }
             if let graph = model.graph(for: topicID) {
                 let selected = model.graphSelection(for: topicID).facetID
                 if let facet = graph.facets.first(where: { $0.id == selected }) {
@@ -99,10 +141,13 @@ struct TopicKnowledgeNotice: View {
     var body: some View {
         let status = progress.statusKey.flatMap { $0 == "knowledge.ready" ? nil : $0 }
         let errorCode = progress.isActive ? nil : progress.job?.error?.code
-        let unknown = model.coverage(for: topicID)?.status == .unknown && !progress.isActive && !model.isLoading(topicID: topicID)
+        let unknown = model.study(for: topicID) == nil && model.graphSelection(for: topicID).mode != .ledger
+            && model.coverage(for: topicID)?.status == .unknown && !progress.isActive && !model.isLoading(topicID: topicID)
         if status != nil || errorCode != nil || model.error(for: topicID) != nil || unknown {
             VStack(alignment: .leading, spacing: 6) {
-                if let status {
+                if progress.isActive, let study = progress.job?.organization?.study {
+                    Text("\(localization.text(store.cancellationRequested ? "today.cancelling" : "study.running")) · \(study.papers.count) \(localization.text("knowledge.papers")) · \(study.model)")
+                } else if let status {
                     Text(localization.text(store.cancellationRequested && progress.isActive ? "today.cancelling" : status))
                 }
                 if let errorCode {

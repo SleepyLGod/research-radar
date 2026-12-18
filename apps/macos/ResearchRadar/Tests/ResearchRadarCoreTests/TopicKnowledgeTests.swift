@@ -66,6 +66,20 @@ import Testing
         #expect(body["research_question"] as? String == "How is memory selected?")
     }
 
+    @Test func focusedStudyRetainsSelectionAndRouteAcrossJobAndBridge() throws {
+        let study = FocusedStudyV1(papers: [String(repeating: "c", count: 64)],
+                                   provider: "codex", model: "gpt-6.3-astra", effort: "medium")
+        let payload = OrganizeTopicPayloadV1(topicID: "memory", reports: organizationPayload().reports,
+                                             researchQuestion: "What changed?", language: .english, study: study)
+        let persisted = try JSONEncoder().encode(OrganizationJobScopeV1(payload: payload))
+        let restored = try JSONDecoder().decode(OrganizationJobScopeV1.self, from: persisted)
+        #expect(restored.payload == payload)
+        let request = try EngineRequestV1(requestID: UUID(), command: .organizeTopic,
+            createdAt: Date(timeIntervalSince1970: 0), appSupportRoot: "/tmp/app",
+            configPath: "/tmp/app/config.json", payload: .organizeTopic(restored.payload))
+        #expect(try EngineProtocolCodec.decodeRequest(EngineProtocolCodec.encode(request)) == request)
+    }
+
     @Test func organizationQueueCoalescesByTopicAndPersistsWithoutDelivery() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? trashKnowledgeTestRoot(root) }
