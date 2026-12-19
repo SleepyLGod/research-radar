@@ -7,10 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from research_radar.analysis.knowledge_inputs import build_knowledge_input
+from research_radar.analysis.knowledge_inputs import KnowledgeInput, build_knowledge_input
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget
-from research_radar.analysis.topic_knowledge import KnowledgeError, validate_organization
+from research_radar.analysis.topic_knowledge import (
+    KnowledgeError,
+    organization_messages,
+    validate_organization,
+)
 from research_radar.application.topic_knowledge import (
     list_studies,
     load_current_knowledge,
@@ -109,6 +113,17 @@ def organization(papers: list[dict]) -> dict:
     return output
 
 
+def request_papers(messages: list[Message]) -> list[dict]:
+    return [
+        {"paper_key": p["paper_key"], "ref_ids": [r["ref_id"] for r in p["references"]]}
+        for p in json.loads(messages[1].content)["papers"]
+    ]
+
+
+def model_papers(materials: KnowledgeInput) -> list[dict]:
+    return request_papers(organization_messages(materials, research_question="Why?", language="en"))
+
+
 class OfflineProvider:
     name = "offline"
 
@@ -120,11 +135,7 @@ class OfflineProvider:
     def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
         self.calls += 1
         self.messages = messages
-        materials = json.loads(messages[1].content)
-        result = organization([
-            {"paper_key": p["paper_key"], "ref_ids": [r["ref_id"] for r in p["references"]]}
-            for p in materials["papers"]
-        ])
+        result = organization(request_papers(messages))
         if self.action:
             self.action(result)
         return ModelResponse(json.dumps(result), model, {"private_extra": "not persisted"})
@@ -263,11 +274,13 @@ def test_cross_paper_evidence_cannot_become_a_feature_input(tmp_path: Path) -> N
 
 def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.papers)
+    data = organization(model_papers(materials))
     data["synthesis"][0].update(role="answer", detail="The selection budget is fixed.")
     question = data["open_questions"][0]
     question["detail"] = "Compare both methods under the same budget."
-    assert validate_organization(json.dumps(data), materials) == data
+    result = validate_organization(json.dumps(data), materials)
+    assert result["synthesis"][0]["ref_ids"] == materials.papers[0]["ref_ids"]
+    assert result["open_questions"][0]["detail"] == question["detail"]
     question["detail"] = " "
     with pytest.raises(KnowledgeError, match="text"):
         validate_organization(json.dumps(data), materials)
@@ -283,7 +296,7 @@ def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
 
 def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.papers)
+    data = organization(model_papers(materials))
     data["groups"].append({**data["groups"][0], "label": "Retrieval"})
     data["papers"][0]["features"].append(
         {
@@ -303,6 +316,7 @@ def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: 
     "mutation",
     [
         "unknown_ref",
+        "duplicate_ref",
         "other_paper_ref",
         "unknown_field",
         "missing_paper",
@@ -321,12 +335,15 @@ def test_invalid_model_outputs_are_rejected(tmp_path: Path, mutation: str) -> No
     materials = build_knowledge_input(
         tmp_path, "memory", [report(tmp_path, "one"), report(tmp_path, "two", version="v2")]
     )
-    data = organization(materials.papers)
+    papers = model_papers(materials)
+    data = organization(papers)
     feature = data["papers"][0]["features"][0]
     if mutation == "unknown_ref":
         feature["ref_ids"] = ["invented"]
+    elif mutation == "duplicate_ref":
+        feature["ref_ids"] = papers[0]["ref_ids"] * 2
     elif mutation == "other_paper_ref":
-        feature["ref_ids"] = materials.papers[1]["ref_ids"]
+        feature["ref_ids"] = papers[1]["ref_ids"]
     elif mutation == "unknown_field":
         feature["confidence"] = 0.99
     elif mutation == "missing_paper":
@@ -359,8 +376,8 @@ def test_relation_identity_and_evidence(tmp_path: Path, mutation: str) -> None:
     materials = build_knowledge_input(
         tmp_path, "memory", [report(tmp_path, "one"), report(tmp_path, "two", version="v2")]
     )
-    data = organization(materials.papers)
-    a, b = materials.papers
+    a, b = model_papers(materials)
+    data = organization([a, b])
     data["relations"] = [
         {
             "source": a["paper_key"],
@@ -382,7 +399,8 @@ def test_relation_identity_and_evidence(tmp_path: Path, mutation: str) -> None:
         data["relations"].append(second)
         if mutation == "distinct":
             second["reason"] = "Both study errors after retrieval."
-            assert validate_organization(json.dumps(data), materials) == data
+            result = validate_organization(json.dumps(data), materials)
+            assert len(result["relations"]) == len(data["relations"])
             return
     with pytest.raises(KnowledgeError):
         validate_organization(json.dumps(data), materials)
@@ -533,7 +551,7 @@ def test_same_family_mirror_merges_but_query_identified_papers_do_not(tmp_path: 
 
 def test_response_may_leave_papers_ungrouped_without_forced_edges(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
-    data = organization(materials.papers)
+    data = organization(model_papers(materials))
     data.update(facets=[], groups=[], relations=[], synthesis=[], open_questions=[])
     assert validate_organization(json.dumps(data), materials)["relations"] == []
 
@@ -580,6 +598,21 @@ def test_title_only_sources_do_not_generate_analyzed_papers(tmp_path: Path) -> N
     assert all("Unopened" not in p["title"] for p in materials.papers)
 
 
+def test_dropped_digit_cannot_rebind_an_identical_fact(tmp_path: Path) -> None:
+    reports = [report(tmp_path, str(i)) for i in range(10)]
+    materials = build_knowledge_input(tmp_path, "memory", reports)
+    papers = model_papers(materials)
+    data = organization(papers)
+    last = papers[0]["ref_ids"][9]
+    feature = data["papers"][0]["features"][0]
+    feature["ref_ids"] = [last]
+    restored = validate_organization(json.dumps(data), materials)
+    assert restored["papers"][0]["features"][0]["ref_ids"] == [materials.papers[0]["ref_ids"][9]]
+    feature["ref_ids"] = [last[:-1]]
+    with pytest.raises(KnowledgeError, match="reference"):
+        validate_organization(json.dumps(data), materials)
+
+
 def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Path) -> None:
     first = report(tmp_path, "first")
     second = report(tmp_path, "second", version="v2")
@@ -604,9 +637,13 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
     assert len(excerpts) == 3
     assert a["excerpt_ids"][0] == b["excerpt_ids"][1] != c["excerpt_ids"][0]
     saved = {r["ref_id"]: r for r in result.snapshot["inputs"]["references"]}
-    for paper in request["papers"]:
-        for ref in paper["references"]:
-            original = saved.pop(ref["ref_id"])
+    restored_papers = result.snapshot["organization"]["papers"]
+    for paper, restored in zip(request["papers"], restored_papers, strict=True):
+        ids = restored["keywords"][0]["ref_ids"]
+        for ref, full_id in zip(paper["references"], ids, strict=True):
+            original = saved.pop(full_id)
+            assert len(ref["ref_id"]) < len(full_id)
+            assert full_id not in provider.messages[1].content
             assert paper["paper_key"] == original["paper_key"]
             assert ref["text"] == original["text"]
             assert [excerpts[key] for key in ref["excerpt_ids"]] == original["evidence"]

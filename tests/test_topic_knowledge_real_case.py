@@ -84,22 +84,24 @@ def real_case(tmp_path: Path) -> RealCase:
     current_ids = {(r["paper_key"], r["text"]): r["ref_id"] for r in materials.references}
     ids = {r["ref_id"]: current_ids[(r["paper_key"], r["text"])] for r in saved["references"]}
 
-    def remap(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {
-                k: [ids[r] for r in v] if k == "ref_ids" else remap(v) for k, v in value.items()
-            }
-        if isinstance(value, list):
-            return [remap(v) for v in value]
-        return value
-
     return RealCase(
         materials,
         reports,
         fixture["research_question"],
-        remap(fixture["observed_organization"]),
-        remap(fixture["reviewed_replay"]),
+        remap(fixture["observed_organization"], ids),
+        remap(fixture["reviewed_replay"], ids),
     )
+
+
+def remap(value: Any, ids: dict[str, str]) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: [ids.get(r, r) for r in v] if k == "ref_ids" else remap(v, ids)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [remap(v, ids) for v in value]
+    return value
 
 
 class ReplayProvider:
@@ -107,14 +109,20 @@ class ReplayProvider:
 
     name = "offline-replay"
 
-    def __init__(self, response: dict[str, Any]) -> None:
+    def __init__(self, materials: KnowledgeInput, response: dict[str, Any]) -> None:
+        self.papers = {p["paper_key"]: p["ref_ids"] for p in materials.papers}
         self.response = response
         self.request: dict[str, Any] | None = None
 
     def complete(self, messages: list[Message], *, model: str) -> ModelResponse:
         assert self.request is None, "One operation must not add another model stage"
         self.request = json.loads(messages[1].content)
-        return ModelResponse(json.dumps(self.response, ensure_ascii=False), model)
+        aliases = {
+            original: ref["ref_id"]
+            for p in self.request["papers"]
+            for original, ref in zip(self.papers[p["paper_key"]], p["references"], strict=True)
+        }
+        return ModelResponse(json.dumps(remap(self.response, aliases), ensure_ascii=False), model)
 
 
 def legacy_snapshot(root: Path, case: RealCase) -> tuple[Path, Path]:
@@ -174,7 +182,7 @@ def test_prompt_revision_is_auditable_without_rewriting_the_historical_case(
     before = old_path.read_bytes()
     old = load_current_knowledge(tmp_path, real_case.materials.topic_id)
     assert old is not None
-    result = organize(tmp_path, real_case, ReplayProvider(real_case.replay))
+    result = organize(tmp_path, real_case, ReplayProvider(real_case.materials, real_case.replay))
     assert result.snapshot["prompt_version"] != old["prompt_version"]
     assert result.snapshot["inputs"] == old["inputs"]
     assert result.path != old_path and old_path.read_bytes() == before
@@ -209,9 +217,10 @@ def test_reviewed_offline_replay_preserves_evidence_through_service_and_projecti
     tmp_path: Path,
     real_case: RealCase,
 ) -> None:
-    provider = ReplayProvider(real_case.replay)
+    provider = ReplayProvider(real_case.materials, real_case.replay)
     before = {p: p.read_bytes() for p in real_case.reports[0].run_dir.iterdir()}
     result = organize(tmp_path, real_case, provider)
+    assert result.snapshot["organization"] == real_case.replay
     graph = project_knowledge(real_case.materials.topic_id, result.snapshot)["graph"]
     assert graph["research_question"] == real_case.question
     assert provider.request is not None
@@ -265,5 +274,5 @@ def test_real_case_bad_references_cannot_replace_the_previous_snapshot(
             if p["paper_key"] != member["paper_key"]
         )
     with pytest.raises(KnowledgeError):
-        organize(tmp_path, real_case, ReplayProvider(response))
+        organize(tmp_path, real_case, ReplayProvider(real_case.materials, response))
     assert (path.read_bytes(), pointer.read_bytes()) == before

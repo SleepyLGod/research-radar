@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:9"
+PROMPT_VERSION = "topic-knowledge:11"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -64,14 +64,20 @@ Keep each reason focused on the concrete connection and its necessary qualificat
 infer support, contradiction, causation or superiority from similarity, shared groups or scores
 measured under different protocols. Do not turn missing coverage into a negative finding.
 
-Write for a colleague who hasn't read the papers. %(reading)s
+Write for a colleague who hasn't read the papers.
+- In synthesis, lead with a brief, concrete answer to research_question in plain language.
+  Keep any condition or limit that changes the answer in text. Use detail for evidence.
+  Keep numbers with their metric, baseline and experimental conditions.
+- Compare papers when one clarifies or qualifies another. A useful standalone result
+  or a clear statement of what remains unknown is enough.
+%(reading)s
 - In open_questions, ask directly in text what these papers leave unresolved. Use detail
   for a useful way to test it, not a reported finding or a claim about the whole field.
 Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
 
 Evidence selection:
 - Each reference's excerpt_ids point to its original passages in excerpts. Read them
-  with that fact and cite the reference's ref_id, not the excerpt IDs.
+  with that fact and copy its ref_id exactly, not the excerpt IDs.
 - Cite supplied ref_ids for each factual clause, including the premises of open questions.
   A real ID, a nearby passage or a citation from each paper is not enough: the cited
   material must support the specific statement.
@@ -112,28 +118,21 @@ Schema (examples describe shapes, not required content or array lengths):
 }
 """
 
-_TOPIC_READING = """Only text is visible at first.
-- In synthesis, answer research_question. If it names a broad topic, focus on what the
-  evidence changes about how to study it. Prefer insights that emerge from reading papers
-  together: what does one reveal or qualify about the other that matters for interpreting
-  a result or designing an experiment? If the connection adds nothing, keep a useful
-  standalone finding instead. A shared term or benchmark alone is not an insight.
-  State the takeaway once in plain language in text, including any condition that changes
-  it. Use detail for the concrete evidence, what each paper contributes and the limits
-  of the comparison."""
+_TOPIC_READING = """- Only text is visible until expanded. For a broad topic, say how the
+  evidence changes the way to interpret a result or design an experiment."""
 
-_STUDY_READING = """Both text and detail are visible in this focused study.
-- Give each synthesis item a role. Start with one "answer":
-  in text, answer the question directly in one plain sentence, not a topic heading.
-  Keep the condition that makes it true. If the evidence cannot decide, say exactly
-  what remains unknown. In detail explain why, without repeating the answer.
-- Follow in reading order with only what helps decide the question: "finding" for a
-  result or comparison, "example" for an illustration, "test" for a proposed check,
-  "limit" for a remaining uncertainty. These are options, not sections to fill.
-  Put the point in text and the decisive evidence in detail.
-  Keep numbers with their baseline, metric and conditions; state what they cannot prove.
-  Label constructed examples and unrun tests as your synthesis, not measured results.
-  For a proposed test say what to hold fixed, what to change and how to read the outcome."""
+_STUDY_READING = """- Give each synthesis item a role. Start with one "answer" that stands
+  on its own. Add "limit", "finding", "example" or "test" only when useful.
+  The reader sees the answer, limits and examples in full, but only text for findings.
+  Proposed tests and open questions are collapsed by default.
+- Label constructed examples and unrun tests as synthesis, not measured results. For a test,
+  say what to hold fixed, what to change and how to interpret the outcome."""
+
+
+def _model_references(materials: KnowledgeInput) -> dict[str, dict[str, Any]]:
+    """Use fixed-width request IDs so a dropped digit cannot select another fact."""
+    width = len(str(len(materials.references)))
+    return {f"r{i:0{width}d}": ref for i, ref in enumerate(materials.references, 1)}
 
 
 def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
@@ -152,7 +151,7 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
     }
     ids: dict[tuple[str, str, str, str], str] = {}
     excerpts = {}
-    for ref in materials.references:
+    for alias, ref in _model_references(materials).items():
         excerpt_ids = []
         for item in ref["evidence"]:
             key = (ref["paper_key"], item["source_url"], item["location"], item["quote"])
@@ -161,7 +160,7 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
                 excerpts[ids[key]] = item
             excerpt_ids.append(ids[key])
         papers[ref["paper_key"]]["references"].append(
-            {"ref_id": ref["ref_id"], "text": ref["text"], "excerpt_ids": excerpt_ids}
+            {"ref_id": alias, "text": ref["text"], "excerpt_ids": excerpt_ids}
         )
     return {"papers": list(papers.values()), "excerpts": excerpts}
 
@@ -191,11 +190,22 @@ def organization_messages(
 
 
 def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, Any]:
-    """Reject invented identity/references; do not claim semantic verification of synthesis."""
+    """Restore exact source IDs from the request before validating the organization."""
     if not isinstance(content, str) or len(content) > MAX_RESPONSE_CHARS:
         raise KnowledgeError("Knowledge response exceeds the safe result size.")
+    refs = _model_references(materials)
+
+    def model_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj = _unique_object(pairs)
+        if "ref_ids" in obj:
+            try:
+                obj["ref_ids"] = [refs[_text(key)]["ref_id"] for key in _list(obj["ref_ids"])]
+            except KeyError:
+                raise KnowledgeError("Unknown knowledge reference in model response.") from None
+        return obj
+
     try:
-        value = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_bad_constant)
+        value = json.loads(content, object_pairs_hook=model_object, parse_constant=_bad_constant)
     except (ValueError, RecursionError) as exc:
         raise KnowledgeError("Knowledge response must be a strict JSON object.") from exc
     return validate_organization_value(value, materials)
