@@ -38,6 +38,23 @@ and simulated delivery with both channels enabled. No live delivery or new model
   scale. SemMV brought its counterexample forward but grew longer. These are saved runs,
   not a fresh end-to-end evaluation or a claim that all three reports are complete.
 
+### v0.7 Stage C · development only
+
+- **Cross-paper answers:** state the conclusion and its conditions before the details.
+  A comparison is optional. The model cites short, fixed-width IDs from one request.
+  The engine restores the original fact IDs before checking paper ownership, duplicate
+  citations and relation endpoints. Saved snapshots still use the original IDs.
+- **Saved runs, replayed offline:** Agent Memory (143 facts) passed with the earlier
+  prompt. In Semantic Query Processing (265 facts), one malformed ID among 114 citations
+  invalidated the earlier response. It is still rejected. In one subsequent Astra run
+  with short IDs, all 156 citations mapped to 86 facts. The opening shrank from 183 to
+  134 characters, but the six judgments with details grew to 1,495 characters from 1,349.
+  Agent Memory has not had a live run with short IDs.
+- **Remaining check:** distinguish agreement with full recomputation from correctness
+  against independent labels, including whether a reused answer was already wrong.
+  Reference validation alone cannot verify a synthesis. Neither paper establishes
+  how many other rows need recomputing after a single update.
+
 ### Released baseline
 
 **2026-12-19 · [v0.6.0](releases/v0.6.0.md).**
