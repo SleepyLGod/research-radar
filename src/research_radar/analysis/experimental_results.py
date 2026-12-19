@@ -45,6 +45,11 @@ class ExperimentalResult:
     physical_page: int | None
     binding_status: str
 
+    @property
+    def allows_independent_outcomes(self) -> bool:
+        """Only bound text can describe separate findings without a full comparison."""
+        return self.source_kind == "text" and self.binding_status == "text_bound"
+
     def shared_anchors(self, claim: Claim) -> list[EvidenceAnchor]:
         """Match the original location and quote, independent of extraction confidence."""
         anchors = {(a.source_url, a.location, a.quote.strip()) for a in self.evidence}
@@ -148,6 +153,23 @@ def _label(value: str) -> str:
 def _contains_label(subject: str, label: str) -> bool:
     return re.search(r"(?<![\w*])" + re.escape(_label(label)) + r"(?![\w*])",
                      _label(subject)) is not None
+
+
+def states_setup_values(text: str, cells: list[dict]) -> bool:
+    """Check literal column labels and values, not the meaning of the row."""
+    return all(c["column_headers"] and all(_contains_label(text, h) for h in c["column_headers"])
+               and _contains_label(text, c["value"]) for c in cells)
+
+
+def named_setup_cells(text: str, cells: list[dict]) -> list[dict]:
+    """Narrow a table-wide anchor only for an explicitly described full row."""
+    rows: dict[tuple[str, ...], list[dict]] = {}
+    for cell in cells:
+        rows.setdefault(tuple(cell["row_headers"]), []).append(cell)
+    named = [row for labels, row in rows.items() if labels
+             and all(_contains_label(text, label.removeprefix("# ")) for label in labels)
+             and states_setup_values(text, row)]
+    return named[0] if len(named) == 1 else cells
 
 
 def _source_evidence(

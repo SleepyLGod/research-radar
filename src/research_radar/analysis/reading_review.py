@@ -101,6 +101,62 @@ def uncovered_context(
             if (absent := [identity for identity in ids if identity not in present])}
 
 
+def exclusive_roles(reading: PaperReading) -> tuple[set[str], set[str]]:
+    """Mixed-role facts cannot stand alone as either setup or outcome."""
+    roles = reading.evaluation_context.claim_references or {}
+    inputs = set(roles.get("data_construction", ())) | set(roles.get("available_inputs", ()))
+    outcomes = set(roles.get("outcome_measurement", ()))
+    return inputs - outcomes, outcomes - inputs
+
+
+def prose_scope(
+    reading: PaperReading, catalog: dict[str, list[str]],
+) -> tuple[PaperReading, dict[str, list[str]]]:
+    """Keep the prerequisites of chosen findings without requiring sibling outcomes."""
+    if reading.evaluation_context.claim_references is None:
+        # Legacy context assertions do not identify the facts playing each role.
+        return reading, catalog
+    cited = {cid for section in fields(ReaderExplanation)
+             for p in getattr(reading.reader_explanation, section.name)
+             for cid in p.supporting_claim_ids}
+    setup, outcomes = exclusive_roles(reading)
+    approved_setup = setup.intersection(catalog.get("experiment_interpretation", ()))
+    conditions: dict[str, set[str]] = {}
+    selected = []
+    bound, proposed = set(), set()
+    for result in reading.experimental_results:
+        ids = set(result.supporting_claim_ids)
+        proposed.update(ids)
+        missing = ids - cited
+        if missing:
+            findings = ids & cited & outcomes
+            if (not result.allows_independent_outcomes or not findings
+                    or not missing <= outcomes | approved_setup):
+                continue
+            # A result links its own conditions, not sibling findings. Only the
+            # verifier can confirm that the prose actually states those conditions.
+            if needed := missing & approved_setup:
+                for cid in findings:
+                    conditions.setdefault(cid, set()).update(needed)
+        selected.append(result)
+        bound.update(ids)
+    if unbound := (proposed & cited) - setup - bound:
+        raise AnalysisError(f"Missing experimental result coverage for {sorted(unbound)}.")
+    if conditions:
+        def bind(p: ReaderExplanationParagraph) -> ReaderExplanationParagraph:
+            extra = set().union(*(conditions.get(cid, ()) for cid in p.supporting_claim_ids))
+            return replace(p, supporting_claim_ids=[*p.supporting_claim_ids, *sorted(extra)])
+
+        explanation = ReaderExplanation(**{
+            section.name: [bind(p) for p in getattr(reading.reader_explanation, section.name)]
+            for section in fields(ReaderExplanation)})
+        reading = replace(reading, reader_explanation=explanation)
+        cited.update(*conditions.values())
+    required = {section: [cid for cid in ids if cid in cited]
+                for section, ids in catalog.items()}
+    return replace(reading, experimental_results=selected), required
+
+
 def publication_coverage_requirements(
     claims: list[Claim], reading: PaperReading, *, source_claims: list[Claim] | None = None,
     require_result_support: bool = False,

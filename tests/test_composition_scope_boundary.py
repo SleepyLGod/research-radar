@@ -141,8 +141,7 @@ def test_writer_receives_operation_local_inputs_and_separate_measurement_scope()
     assert not localization_failed(result)
     payload = json.loads(writer.requests[0][-1].content.split(
         "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
-    assert payload["paragraph_scopes"] == {
-        "method_claim_ids": ["c8", "c9", "c12", "c16"], "measurement_claim_ids": ["c30"]}
+    assert payload["evaluation_context_proposals"]["outcome_measurement"] == ["c30"]
     generation = next(op for op in payload["method_flow"]["operations"]
                       if op["operation_claim_id"] == "c16")
     assert [item["name"] for item in generation["inputs"]] == [
@@ -247,7 +246,7 @@ def test_original_rejected_mixed_paragraph_is_not_split_or_salvaged_by_final_rev
     assert original.reader_explanation.experiment_interpretation[0].text == original_text
 
 
-def test_explicit_method_role_is_not_reclassified_when_it_also_indexes_measurement() -> None:
+def test_shared_method_and_measurement_is_not_a_mandatory_writing_checklist() -> None:
     data, reading, facts, _ = scoped_material()
     references = copy.deepcopy(reading.evaluation_context.claim_references)
     references["outcome_measurement"].append("c16")
@@ -258,6 +257,7 @@ def test_explicit_method_role_is_not_reclassified_when_it_also_indexes_measureme
     assert not localization_failed(result)
     payload = json.loads(writer.requests[0][-1].content.split(
         "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
-    assert payload["paragraph_scopes"]["measurement_claim_ids"] == ["c30"]
+    assert not payload["required_coverage"]
+    assert "c16" in payload["evaluation_context_proposals"]["outcome_measurement"]
     assert result.readings[0].reader_explanation.solution_walkthrough[0].supporting_claim_ids == [
         "c8", "c9", "c12", "c16"]

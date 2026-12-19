@@ -449,7 +449,8 @@ def test_no_eligible_facts_cannot_skip_required_context_or_call_writer() -> None
     ("facts", False, "experiment"),
     ("facts", False, "experiments"),
     ("facts", False, "evaluation"),
-    ("writer", True, "experiment"),
+    ("uncited", True, "experiment"),
+    ("unstated", True, "experiment"),
     ("final", True, "experiment"),
     ("unrelated", False, "evaluation"),
 ])
@@ -463,6 +464,11 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
     if comparison:
         _add_comparison(response)
     rejected = "e3" if stage == "unrelated" else "e2"
+    if stage in {"uncited", "unstated"}:
+        paragraph = chinese["reader_explanation"]["experiment_interpretation"][0]
+        paragraph["supporting_claim_ids"].remove("e1")
+        if stage == "unstated":
+            paragraph["text"] = "总体分数按冲突类型做宏平均。"
     if stage in {"facts", "unrelated"}:
         omitted = {rejected, "e1"} if comparison else {rejected}
         chinese["claims"] = [c for c in chinese["claims"] if c["claim_id"] not in omitted]
@@ -480,13 +486,21 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
     class Reviewer(Reviewing):
         def complete_with_schema(self, *args, **kwargs):
             result = super().complete_with_schema(*args, **kwargs)
-            if len(self.requests) == (2 if stage == "final" else 1):
-                decisions = json.loads(result.content)
-                key, = [key for key, target in self.requests[-1][2].items()
-                        if target["kind"] == "fact" and target["claim_id"] == rejected]
+            final = stage in {"uncited", "unstated", "final"}
+            if len(self.requests) != (2 if final else 1):
+                return result
+            field, identity = (("paragraph_id", "p1.experiment_interpretation.1")
+                               if final else ("claim_id", rejected))
+            targets = self.requests[-1][2]
+            key, = [k for k, target in targets.items() if target.get(field) == identity]
+            decisions = json.loads(result.content)
+            if stage in {"uncited", "unstated"}:
+                assert "e1" in targets[key]["required_covered_claim_ids"]
+                if stage == "unstated":
+                    decisions["decisions"][key]["covered_claim_ids"].remove("e1")
+            else:
                 decisions["decisions"][key]["status"] = "needs_review"
-                return replace(result, content=json.dumps(decisions))
-            return result
+            return replace(result, content=json.dumps(decisions))
 
     monkeypatch.setattr(paper, "ingest_source", lambda *_: artifact)
     def execute() -> Path:
@@ -505,14 +519,13 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
         assert not (run / "publication_gaps.json").exists()
         return
 
-    if stage == "writer":
-        with pytest.raises(AnalysisError):
-            execute()
-        assert "writer" in order
-        assert not list(tmp_path.rglob("paper.md"))
-        return
     run = execute()
-    if stage == "final":
+    if stage == "uncited":
+        assert order == ["reader", "review", "writer", "review"]
+        assert not (run / "publication_gaps.json").exists()
+        assert paragraph["text"] in (run / "paper.md").read_text()
+        return
+    if stage in {"final", "unstated"}:
         assert order == ["reader", "review", "writer", "review"]
         gaps = json.loads((run / "publication_gaps.json").read_text())
         assert gaps == {
@@ -539,7 +552,7 @@ def test_required_indexed_fact_cannot_be_overruled_by_approved_chinese_paragraph
     assert not (run / "article_draft.json").exists()
 
 
-@pytest.mark.parametrize("reject_condition", ["binding", "fact", "paragraph", None])
+@pytest.mark.parametrize("reject_condition", ["binding", "paragraph", "omit", "jga_only", None])
 def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     reject_condition: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -570,6 +583,20 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
         {"text": score, "supporting_claim_ids": ["e2"]},
         {"text": independent, "supporting_claim_ids": ["l1"]},
     ]
+    if reject_condition in {"jga_only", "paragraph"}:
+        # The same experiment also reports DTE. The prose discusses only JGA.
+        jga = next(u for u in body["claim_units"] if u["claim_id"] == "e2")
+        jga["text"] = "With Mistral-7B, JGA increases from 0.73 to 0.80."
+        body["claim_units"].append(dict(jga, claim_id="e3",
+            text="With Mistral-7B, DTE decreases from 2.52 to 1.21."))
+        result = body["experimental_results"][0]
+        result["supporting_claim_ids"].append("e3")
+        result["observations"].append({"subject": "MemGuide DTE", "value": "1.21"})
+    if reject_condition == "omit":
+        # A shared setup does not make the auxiliary measurement mandatory.
+        body["experimental_results"][0]["supporting_claim_ids"].append("l1")
+        chinese["reader_explanation"]["experiment_interpretation"] = [
+            {"text": independent, "supporting_claim_ids": ["l1"]}]
     if reject_condition == "binding":
         body["experimental_results"][0]["supporting_claim_ids"].append("private-unknown")
         chinese["claims"] = [c for c in chinese["claims"] if c["claim_id"] not in {"e1", "e2"}]
@@ -580,13 +607,11 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     class Reviewer(Reviewing):
         def complete_with_schema(self, *args, **kwargs):
             result = super().complete_with_schema(*args, **kwargs)
-            if len(self.requests) != 2 or reject_condition not in {"fact", "paragraph"}:
+            if reject_condition != "paragraph" or len(self.requests) != 2:
                 return result
             decisions = json.loads(result.content)
             key, = [k for k, target in self.requests[-1][2].items()
-                    if target["kind"] == reject_condition and (
-                        target.get("claim_id") == "e1" if reject_condition == "fact"
-                        else target["text"] == condition)]
+                    if target["kind"] == "paragraph" and target["text"] == condition]
             decisions["decisions"][key]["status"] = "needs_review"
             return replace(result, content=json.dumps(decisions))
 
@@ -601,13 +626,16 @@ def test_final_review_keeps_only_comparisons_with_their_required_conditions(
     assert order == ["reader", "review", "writer", "review"]
     for filename in ("paper.md", "deep_reading.md"):
         prose = (run / filename).read_text().split("## 证据链")[0]
-        assert (score in prose) is (reject_condition is None)
-        assert (condition in prose) is (reject_condition is None)
+        assert (score in prose) is (reject_condition in {None, "jga_only"})
+        assert (condition in prose) is (reject_condition in {None, "jga_only"})
         assert independent in prose and "识别当前任务还缺哪些槽位" in prose
     final = json.loads((run / "localized_readings.jsonl").read_text())
     assert [result["result_id"] for result in final["experimental_results"]] == (
         ["single-session"] if reject_condition else ["jga", "single-session"])
     gap_path = run / "publication_gaps.json"
+    if reject_condition in {"omit", "jga_only"}:
+        assert not gap_path.exists()
+        return
     if reject_condition == "binding":
         gaps = json.loads(gap_path.read_text())[artifact.source.url]
         assert gaps == {"invalid_result_bindings": [

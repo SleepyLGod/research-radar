@@ -164,7 +164,9 @@ def test_coverage_ids_must_still_belong_to_the_exact_paragraph(ids: list[str]) -
         run_review(CoverageReviewer("supported", ids))
 
 
-@pytest.mark.parametrize("mode", ["saved", "confirmed", "withdrawn", "missing_input"])
+@pytest.mark.parametrize("mode", [
+    "saved", "confirmed", "withdrawn", "missing_input", "grouped", "conflict", "table",
+])
 def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
     """Reduced Sol/Luna receipts. Only the controls change the saved coverage decisions."""
     reading, _ = candidates()
@@ -201,6 +203,14 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
                                   "text", "Table 3", None, "text_bound")
                for rid, metric, ids in (("r3", "GPT-4", ["c12", "c31", "c32"]),
                                         ("r23", "A.I.C.", ["c28", "c31", "c52"]))]
+    grouped = mode in {"grouped", "conflict", "table"}
+    if grouped:
+        # Only independent text findings can outlive a withheld sibling.
+        results = [replace(
+            results[0], supporting_claim_ids=["c12", "c31", "c32", "c52"],
+            source_kind="table" if mode == "table" else "text",
+            binding_status="source_conflict" if mode == "conflict" else "text_bound",
+        )]
     context = EvaluationContext(claim_references={
         "available_inputs": ["c12"], "data_construction": [],
         "outcome_measurement": ["c31", "c32", "c28", "c52"]})
@@ -211,7 +221,7 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
     if mode in {"confirmed", "withdrawn"}:
         covered[1].append("c30")
     statuses = ["supported", "supported", "supported", "supported"]
-    if mode == "saved":
+    if mode == "saved" or grouped:
         statuses[3] = "needs_review"
     if mode == "withdrawn":
         statuses[2] = "unsupported"
@@ -234,8 +244,15 @@ def test_memguide_carry_and_judge_input_are_independent(mode: str) -> None:
     public = [p.text for p in result.readings[0].reader_explanation.experiment_interpretation
               if paragraph_is_public(p, result.claims, source_url=url)]
     assert paragraphs[1].text in public
-    assert (paragraphs[2].text in public) == (mode != "withdrawn")
+    assert (paragraphs[2].text in public) == (mode not in {"withdrawn", "conflict", "table"})
     assert (paragraphs[3].text in public) == (mode in {"confirmed", "missing_input"})
+    if grouped:
+        missing = {"c30", "c28", "c52"}
+        if mode != "grouped":
+            missing.update({"c31", "c32"})
+        assert set(result.missing_coverage[url]) == missing
+        assert not result.readings[0].experimental_results
+        return
     assert set(result.missing_coverage.get(url, ())) == {
         "saved": {"c30", "c28", "c52"}, "confirmed": set(), "missing_input": {"c30"},
         "withdrawn": {"c31", "c32", "c28", "c52"},

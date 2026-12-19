@@ -306,15 +306,14 @@ def run_paper(
                 readings=[display_reading],
                 artifacts=[artifact],
                 analysis_claims=claims,
-                confirmed_comparisons=fact_review.confirmed_comparisons if verified_facts else None,
+                fact_review=fact_review if verified_facts else None,
                 require_fact_receipts=report_language == "zh",
                 required_coverage=required_coverage,
                 allow_partial_prose=verified_facts,
             )
             final_reading = review_result.readings[0]
-            retained_results = {r.result_id for r in final_reading.experimental_results}
-            withheld_results = tuple(r.result_id for r in display_reading.experimental_results
-                                     if r.result_id not in retained_results)
+            withheld_results = tuple(sorted(review_result.unconfirmed_results.get(
+                reading.source_url, ())))
             omitted = review_result.omitted_sections.get(reading.source_url)
             uncovered = review_result.missing_coverage.get(reading.source_url)
             if uncovered:

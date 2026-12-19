@@ -16,8 +16,11 @@ from test_method_review_catalog import BoundaryReviewer
 
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.fact_revision import revise_publication_facts
+from research_radar.analysis.method_flow import MethodFlow
 from research_radar.analysis.paper_reading import (
     EvaluationContext,
+    ReaderExplanation,
+    ReaderExplanationParagraph,
     parse_paper_reading,
     validate_paper_reading,
 )
@@ -27,6 +30,7 @@ from research_radar.analysis.reading_review import (
     plan_publication_reading,
 )
 from research_radar.analysis.review import (
+    PublicationReviewError,
     fact_is_reviewed,
     model_review_publishable_claims,
     review_publication_facts,
@@ -125,6 +129,57 @@ def test_a_shared_fact_does_not_certify_or_depend_on_another_column(
     plan = plan_publication_reading(result.claims, reading, source_claims=[pending],
         unconfirmed_results=result.unconfirmed_results.get(reading.source_url))
     assert plan.missing_results == (() if aga_status == "supported" else ("r23",))
+
+
+@pytest.mark.parametrize("case", ["independent", "no_cell", "also_outcome", "inventory"])
+def test_final_review_separates_table_setup_from_unconfirmed_score(
+    tmp_path: Path, case: str,
+) -> None:
+    artifact, reading, original, pending = pending_input(tmp_path)
+    setup = replace(original, text="Table 5 includes SGD and MultiWOZ 2.2.",
+                    metadata={"paper_reading": {"claim_id": "c1", "source": "claim_units"}})
+    checked, _, _ = apply_anchor_resolution([setup], artifact)
+    score, = reading.experimental_results
+    roles = {"data_construction": ["c1"], "available_inputs": [], "outcome_measurement": ["c51"]}
+    if case == "also_outcome":
+        roles["outcome_measurement"].append("c1")
+    if case == "inventory":
+        roles["data_construction"].append(roles["outcome_measurement"].pop())
+    reading = replace(reading, method_flow=MethodFlow(), reader_explanation=ReaderExplanation(),
+        experimental_results=[replace(score, supporting_claim_ids=["c1", "c51"])],
+        evaluation_context=EvaluationContext(claim_references=roles))
+    facts = review_publication_facts([*checked, pending], SchemaReviewer(), model="offline",
+                                    readings=[reading], artifacts=[artifact]).claims
+    assert all(map(fact_is_reviewed, facts))
+    prose = ReaderExplanation(core_thesis=[ReaderExplanationParagraph(setup.text, ["c1"])],
+        experiment_interpretation=[ReaderExplanationParagraph(original.text, ["c1", "c51"])])
+
+    class Reviewer(SchemaReviewer):
+        def complete_with_schema(self, *args, **kwargs):
+            reply = super().complete_with_schema(*args, **kwargs)
+            decisions = json.loads(reply.content)["decisions"]
+            for key, target in self.requests[-1][2].items():
+                if target["kind"] == "comparison":
+                    decisions[key]["status"] = "needs_review"
+                elif case == "no_cell" and target.get("claim_id") == "c1":
+                    decisions[key]["evidence_refs"] = [
+                        ref for ref, proof in target["direct_evidence"].items()
+                        if "cell_id" not in proof]
+            return replace(reply, content=json.dumps({"decisions": decisions}))
+
+    def final():
+        return model_review_publishable_claims(facts, Reviewer(), model="offline",
+            readings=[replace(reading, reader_explanation=prose)], artifacts=[artifact],
+            analysis_claims=facts, allow_partial_prose=True)
+
+    if case in {"no_cell", "also_outcome"}:
+        with pytest.raises(PublicationReviewError):
+            final()
+        return
+    paper, = final().readings
+    assert paper.reader_explanation.core_thesis[0].text == setup.text
+    assert not paper.reader_explanation.experiment_interpretation
+    assert not paper.experimental_results
 
 
 def test_final_review_cannot_use_the_factual_admission_exception(tmp_path: Path):

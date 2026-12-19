@@ -145,6 +145,26 @@ def test_prior_fact_receipt_cannot_skip_final_language_review():
             readings=[reading], analysis_claims=[claim], previous_review={})
 
 
+def test_final_review_rejects_a_changed_source_even_with_the_same_quote():
+    from research_radar.analysis.review import (
+        model_review_publishable_claims,
+        review_publication_facts,
+    )
+    from research_radar.models import Artifact, SourceCandidate, SourceType
+
+    reading, claim = candidates()
+    source = SourceCandidate("Offline", reading.source_url, SourceType.PAPER, "offline")
+    artifact = Artifact(source, claim.evidence[0].quote)
+    facts = review_publication_facts([claim], SchemaReviewer(), model="offline",
+                                     readings=[reading], artifacts=[artifact])
+    final = SchemaReviewer()
+    with pytest.raises(AnalysisError, match="source changed"):
+        model_review_publishable_claims(facts.claims, final, model="offline", readings=[reading],
+            artifacts=[replace(artifact, text=artifact.text + " Correction.")],
+            analysis_claims=facts.claims, fact_review=facts)
+    assert not final.requests
+
+
 def test_default_direct_review_still_calls_provider_for_an_empty_checklist():
     from research_radar.analysis.review import model_review
 

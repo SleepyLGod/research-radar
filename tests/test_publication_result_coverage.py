@@ -65,8 +65,9 @@ def test_writer_and_final_share_the_same_result_obligation_without_appending_a_l
         "FACT-REVIEWED CANDIDATES (JSON):\n")[1])["required_coverage"]
     final_context = json.loads(reviewer.requests[0][0][-1].content.split(
         "FULL SOURCE CONTEXT (JSON):\n")[1].split("\nREVIEW TARGETS (JSON):\n")[0])
-    assert final_context["required_coverage"][reading.source_url] == written_requirements
-    assert "c12" in written_requirements["experiment_interpretation"]
+    required = final_context["required_coverage"][reading.source_url]
+    assert set(written_requirements) == {i for ids in required.values() for i in ids}
+    assert "c12" in written_requirements
     public, audit = public_explanation(result.readings[0].reader_explanation, result.claims,
                                        source_url=reading.source_url)
     assert public["experiment_interpretation"] == "\n\n".join(

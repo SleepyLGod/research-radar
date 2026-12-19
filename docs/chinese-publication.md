@@ -90,8 +90,9 @@ transport retry, JSON/quote repair, NVIDIA request or delivery was performed.
 
 ## Shared Publication Contract
 
-For new Chinese runs with structured facts, the Writer and final Verifier use the same
-post-fact-review coverage. Reader role labels are not approval. When a paper
+In v0.7 development, the Writer selects from reviewed facts. Final review checks what
+the prose actually uses, including the prerequisites of those results. Reader role
+labels are not approval. When a paper
 has experimental material but an indexed condition is unverified and not linked to a specific
 comparison, `publication_gaps.json` records the unresolved scope separately. The planner does
 not assume which comparison depends on that condition. A paper with an unresolved comparison
@@ -131,11 +132,12 @@ The existing single-paper and daily pipelines retain one research implementation
    footnotes, comparison scope and experimental conditions. Local eligibility is not approval.
 3. Chinese factual composition first obtains explicit fact/method decisions against original sources.
    Method actions, materials and links retain distinct identities; two true actions do not prove order.
-4. The writer uses eligible facts to compose bound Chinese paragraphs, not a translated copy
-   of the fact ledger. The original fact text and anchors do not change. Internal prefixes are
-   handled by code. Required method, condition and result coverage is checked against the prose
-   and its exact fact IDs.
-5. Final review evaluates the exact Chinese paragraphs and their underlying facts, including
+4. The Writer leads with the main judgment and its strongest evidence rather than translating
+   the entire fact ledger. Omitting an independent outcome is not a coverage failure. For a
+   selected outcome, restoring a linked condition ID makes it available for review; it does
+   not prove the prose explains it. Table comparisons and source conflicts stay intact.
+5. Final review can reuse matching first-pass decisions only for the same review route,
+   source and evidence targets. It still evaluates the exact Chinese paragraphs, including
    scope and source contradictions. A valid claim ID alone does not approve a paragraph. Missing,
    foreign or invalid required decisions cannot be cached as a complete review or publish the prose.
    Paragraph support checks accuracy in context. `covered_claim_ids` records only facts actually

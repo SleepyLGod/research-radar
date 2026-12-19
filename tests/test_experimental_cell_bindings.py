@@ -15,6 +15,7 @@ from test_saved_memguide_evidence import DATA, resolved_table, saved_pdf
 from research_radar.analysis.anchor_repair import apply_anchor_resolution
 from research_radar.analysis.experimental_results import (
     bind_experimental_results,
+    named_setup_cells,
     parse_experimental_results,
 )
 from research_radar.analysis.paper_reading import parse_paper_reading
@@ -34,6 +35,15 @@ def offline_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(socket, "getaddrinfo", forbidden)
     monkeypatch.setattr(KeychainSecretBackend, "get_secret", forbidden)
+
+
+def test_setup_row_requires_names_not_a_matching_number() -> None:
+    rows = [{"row_headers": [label], "column_headers": [domain], "value": value}
+            for label in ("# Projects", "# Phases")
+            for domain, value in (("Finance", "6"), ("Technology", "7"))]
+    assert named_setup_cells("6 phases in Finance and 7 in Technology", rows) == rows[2:]
+    assert named_setup_cells("6 in Finance and 7 in Technology", rows) == rows
+    assert named_setup_cells("6 phases in Finance", rows) == rows
 
 
 def saved_result(tmp_path: Path) -> tuple:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import replace
 
@@ -23,6 +22,7 @@ from research_radar.analysis.reader_input import check_reader_input
 from research_radar.analysis.review import (
     ModelReviewResult,
     review_publication_facts,
+    review_source_hashes,
 )
 from research_radar.analysis.source_references import build_source_index
 from research_radar.exceptions import AnalysisError, ResearchRadarError
@@ -163,7 +163,7 @@ def revise_publication_facts(
     if initial.revision_audit is not None:
         return initial
     sources = {a.source.url: a for a in artifacts}
-    hashes = {url: hashlib.sha256(a.text.encode()).hexdigest() for url, a in sources.items()}
+    hashes = review_source_hashes(artifacts)
     if hashes != initial.source_hashes:
         raise AnalysisError("Fact revision requires unchanged, identified complete source text.")
     catalog = {_key(c): c for c in initial.claims if _key(c)[1]}
@@ -241,16 +241,10 @@ def revise_publication_facts(
         if claims == initial.claims:
             audit["status"] = "unresolved"
             return replace(initial, revision_audit=audit)
-        # Plain review replies are never reused as exact target-bound receipts.
-        same_route = all(c.metadata["fact_review"].get("provider") == verifier.name
-                         and c.metadata["fact_review"].get("model") == verifier_model
-                         for c in initial.claims if c.metadata.get("fact_review"))
-        previous = (json.loads(initial.raw_feedback) if initial.raw_feedback and same_route
-                    and getattr(verifier, "supports_response_schema", False) else None)
         failure = {"stage": "verifier", "provider": verifier.name, "model": verifier_model}
         result = review_publication_facts(claims, verifier, model=verifier_model,
             readings=readings, artifacts=artifacts, topic_id=topic_id, queries=queries,
-            previous_review=previous)
+            previous_review=initial.fact_receipt(verifier, verifier_model))
         audit["status"] = "reviewed"
         return replace(result, findings=[*initial.findings, *result.findings], revision_audit=audit)
     except ResearchRadarError as exc:

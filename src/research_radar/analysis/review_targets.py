@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field
 
 from research_radar.analysis.experimental_results import (
     experimental_assertion_identity,
+    named_setup_cells,
+    states_setup_values,
     table_comparison_unit,
 )
 from research_radar.exceptions import AnalysisError
@@ -102,7 +104,7 @@ def claim_source_bindings(claim: Claim) -> list[dict]:
             if (p := context.get("positioned"))]
 
 
-def _direct_evidence(claim: Claim) -> dict[str, dict]:
+def _direct_evidence(claim: Claim, *, setup: bool = False) -> dict[str, dict]:
     result = {}
     contexts = claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", [])
     source_bindings = claim_source_bindings(claim)
@@ -117,11 +119,13 @@ def _direct_evidence(claim: Claim) -> dict[str, dict]:
             selected = set(positioned["selected_cell_ids"])
             if not selected or not selected <= {c["cell_id"] for c in table.get("cells", [])}:
                 raise ReviewContractError("review_missing_positioned_evidence")
+            choices = [c for c in table["cells"] if c["cell_id"] in selected]
+            if setup:
+                choices = named_setup_cells(claim.text, choices)
             cells.extend({"table_id": table["table_id"],
                           "physical_page": table.get("physical_page"),
                           "document_sha256": table.get("document_sha256"), "cell": cell}
-                         for cell in table.get("cells", [])
-                         if cell["cell_id"] in positioned["selected_cell_ids"])
+                         for cell in choices)
         for binding in cells or [None]:
             value = {"assertion": claim.text, "claim_identity": claim.metadata.get("paper_reading"),
                      "anchor": dataclass_to_dict(anchor),
@@ -139,7 +143,7 @@ def _direct_evidence(claim: Claim) -> dict[str, dict]:
     return result
 
 
-def _without_bundled_evidence(proofs: dict[str, dict], comparisons: list[str]) -> dict[str, dict]:
+def _without_bundled_evidence(proofs: dict[str, dict], comparisons: Iterable[dict]) -> dict:
     """A complete comparison confirms its exact source context, not independent extra text."""
     def anchor_identity(record: dict) -> tuple | None:
         if record.get("source_contexts"):
@@ -149,11 +153,45 @@ def _without_bundled_evidence(proofs: dict[str, dict], comparisons: list[str]) -
             return None
         return values[0], values[1].strip(), values[2], values[3]
 
-    bundled = {identity for ref in comparisons if proofs[ref]["complete"] is True
-               for anchor in proofs[ref]["proposal"]["evidence"]
+    bundled = {identity for unit in comparisons if unit["complete"]
+               for anchor in unit["proposal"]["evidence"]
                if (identity := anchor_identity(anchor)) is not None}
     return {ref: proof for ref, proof in proofs.items()
             if (identity := anchor_identity(proof)) is None or identity not in bundled}
+
+
+def _setup_context_covered(target: dict, refs: list[str], confirmed: list[dict]) -> bool:
+    """A complete cited row can reuse its confirmed table context, not extra conditions."""
+    proofs = target["direct_evidence"]
+    text = {ref: p for ref, p in proofs.items() if "cell_id" not in p}
+    if not text or not text.keys().isdisjoint(refs):
+        return True
+    cell = proofs[refs[0]]
+    row = {ref: p for ref, p in proofs.items() if p.get("table_id") == cell["table_id"]
+           and p.get("row_headers") == cell["row_headers"]}
+    if row.keys() != set(refs) or not states_setup_values(target["text"], list(row.values())):
+        return False
+    units = (u for u in confirmed if target["claim_id"] in u["proposal"]["supporting_claim_ids"]
+             and any(t["table_id"] == cell["table_id"] for t in u["tables"]))
+    return not _without_bundled_evidence(text, units)
+
+
+def _tables_cover(target: dict, units: set[str], selected: set[str]) -> bool:
+    """Extra text cannot replace a missing column. A shared fact needs only one source."""
+    proofs = target["direct_evidence"]
+
+    def claims(refs: set[str]) -> set[str]:
+        return {cid for ref in refs for cid in proofs[ref]["proposal"]["supporting_claim_ids"]}
+
+    required = (set(target["supporting_claim_ids"]) if target["kind"] == "paragraph"
+                else {target["claim_id"]})
+    if selected <= units and proofs.keys() != units:
+        # Omitting offered text requires a complete, independently reviewed table basis.
+        if not selected.issubset(target.get("standalone_units", ())):
+            return False
+    else:
+        required &= claims(units)
+    return required <= claims(units & selected)
 
 
 class ReviewContractError(AnalysisError):
@@ -246,13 +284,20 @@ def validate_review_response(raw: str, schema: dict, *, targets: dict | None = N
                 raise ReviewContractError("review_invalid_evidence_refs", target_id=key)
             target = targets[key] if targets is not None else {}
             units = set(target.get("comparison_units", []))
-            if any(ref not in allowed for ref in refs):
+            table_refs = units
+            if target.get("setup_cells"):
+                table_refs = {ref for ref, proof in target["direct_evidence"].items()
+                              if "cell_id" in proof}
+            selected = set(refs)
+            supported = decision["status"] == "supported"
+            if not selected.issubset(allowed):
                 issue = "foreign_reference"
-            elif (decision["status"] == "supported" and set(allowed) - units
-                  and not set(refs) - units):
+            elif supported and not selected:
                 issue = "missing_reference"
-            elif decision["status"] == "supported" and units and units.isdisjoint(refs):
-                issue = "missing_comparison_reference"
+            elif supported and table_refs and table_refs.isdisjoint(selected):
+                issue = "missing_comparison_reference" if units else "missing_reference"
+            elif supported and units and not _tables_cover(target, units, selected):
+                issue = "missing_reference"
             else:
                 # Repeating an offered citation adds no evidence. Keep the raw receipt intact.
                 decision["evidence_refs"] = list(dict.fromkeys(refs))
@@ -468,12 +513,21 @@ class ReviewTargets:
         payload = validate_review_response(raw, self.schema, targets=self.targets)
         # Batch selection preserves the same request-local references. Re-evaluate
         # dependencies on the assembled receipt, including reused decisions.
-        denied = {ref for key, target in self.targets.items() if target["kind"] == "comparison"
-                  and (key in payload.get("invalid_comparisons", {})
-                       or payload["decisions"][key]["status"] != "supported")
-                  for ref in target["direct_evidence"]}
+        denied, confirmed = set(), []
+        for key, target in self.targets.items():
+            if target["kind"] != "comparison":
+                continue
+            if (key in payload.get("invalid_comparisons", {})
+                    or payload["decisions"][key]["status"] != "supported"):
+                denied.update(target["direct_evidence"])
+            else:
+                confirmed.extend(target["direct_evidence"].values())
         for key, target in self.targets.items():
             decision = payload["decisions"][key]
+            if (target.get("setup_cells") and decision["status"] == "supported"
+                    and key not in payload.get("invalid_facts", {})
+                    and not _setup_context_covered(target, decision["evidence_refs"], confirmed)):
+                payload.setdefault("invalid_facts", {})[key] = "missing_reference"
             if (target["kind"] in ("fact", "paragraph") and decision["status"] == "supported"
                     and not denied.isdisjoint(decision.get("evidence_refs", []))):
                 issues = payload.setdefault(f"invalid_{target['kind']}s", {})
@@ -628,9 +682,10 @@ class ReviewTargets:
             self.evidence_bindings[identity][reference]: value
             for reference, value in target.get("direct_evidence", {}).items()
         }
-        if "comparison_units" in target:
-            target["comparison_units"] = [self.evidence_bindings[identity][ref]
-                                           for ref in target["comparison_units"]]
+        for field_name in ("comparison_units", "standalone_units"):
+            if field_name in target:
+                target[field_name] = [self.evidence_bindings[identity][ref]
+                                      for ref in target[field_name]]
         encoded = json.dumps(target, sort_keys=True, ensure_ascii=False, allow_nan=False)
         if "t" + hashlib.sha256(encoded.encode()).hexdigest() != identity:
             raise ReviewContractError("review_invalid_receipt_identity")
@@ -795,7 +850,9 @@ def build_review_targets(
     reading_context: str,
     *,
     method_sources: set[str] | None = None,
-    confirmed_comparisons: set[str] | None = None,
+    reviewed_facts: set[tuple[str, str]] | None = None,
+    recheck_facts: bool = False,
+    setup_facts: set[tuple[str, str]] | None = None,
     source_claims: list[Claim] | None = None,
 ) -> ReviewTargets:
     """Generate identities from exact supplied content, never from model reasons or ID suffixes."""
@@ -827,15 +884,22 @@ def build_review_targets(
 
     def add(kind: str, value: dict) -> None:
         content = {"kind": kind, **value}
+        units = content.get("comparison_units")
+        if (units and reviewed_facts and len(units) < len(content["direct_evidence"])
+                and (kind == "paragraph" or (recheck_facts and not content.get("original_text")))):
+            url = content.get("source_url") or content["source_urls"][0]
+            ids = content.get("supporting_claim_ids") or [content["claim_id"]]
+            # Membership in a proposal alone cannot prove a text-only condition.
+            complete = [ref for ref in units if content["direct_evidence"][ref]["complete"]]
+            if complete and all((url, cid) in reviewed_facts and fact_evidence[url, cid][1]
+                                for cid in ids):
+                content["standalone_units"] = complete
         if kind != "flow" and "direct_evidence" in content and not content["direct_evidence"]:
             raise ReviewContractError("review_missing_direct_evidence", kind=kind)
         # Positions route normalized decisions but do not define the reviewed fact identity.
         binding = {key: item for key, item in content.items() if key != "claim_index"}
         encoded = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)
         identity = "t" + hashlib.sha256(encoded.encode()).hexdigest()
-        # A translated claim or paragraph always needs its own language review.
-        if kind == "comparison" and confirmed_comparisons and identity in confirmed_comparisons:
-            return
         if identity in targets:
             raise ReviewContractError("review_duplicate_target")
         targets[identity] = content
@@ -844,7 +908,10 @@ def build_review_targets(
     offered = {experimental_assertion_identity(c): c for c in claims}
     for index, claim in enumerate(claims, 1):
         experiments = []
-        proofs = _direct_evidence(claim)
+        identity = claim.metadata.get("paper_reading", {}).get("claim_id")
+        setup = bool(setup_facts and any((a.source_url, identity) in setup_facts
+                                         for a in claim.evidence))
+        proofs = _direct_evidence(claim, setup=setup)
         # The table ID binds the document and grid. Keep the claim's original choice
         # when a result points to the same cell; its full binding stays in experiments.
         anchored_cells = {(p["table_id"], p["cell_id"]) for p in proofs.values()
@@ -856,14 +923,11 @@ def build_review_targets(
                 continue
             for record in source.get("bindings", []):
                 for binding in record["assertions"]:
-                    identity = claim.metadata.get("paper_reading", {}).get("claim_id")
                     if binding["claim_id"] != identity:
                         continue
                     if binding.get("assertion_sha256") != experimental_assertion_identity(claim):
                         raise AnalysisError(
                             "Experimental review assertion changed or is ambiguous.")
-                    experiments.append({"result_id": record["result_id"],
-                        "binding_sha256": record["binding_sha256"], "assertion": binding})
                     proposals = [p for p in source.get("results", [])
                                  if p["result_id"] == record["result_id"]]
                     # Literal cell bindings locate the observations; the reviewer judges
@@ -877,11 +941,16 @@ def build_review_targets(
                                                      record["source_evidence"]["cells"])
                         encoded = json.dumps(unit, sort_keys=True, ensure_ascii=False).encode()
                         reference = "e" + hashlib.sha256(encoded).hexdigest()
-                        proofs[reference] = unit
                         comparison_sources[reference] = {"source_url": source["source_url"],
                             "result_id": record["result_id"], "direct_evidence": {reference: unit}}
+                        # A shared condition can stand without a comparison's outcome.
+                        if setup and len(record["assertions"]) > 1:
+                            continue
+                        proofs[reference] = unit
                         comparisons.append(reference)
                         grouped_tables.update(t["table_id"] for t in unit["tables"])
+                    experiments.append({"result_id": record["result_id"],
+                        "binding_sha256": record["binding_sha256"], "assertion": binding})
                     for cell in binding.get("cells", []):
                         if (cell["table_id"], cell["cell_id"]) in anchored_cells:
                             continue
@@ -890,7 +959,7 @@ def build_review_targets(
                         proofs["e" + hashlib.sha256(encoded).hexdigest()] = cell
         proofs = {ref: value for ref, value in proofs.items()
                   if value.get("table_id") not in grouped_tables}
-        proofs = _without_bundled_evidence(proofs, comparisons)
+        proofs = _without_bundled_evidence(proofs, (proofs[ref] for ref in comparisons))
         for proof in proofs.values():
             attached = [record["context"] for record in context.get("text_evidence_contexts", [])
                 if record["claim_id"] == claim.metadata.get("paper_reading", {}).get("claim_id")
@@ -900,14 +969,13 @@ def build_review_targets(
                 and record["anchor_location"] == proof.get("location")]
             if attached:
                 proof["source_contexts"] = attached
-        identity = claim.metadata.get("paper_reading", {}).get("claim_id")
         for url in {e.source_url for e in claim.evidence}:
             fact_evidence[(url, identity)] = (proofs, comparisons)
         add(
             "fact",
             {
                 "claim_index": index,
-                "claim_id": claim.metadata.get("paper_reading", {}).get("claim_id"),
+                "claim_id": identity,
                 "source_urls": sorted({a.source_url for a in claim.evidence}),
                 "text": claim.text,
                 "evidence": [dataclass_to_dict(a) for a in claim.evidence],
@@ -915,6 +983,7 @@ def build_review_targets(
                 **({"revision_of": claim.metadata["fact_revision"]}
                    if claim.metadata.get("fact_revision") else {}),
                 "direct_evidence": proofs,
+                **({"setup_cells": True} if setup and anchored_cells and not comparisons else {}),
                 **({"experimental_results": experiments} if experiments else {}),
                 **({"comparison_units": comparisons} if comparisons else {}),
             },
@@ -929,8 +998,17 @@ def build_review_targets(
             fact_proofs, units = fact_evidence[(paragraph["source_url"], identity)]
             proofs.update(fact_proofs)
             comparisons.extend(ref for ref in units if ref not in comparisons)
-        add("paragraph", {**paragraph,
-                           "direct_evidence": _without_bundled_evidence(proofs, comparisons),
+        # A complete inventory can itself be a comparison, even if each row is setup.
+        for ref, comparison in comparison_sources.items():
+            if ref in proofs or comparison["source_url"] != paragraph["source_url"]:
+                continue
+            unit = comparison["direct_evidence"][ref]
+            if set(paragraph["supporting_claim_ids"]).issuperset(
+                    unit["proposal"]["supporting_claim_ids"]):
+                proofs[ref] = unit
+                comparisons.append(ref)
+        proofs = _without_bundled_evidence(proofs, (proofs[ref] for ref in comparisons))
+        add("paragraph", {**paragraph, "direct_evidence": proofs,
                            **({"comparison_units": comparisons} if comparisons else {})})
     for flow in context.get("method_flow_proposals", []):
         source = flow["source_url"]
@@ -978,7 +1056,7 @@ def build_review_targets(
             bindings[key] = {references[identity]: identity for identity in proofs}
             target["direct_evidence"] = {references[identity]: value
                                          for identity, value in proofs.items()}
-            if "comparison_units" in target:
-                target["comparison_units"] = [references[identity]
-                                               for identity in target["comparison_units"]]
+            for field_name in ("comparison_units", "standalone_units"):
+                if field_name in target:
+                    target[field_name] = [references[identity] for identity in target[field_name]]
     return ReviewTargets(targets, bindings)

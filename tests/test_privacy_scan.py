@@ -91,3 +91,7 @@ def test_privacy_scan_skips_rebuildable_output_directories(
     (output / "generated.txt").write_text(local_path, encoding="utf-8")
 
     assert_clean(tmp_path)
+
+    # Explicitly scanning a project under a build directory must still scan its files.
+    with pytest.raises(PrivacyScanError, match="local_path"):
+        assert_clean(output)

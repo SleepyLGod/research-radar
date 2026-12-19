@@ -23,6 +23,38 @@ describe their own revisions, not today's backlog.
 SemMV p. 2 and return to expanded evidence. Separate tests exercised the library return path
 and simulated delivery with both channels enabled. No live delivery or new model output.
 
+### v0.7 Stage B · development only
+
+- **Report quality:** lead with the finding, the comparison that supports it and its
+  limits. The Writer can omit unrelated results. The [publication contract](chinese-publication.md#shared-publication-contract)
+  still requires the conditions of selected findings and fresh review of the exact prose.
+- **Evidence:** section numbers and percentage units no longer block otherwise matching
+  evidence. A matching number alone cannot establish the metric, column or attribution.
+  Independent findings can survive a rejected sibling; table comparisons and conflicting
+  sources must still be checked together.
+- **Offline replay:** 324 facts across GroupMemBench, SemMV and MemGuide. All 58 previously
+  approved paragraphs (19, 23 and 16 respectively) retained their text and evidence links.
+  This preserved prior gaps, including unconfirmed coverage of MemGuide's GPT-4 scoring
+  scale. SemMV brought its counterexample forward but grew longer. These are saved runs,
+  not a fresh end-to-end evaluation or a claim that all three reports are complete.
+
+### v0.7 Stage C · development only
+
+- **Cross-paper answers:** state the conclusion and its conditions before the details.
+  A comparison is optional. The model cites short, fixed-width IDs from one request.
+  The engine restores the original fact IDs before checking paper ownership, duplicate
+  citations and relation endpoints. Saved snapshots still use the original IDs.
+- **Saved runs, replayed offline:** Agent Memory (143 facts) passed with the earlier
+  prompt. In Semantic Query Processing (265 facts), one malformed ID among 114 citations
+  invalidated the earlier response. It is still rejected. In one subsequent Astra run
+  with short IDs, all 156 citations mapped to 86 facts. The opening shrank from 183 to
+  134 characters, but the six judgments with details grew to 1,495 characters from 1,349.
+  Agent Memory has not had a live run with short IDs.
+- **Remaining check:** distinguish agreement with full recomputation from correctness
+  against independent labels, including whether a reused answer was already wrong.
+  Reference validation alone cannot verify a synthesis. Neither paper establishes
+  how many other rows need recomputing after a single update.
+
 ### Released baseline
 
 **2026-12-19 · [v0.6.0](releases/v0.6.0.md).**
@@ -74,6 +106,7 @@ paper facts. Older projections without these fields retain classification and le
   assists numeric lookup without changing the source or establishing semantic support.
 - **StateMemBench (live, resumed from the same 118 claims):** retained comparisons
   rose from 16/21 to 17/21, including 3/5 to 5/5 for Table 15. Both reports were partial.
+  Table 15 was checked manually, not automatically rendered as a full grid.
   This is not a controlled attribution to code alone. The later Table 4/11 fix made one
   more candidate eligible for review **offline**, not approved. GroupMemBench was replayed
   offline only after the fixes.
@@ -149,16 +182,12 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **v0.7 Stage B: report quality.** Start with [saved readings](#research-follow-up).
-   Separate missing evidence from binding or review errors in partial reports. Check whether
-   readers can explain a result, its conditions and limits without rereading the whole report.
-   The Table 15 comparison was checked manually, not automatically rendered as a full grid.
-2. **Cross-paper judgments:** use the two saved topics to test whether readers can identify
+1. **Cross-paper judgments:** use the two saved topics to test whether readers can identify
    a next experiment. Evaluate overstatement and missed counterevidence offline before
    considering any routine model call.
-3. **Later: compare two snapshots offline.** Show what new evidence changed, what still
+2. **Later: compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
-4. **Outstanding manual checks disclosed for v0.6.0:** verify physical input, focus return,
+3. **Outstanding manual checks disclosed for v0.6.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Packaging and release are separate decisions.
 
@@ -226,9 +255,9 @@ where the result may not generalize?
   qualifications alongside the result and whether the final prose explains the contrast without
   repeating the attached columns. A partial report on a different paper does not establish
   that the original AutoTOD footnote is now selected.
-- **Writing and review:** explain the task with a concrete example, then the mechanism, result
-  and limits. Rewording is a new candidate, not an approved paragraph. Keep source conflicts
-  visible. Do not ask renderers to write interpretations or fill empty sections.
+- **Writing and review:** check whether a reader can explain the key comparison, its conditions
+  and limits from the opening. Rewording is a new candidate, not an approved paragraph.
+  Keep source conflicts visible. Do not ask renderers to write interpretations or fill empty sections.
 - **Evidence and composition:** reuse existing paragraph links. Only project a comparison
   when its methods, metric, conditions and values are explicitly bound. Otherwise keep the
   approved prose. A same-paper image or word overlap alone does not establish relevance;

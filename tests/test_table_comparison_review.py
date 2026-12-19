@@ -186,14 +186,12 @@ def test_a_paragraph_inherits_the_closed_units_not_the_old_flat_choices() -> Non
     decision, = result["comparison_decisions"]
     assert decision["status"] == "supported"
 
-    confirmed = {decision["target_id"]}
-    final = build_review_targets([claim], json.dumps(context), confirmed_comparisons=confirmed)
-    assert list(final.targets.values()) == [fact, paragraph]
+    assert decision["target_id"] in targets.reuse_supported(result)
     proposal = context["experimental_result_proposals"][0]["results"][0]
     context["experimental_result_proposals"][0]["results"] = [
         {**proposal, "conditions": ["Different evaluation scope."]}]
-    changed = build_review_targets([claim], json.dumps(context), confirmed_comparisons=confirmed)
-    assert target_id(changed, "comparison") not in confirmed
+    changed = build_review_targets([claim], json.dumps(context))
+    assert target_id(changed, "comparison") not in changed.reuse_supported(result)
 
 
 def test_unchanged_receipt_retains_explicit_unit_confirmation() -> None:
