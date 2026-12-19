@@ -74,7 +74,7 @@ def scan_path(path: Path) -> list[PrivacyFinding]:
         return _scan_file(path)
     findings: list[PrivacyFinding] = []
     for item in sorted(path.rglob("*")):
-        if not item.is_file() or _should_skip(item):
+        if not item.is_file() or _should_skip(item.relative_to(path)):
             continue
         findings.extend(_scan_file(item))
     return findings
