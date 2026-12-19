@@ -110,7 +110,11 @@ struct TodayContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !compact {
-                WorkspaceHeading(title: localization.text("nav.overview")) { actions }
+                WorkspaceHeading(title: localization.text("nav.overview")) {
+                    Button(localization.text("nav.reports"), systemImage: "clock.arrow.circlepath", action: showReports)
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                    actions
+                }
             }
             contents
         }
@@ -170,12 +174,7 @@ struct TodayContentView: View {
         let recent = store.selectedTopicReports.filter { $0.id != report?.id }.prefix(3)
         if !recent.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(localization.text("preview.recent")).font(.radar(16, bold: true))
-                    Spacer()
-                    Button(localization.text("preview.view_all"), action: showReports)
-                        .buttonStyle(.plain).foregroundStyle(.tint)
-                }.padding(.bottom, 10)
+                Text(localization.text("preview.recent")).font(.radar(16, bold: true)).padding(.bottom, 10)
                 ForEach(recent) { item in
                     Divider()
                     ReportRow(report: item, localization: localization, open: openReport)

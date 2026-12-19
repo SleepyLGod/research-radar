@@ -306,15 +306,19 @@ private struct ScheduleEditorView: View {
                 .foregroundStyle(.orange)
             }
             Toggle(localization.text("setting.enable_schedule"), isOn: $draft.isEnabled)
-            DatePicker(localization.text("label.daily_time"), selection: time, displayedComponents: .hourAndMinute)
-            channel(.wechat, "setting.wechat", available: store.configuration.delivery.wechat.enabled)
-            channel(.email, "setting.email", available: store.configuration.delivery.email.enabled)
-            Button(localization.text("action.save_schedule")) {
-                store.saveDailySchedule(
-                    topicID: draft.topicID, hour: draft.hour, minute: draft.minute,
-                    enabled: draft.isEnabled, deliveryChannels: draft.deliveryChannels
-                )
-                if store.lastErrorCode == nil { saved = draft; changed = false }
+            if draft.isEnabled {
+                DatePicker(localization.text("label.daily_time"), selection: time, displayedComponents: .hourAndMinute)
+                channel(.wechat, "setting.wechat", available: store.configuration.delivery.wechat.enabled)
+                channel(.email, "setting.email", available: store.configuration.delivery.email.enabled)
+            }
+            if draft.isEnabled || draft != saved {
+                Button(localization.text("action.save_schedule")) {
+                    store.saveDailySchedule(
+                        topicID: draft.topicID, hour: draft.hour, minute: draft.minute,
+                        enabled: draft.isEnabled, deliveryChannels: draft.deliveryChannels
+                    )
+                    if store.lastErrorCode == nil { saved = draft; changed = false }
+                }
             }
         }
         .onChange(of: draft) { _, value in changed = value != saved }

@@ -13,7 +13,7 @@ struct WorkspaceRail: View {
             PaperLinkButton(store: store, localization: localization, iconOnly: true)
                 .buttonStyle(RailButtonStyle(title: localization.text("paper.link")))
             separator
-            ForEach(WorkspaceSection.allCases) { section in
+            ForEach([WorkspaceSection.overview, .papers, .settings]) { section in
                 if section == .settings { separator }
                 let title = localization.text("nav.\(section.rawValue)")
                 Button { navigate(section) } label: {

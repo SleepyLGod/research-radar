@@ -110,8 +110,7 @@ import Testing
         #expect(projection(jobs: [failed]).researchFailureStageKey == nil)
     }
 
-    @Test(arguments: [false, true])
-    func confirmedRetryCreatesNewAttemptWithCurrentlyEnabledChannels(emailEnabled: Bool) async throws {
+    @Test func confirmedRetryCreatesNewAttemptWithoutAutomaticDelivery() async throws {
         // No engine is installed in this fixture; enqueue is real, execution cannot reach services.
         let root = FileManager.default.temporaryDirectory.appending(path: "today-retry-\(UUID())")
         defer { task3Trash(root) }
@@ -120,7 +119,7 @@ import Testing
         config = ReaderBudgetTestConfiguration.declaringBudgets(config)
         config.topics = [.init(id: "one", displayName: "One", researchFocus: "Research",
             queries: ["research"], paperQueries: ["research"], reportLanguage: .english)]
-        config.delivery.email = .init(enabled: emailEnabled, smtpHost: "smtp.example.test",
+        config.delivery.email = .init(enabled: true, smtpHost: "smtp.example.test",
             username: "test", fromAddress: "from@example.test", toAddress: "to@example.test")
         config.delivery.wechat.enabled = false
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -144,7 +143,7 @@ import Testing
         #expect(store.jobs.count == 2)
         let newJob = try #require(store.jobs.first { $0.id != failed.id })
         #expect(newJob.reportDate == date)
-        #expect(newJob.requestedDeliveryChannels == (emailEnabled ? [.email] : []))
+        #expect(newJob.requestedDeliveryChannels.isEmpty)
         #expect(store.selectedReportID == nil)
         #expect(store.reports.first?.sourceCount == 7)
     }

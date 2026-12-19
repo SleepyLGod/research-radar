@@ -5,6 +5,7 @@ struct KnowledgeRelationCanvas: View {
     let papers: [KnowledgePaperV1]
     let relations: [KnowledgeRelationV1]
     let sections: [KnowledgeClassificationLayout.Section]
+    let showGroups: Bool
     @Binding var camera: KnowledgeRelationCamera
     let focus: KnowledgeGraphSelection.Focus?
     let localization: LocalizationStore
@@ -98,7 +99,7 @@ struct KnowledgeRelationCanvas: View {
             let badge = badges.remove(at: index)
             badges.insert(badge, at: 0)
         }
-        let show = layout.showsBadges || selected
+        let show = showGroups && (layout.showsBadges || selected)
         return Button { inspect(.paper(paper.id)) } label: {
             Image(systemName: "doc.text").font(.system(size: small ? 12 : 17, weight: .medium))
                 .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))

@@ -225,9 +225,9 @@ extension KnowledgeGraphV1 {
     }
 }
 
-extension KnowledgeEvidenceV1 {
-    var pageNumber: Int? {
-        guard let match = location.wholeMatch(of: /page ([0-9]+)(?:; source block [^;]+)?/) else { return nil }
+extension String {
+    var evidencePage: Int? {
+        guard let match = wholeMatch(of: /page ([0-9]+)(?:; source block [^;]+)?/) else { return nil }
         return Int(match.1)
     }
 }
@@ -259,8 +259,8 @@ struct KnowledgeReferencesView: View {
                         }
                         ForEach(Array(reference.evidence.enumerated()), id: \.offset) { _, evidence in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(evidence.pageNumber.map { String(format: localization.text("paper.page"), $0) }
-                                    ?? evidence.location).font(.radar(12)).foregroundStyle(.secondary)
+                                Text(localization.evidenceLocation(evidence.location))
+                                    .font(.radar(12)).foregroundStyle(.secondary).help(evidence.location)
                                 ReadingTypography.text(evidence.quote, size: 14, role: .quote)
                                     .lineSpacing(4).textSelection(.enabled)
                                 if let url = ReportContents.safeURL(evidence.sourceURL) {

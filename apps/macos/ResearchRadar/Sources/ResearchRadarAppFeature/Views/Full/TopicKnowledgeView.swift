@@ -49,16 +49,23 @@ struct TopicKnowledgeView: View {
                     KnowledgeCoverageControl(coverage: coverage, localization: localization, openPaper: openPaper)
                 }
                 if !progress.isActive {
-                    Button { confirmedScope = store.selectedTopicOrganization; confirming = true } label: {
-                        ViewThatFits(in: .horizontal) {
-                            Label(localization.text(action), systemImage: "square.stack.3d.up").fixedSize()
-                            Image(systemName: "square.stack.3d.up")
+                    Group {
+                        if summary != nil && coverage?.status == .current {
+                            Menu {
+                                Button(localization.text(action), systemImage: "arrow.clockwise", action: confirmOrganization)
+                            } label: { Image(systemName: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        } else {
+                            Button(action: confirmOrganization) {
+                                ViewThatFits(in: .horizontal) {
+                                    Label(localization.text(action), systemImage: "square.stack.3d.up").fixedSize()
+                                    Image(systemName: "square.stack.3d.up")
+                                }
+                            }.buttonStyle(.borderless).foregroundStyle(.tint)
                         }
                     }
-                    .buttonStyle(.borderless)
                     .accessibilityLabel(localization.text(action))
                     .help(localization.text(action))
-                    .foregroundStyle(coverage?.status == .current ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
                     .disabled(store.behaviorChangesBlocked || store.selectedTopicOrganization == nil)
                 }
             }
@@ -74,11 +81,18 @@ struct TopicKnowledgeView: View {
         }
     }
 
+    private func confirmOrganization() {
+        confirmedScope = store.selectedTopicOrganization
+        confirming = true
+    }
+
     private var studyMenu: some View {
         let studies = model.studies(for: topicID)
         let current = model.study(for: topicID)
         let title = current?.researchQuestion ?? localization.text(
             model.current(for: topicID) == nil ? "study.saved" : "study.all")
+        let showQuestion = current != nil && model.graphSelection(for: topicID).mode == .explore
+        let label = current != nil && !showQuestion ? localization.text("study.title") : title
         return Menu {
             Picker(localization.text("study.scope"), selection: Binding(
                 get: { current?.id },
@@ -99,11 +113,11 @@ struct TopicKnowledgeView: View {
                 }
             }.pickerStyle(.inline)
         } label: {
-            Text(title).font(.radar(13, bold: true)).lineLimit(1).truncationMode(.tail)
+            Text(label).font(.radar(13, bold: true)).lineLimit(1).truncationMode(.tail)
         }
         .menuStyle(.borderlessButton)
-        .frame(maxWidth: current == nil ? nil : 320, alignment: .leading)
-        .fixedSize(horizontal: current == nil, vertical: true)
+        .frame(maxWidth: showQuestion ? 320 : nil, alignment: .leading)
+        .fixedSize(horizontal: !showQuestion, vertical: true)
         .disabled(store.behaviorChangesBlocked || model.isLoading(topicID: topicID))
         .help(title)
     }
