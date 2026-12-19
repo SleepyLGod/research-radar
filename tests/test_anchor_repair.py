@@ -5,6 +5,7 @@ import pytest
 from research_radar.analysis.anchor_repair import (
     apply_anchor_repair,
     apply_anchor_resolution,
+    is_evidence_review_candidate,
     resolve_quote,
 )
 from research_radar.analysis.providers import Message, ModelResponse
@@ -269,6 +270,24 @@ def test_partial_anchor_claim_can_be_repaired_with_exact_combined_quote() -> Non
     assert resolutions[0].status == "partial"
     assert attempts[0].status == "accepted"
     assert repaired[0].status == ClaimStatus.SUPPORTED
+
+
+def test_section_reference_is_not_a_measurement() -> None:
+    quote = "Accuracy improved by up to 28% over Row-by-Row."
+    artifact = _artifact(quote)
+    claim = Claim("Section 6.2 reports up to 28% improvement.", ClaimStatus.SUPPORTED,
+                  [EvidenceAnchor(artifact.source.url, quote)],
+                  metadata={"paper_reading": {"claim_id": "c55"}})
+    [checked], _, _ = apply_anchor_resolution([claim], artifact)
+    assert is_evidence_review_candidate(checked, artifact)
+    assert not checked.is_publishable()
+
+    quote = "Section 6.2 reports accuracy."
+    artifact = _artifact(quote)
+    score = Claim("Accuracy reached 6.2.", ClaimStatus.SUPPORTED,
+                  [EvidenceAnchor(artifact.source.url, quote)])
+    [checked], _, _ = apply_anchor_resolution([score], artifact)
+    assert checked.status == ClaimStatus.UNSUPPORTED
 
 
 def test_numeric_claim_requires_numeric_anchor() -> None:

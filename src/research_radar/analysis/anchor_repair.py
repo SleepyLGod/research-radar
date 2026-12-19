@@ -31,6 +31,7 @@ _CONTEXT_BOUNDARY = re.compile(
     r"^(?:\[page \d+\]$|\d+(?:\.\d+)*[.)]?\s+[A-Z]|(?:Table|Figure)\s+\d+\s*[:.])"
 )
 _CONTEXT_LIMIT = 1200
+_SECTION_REFERENCE = re.compile(r"\bsection\s+(\d+(?:\.\d+)*)\b", re.IGNORECASE)
 _RETRIEVAL_SET = re.compile(
     r"\bK\s*(?:∈|=)\s*\{\s*([1-9]\d*(?:\s*,\s*[1-9]\d*)*)\s*\}", re.IGNORECASE,
 )
@@ -703,14 +704,16 @@ def _declares_percent(text: str) -> bool:
 def _positioned_cells(positioned: dict) -> list[tuple[dict, set[str]]]:
     """Local comparison tokens only. The original cell and its unit stay separate."""
     table = positioned["table"]
-    percent = table["complete_grid"] and _declares_percent(table["caption"])
+    caption_percent = _declares_percent(table["caption"])
     selected = set(positioned["selected_cell_ids"])
     cells = []
     for cell in table["cells"]:
         if cell["cell_id"] not in selected:
             continue
         numbers = set(_numbers(cell["value"]))
-        if percent and cell["value"] in numbers and not cell["value"].endswith("%"):
+        percent = caption_percent or any(map(_declares_percent, cell["column_headers"]))
+        if (table["complete_grid"] and percent and cell["value"] in numbers
+                and not cell["value"].endswith("%")):
             numbers.add(cell["value"] + "%")
         cells.append((cell, numbers))
     return cells
@@ -750,7 +753,8 @@ def _numeric_anchor_failure(
         )
         # A metric's cutoff is an identity, never evidence for a measured score.
         text = _METRIC_CUTOFF.sub(metric, text)
-        return parameters | set(_numbers(text))
+        # A section number can neither supply nor disprove a measurement.
+        return parameters | set(_numbers(_SECTION_REFERENCE.sub(" ", text)))
 
     missing = tokens(claim_text) - tokens(anchor_text)
     if missing:
@@ -778,6 +782,9 @@ def _numeric_anchor_failure(
             if _cited_table_percentages(spaced, missing):
                 return _AnchorIssue("table percentage unit requires semantic review", True)
         return _AnchorIssue("numeric anchor missing claim values")
+    sections = set(_SECTION_REFERENCE.findall(claim_text))
+    if sections and not sections.issubset(_numbers(anchor_text)):
+        return _AnchorIssue("section reference requires semantic review", True)
     return None
 
 
@@ -846,7 +853,7 @@ def _assertion_row(line: str) -> tuple[str, list[str]] | None:
 def _table_values(clause: str) -> set[str]:
     """Only measurements belong in cell checks; the full anchor still checks identity."""
     text = re.sub(r"\b(?:table|figure|page)\s+\d+\b", "", clause, flags=re.IGNORECASE)
-    return set(_numbers(_VERSIONED_MODEL.sub(" ", text)))
+    return set(_numbers(_VERSIONED_MODEL.sub(" ", _SECTION_REFERENCE.sub(" ", text))))
 
 
 def _positioned_issue(

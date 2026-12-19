@@ -150,20 +150,22 @@ def test_literal_source_quote_gets_cells_without_borrowing_another_column(
     assert checked[0].evidence == claim.evidence
 
 
-@pytest.mark.parametrize(("unit", "score", "count", "eligible"), [
-    ("(%)", "51.1%", "", True),
-    ("(%)", "51.1%", "828", True),
-    ("", "51.1%", "828", False),
-    ("(%)", "51.0%", "828", False),  # Other row.
-    ("(%)", "38.6%", "828", False),  # Other column.
-    ("(%)", "51.1%", "829", False),
-    ("(%)", "828%", "", False),  # A count in a separate quote cannot supply a score.
+@pytest.mark.parametrize(("unit", "columns", "score", "count", "eligible"), [
+    ("(%)", "Image Chart", "51.1%", "", True),
+    ("(%)", "Image Chart", "51.1%", "828", True),
+    ("", "Image(%) Chart", "51.1%", "", True),
+    ("", "Image Chart(%)", "51.1%", "", False),
+    ("", "Image Chart", "51.1%", "828", False),
+    ("(%)", "Image Chart", "51.0%", "828", False),  # Other row.
+    ("(%)", "Image Chart", "38.6%", "828", False),  # Other column.
+    ("(%)", "Image Chart", "51.1%", "829", False),
+    ("(%)", "Image Chart", "828%", "", False),  # A count cannot supply a score.
 ])
-def test_beyond_recall_caption_unit_only_admits_bound_scores_for_review(
-    tmp_path: Path, unit: str, score: str, count: str, eligible: bool,
+def test_beyond_recall_unit_only_admits_bound_scores_for_review(
+    tmp_path: Path, unit: str, columns: str, score: str, count: str, eligible: bool,
 ) -> None:
     # Beyond Recall v1, Table 4: two rows, original values, synthetic coordinates.
-    rows = ["Method Image Chart", "MuRAG 51.0 75.7", "Mem0-A 51.1 38.6"]
+    rows = [f"Method {columns}", "MuRAG 51.0 75.7", "Mem0-A 51.1 38.6"]
     caption = f"Table 4: Strict accuracy {unit} of each evaluated framework"
     header = "Method Image (828) Chart (70) PDF (55) Video (240)"
     quote = f"MuRAG 51.0 75.7\nMem0-A51.138.6\n{caption}"
