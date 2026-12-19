@@ -703,7 +703,7 @@ def run_daily(
                 readings=display_readings,
                 artifacts=deep_artifacts,
                 analysis_claims=claims,
-                confirmed_comparisons=fact_review.confirmed_comparisons if verified_facts else None,
+                fact_review=fact_review if verified_facts else None,
                 require_fact_receipts=report_language == "zh",
                 required_coverage=required_coverage,
                 allow_partial_prose=allow_local_partial and verified_facts,

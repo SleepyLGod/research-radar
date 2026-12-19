@@ -106,9 +106,7 @@ def test_missing_method_review_does_not_block_independent_experiment(tmp_path, m
             payload = json.loads(messages[-1].content.split(
                 "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
             assert not any(payload["method_flow"].values())
-            assert "solution_walkthrough" not in payload["required_coverage"]
-            method_hints = payload["paragraph_scopes"]["method_claim_ids"]
-            assert method_hints and set(method_hints) <= {
+            assert set(payload["required_coverage"]) <= {
                 c["claim_id"] for c in payload["candidate_facts"]}
             experiment = self.response["reader_explanation"]["experiment_interpretation"]
             self.response = {"reader_explanation": {"experiment_interpretation": experiment}}
@@ -138,7 +136,7 @@ def test_typed_reader_schema_review_writer_and_final_prose_in_production(
     assert order == ["reader", "review", "writer", "review"]
     assert len(reviewer.requests) == 2
     assert any(t["kind"] == "operation" for t in reviewer.requests[0][2].values())
-    assert all(t["kind"] in ("fact", "paragraph") for t in reviewer.requests[1][2].values())
+    assert {t["kind"] for t in reviewer.requests[1][2].values()} == {"paragraph"}
     rendered = (run / "paper.md").read_text().split("## 证据链")[0]
     assert "## 方法与机制" in rendered and "## 实验与评估" in rendered
     assert "## 局限与未来工作" in rendered

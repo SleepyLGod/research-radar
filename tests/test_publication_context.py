@@ -239,7 +239,7 @@ def test_reviewed_context_reaches_writer_but_rejected_context_cannot_authorize_p
 
 @pytest.mark.parametrize("entry", ["paper", "daily"])
 @pytest.mark.parametrize("mode", [
-    "complete", "opening", "writer_missing_condition", "final_missing_coverage", "partial_coverage",
+    "complete", "opening", "setup_only", "final_missing_coverage", "partial_coverage",
 ])
 def test_production_entries_review_context_before_writing_and_exact_final_prose(
     entry: str, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -296,9 +296,9 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
                     "supporting_claim_ids": [by_text[FLOW]]}],
                 section: [{
                     "text": ("白盒检索取前3条。"
-                             if mode == "writer_missing_condition" else experiment),
+                             if mode == "setup_only" else experiment),
                     "supporting_claim_ids": ([by_text[DEPTH]]
-                        if mode == "writer_missing_condition" else [
+                        if mode == "setup_only" else [
                             by_text[DEPTH], by_text[MACRO]])}],
             }}, ensure_ascii=False))
 
@@ -332,11 +332,16 @@ def test_production_entries_review_context_before_writing_and_exact_final_prose(
         assert "正文已略去未通过终审的段落" in body
         assert order == ["reader", "verifier", "writer", "verifier"]
         return
+    if mode == "setup_only":
+        run = execute()
+        body = (run / ("paper.md" if entry == "paper" else "daily.md")).read_text()
+        assert "白盒检索取前3条。" in body and experiment not in body
+        assert not (run / "publication_gaps.json").exists()
+        return
     if mode not in {"complete", "opening"}:
         with pytest.raises(AnalysisError) as failure:
             execute()
-        assert order == (["reader", "verifier", "writer"] if mode == "writer_missing_condition"
-                         else ["reader", "verifier", "writer", "verifier"])
+        assert order == ["reader", "verifier", "writer", "verifier"]
         run = next((tmp_path / "runs").iterdir())
         for name in (
             "article_draft.json", "paper.md", "daily.md", "deep_reading.md", "wechat.html",

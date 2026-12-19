@@ -12,7 +12,7 @@ from research_radar.exceptions import AnalysisError
 from research_radar.models import Claim, ClaimStatus, EvidenceAnchor, dataclass_to_dict
 
 
-def caption_contract(*, defect: str = "", extra: bool = False):
+def caption_contract(*, defect: str = "", extra: bool = False, final: bool = False):
     case = copy.deepcopy(DATA["cases"][0])
     row = case["claim"]
     # Reproduce the duplication pattern with a synthetic caption and original table cells.
@@ -42,7 +42,17 @@ def caption_contract(*, defect: str = "", extra: bool = False):
             binding["assertion_sha256"] = experimental_assertion_identity(claim)
     context = {"experimental_result_proposals": [{"source_url": DATA["source_url"],
         "results": [case["proposal"]], "bindings": [case["binding"]]}]}
-    return claim, build_review_targets([claim], json.dumps(context))
+    if not final:
+        return claim, build_review_targets([claim], json.dumps(context))
+    condition = Claim("Scores use held-out sessions.", ClaimStatus.SUPPORTED,
+                      [claim.evidence[-1]], metadata={"paper_reading": {"claim_id": "condition"}})
+    context["paragraphs"] = [
+        {"paragraph_id": "score", "source_url": DATA["source_url"],
+         "text": claim.text, "supporting_claim_ids": ["c33"]},
+        {"paragraph_id": "mixed", "source_url": DATA["source_url"],
+         "text": claim.text + " " + condition.text, "supporting_claim_ids": ["c33", "condition"]}]
+    return claim, build_review_targets([claim, condition], json.dumps(context),
+        reviewed_facts={(DATA["source_url"], cid) for cid in ("c33", "condition")})
 
 
 def test_caption_already_in_the_complete_unit_is_confirmed_once_without_losing_source() -> None:
@@ -86,3 +96,61 @@ def test_a_comparison_confirmation_never_covers_additional_independent_text() ->
     rejected = json.loads(targets.normalize(json.dumps(reply)))
     assert not rejected["decisions"]
     assert rejected["structured_review"]["invalid_facts"]
+
+
+def test_complete_column_can_stand_alone_only_for_its_reviewed_facts() -> None:
+    _, targets = caption_contract(extra=True, final=True)
+    reply = approval(targets)
+    for key, target in targets.targets.items():
+        decision = reply["decisions"][key]
+        if target["kind"] == "paragraph":
+            decision["covered_claim_ids"] = target["supporting_claim_ids"]
+        if target["kind"] == "paragraph" and target.get("comparison_units"):
+            decision["evidence_refs"] = target["comparison_units"]
+    result = json.loads(targets.normalize(json.dumps(reply)))
+    assert len(result["decisions"]) == 2
+    assert [p["paragraph_id"] for p in result["explanation_decisions"]] == ["score"]
+    assert targets.assemble_batches([result])["decisions"] == result["decisions"]
+    reply["decisions"][target_id(targets, "comparison")]["status"] = "needs_review"
+    result = json.loads(targets.normalize(json.dumps(reply)))
+    assert not result["explanation_decisions"]
+    assert [d["claim_index"] for d in result["decisions"]] == [2]
+
+
+def test_rechecked_table_claims_need_their_own_columns_not_an_unrelated_quote() -> None:
+    url = DATA["source_url"]
+    claims, proposals = [], []
+    for case in copy.deepcopy(DATA["cases"]):
+        row = case["claim"]
+        original = row["metadata"].pop("localization")["original_text"]
+        claim = Claim(original, ClaimStatus.SUPPORTED,
+            [EvidenceAnchor(**e) for e in row["evidence"]], metadata=row["metadata"])
+        claim.evidence.append(EvidenceAnchor(url, "See also the baseline discussion.", "page 5"))
+        for binding in case["binding"]["assertions"]:
+            if binding["claim_id"] == claim.metadata["paper_reading"]["claim_id"]:
+                binding["assertion_sha256"] = experimental_assertion_identity(claim)
+        claims.append(claim)
+        proposals.append({"source_url": url, "results": [case["proposal"]],
+                          "bindings": [case["binding"]]})
+    ids = [c.metadata["paper_reading"]["claim_id"] for c in claims]
+    paragraph = {"paragraph_id": "results", "text": " ".join(c.text for c in claims),
+                 "source_url": url, "supporting_claim_ids": ids}
+    targets = build_review_targets(claims, json.dumps({"paragraphs": [paragraph],
+        "experimental_result_proposals": proposals}), reviewed_facts={(url, cid) for cid in ids},
+        recheck_facts=True)
+    reply = approval(targets)
+    for key, target in targets.targets.items():
+        if "comparison_units" in target:
+            reply["decisions"][key]["evidence_refs"] = list(target["comparison_units"])
+    key = target_id(targets, "paragraph")
+    decision = reply["decisions"][key]
+    decision["covered_claim_ids"] = ids
+    result = json.loads(targets.normalize(json.dumps(reply)))
+    assert len(result["decisions"]) == 2 and result["explanation_decisions"]
+
+    decision["evidence_refs"].pop()
+    assert not json.loads(targets.normalize(json.dumps(reply)))["explanation_decisions"]
+    proofs = targets.targets[key]["direct_evidence"]
+    decision["evidence_refs"].append(next(ref for ref, p in proofs.items() if "quote" in p))
+    assert not targets.cacheable(json.dumps(reply))
+    assert not json.loads(targets.normalize(json.dumps(reply)))["explanation_decisions"]

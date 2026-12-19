@@ -28,7 +28,9 @@ from research_radar.analysis.reader_input import check_reader_input
 from research_radar.analysis.reading_review import (
     apply_explanation_decisions,
     build_reading_review_input,
+    exclusive_roles,
     paragraph_is_public,
+    prose_scope,
     publication_coverage_requirements,
     uncovered_context,
 )
@@ -66,6 +68,11 @@ def rule_based_review(claims: list[Claim]) -> tuple[list[Claim], list[ReviewFind
     return enforce_evidence_policy(claims)
 
 
+def review_source_hashes(artifacts: list[Artifact]) -> dict[str, str]:
+    """Pin the full texts across fact review, revision and final composition."""
+    return {a.source.url: hashlib.sha256(a.text.encode()).hexdigest() for a in artifacts}
+
+
 @dataclass(frozen=True)
 class ModelReviewResult:
     """Result of a model review pass."""
@@ -81,8 +88,22 @@ class ModelReviewResult:
     revision_audit: dict | None = None
     omitted_sections: dict[str, list[str]] = field(default_factory=dict)
     missing_coverage: dict[str, list[str]] = field(default_factory=dict)
-    confirmed_comparisons: set[str] = field(default_factory=set)
     unconfirmed_results: dict[str, set[str]] = field(default_factory=dict)
+
+    def fact_receipt(self, provider: LLMProvider, model: str) -> dict | None:
+        """Only same-route structured fact receipts can supply prior decisions."""
+        if not self.raw_feedback or not getattr(provider, "supports_response_schema", False):
+            return None
+        for claim in self.claims:
+            decision = claim.metadata.get("fact_review")
+            if decision and (decision.get("provider"), decision.get("model")) != (
+                    provider.name, model):
+                return None
+        receipt = json.loads(self.raw_feedback)
+        audit = receipt.get("structured_review")
+        if not audit or any(t["kind"] == "paragraph" for t in audit["targets"].values()):
+            return None
+        return receipt
 
 
 class PublicationReviewError(AnalysisError):
@@ -156,8 +177,7 @@ def review_publication_facts(
             and "requested_status" in c.metadata.get("model_review", {})) else c
         for before, c in zip(claims, result.claims, strict=True)]
     return replace(result, claims=reviewed,
-        source_hashes={a.source.url: hashlib.sha256(a.text.encode()).hexdigest()
-                       for a in artifacts},
+        source_hashes=review_source_hashes(artifacts),
         readings=[replace(r, method_flow=
         apply_method_decisions(r.method_flow, [c for c in reviewed if fact_is_reviewed(c)],
             _parse_payload(result.raw_feedback or ""), source_url=r.source_url)) for r in readings])
@@ -262,9 +282,12 @@ def _plan_source_batches(
         audit = check_reader_input(messages, provider, model=model, response_schema=schema)
         return _ReviewBatch(batch, messages, schema, audit)
 
-    whole = request(targets)
-    if not whole.over_estimate or not targets.targets:
-        return [whole]
+    # Prose targets already contain their cited facts. Use the scoped presentation
+    # even when the unabridged checklist would fit, keeping the full source packet.
+    if not targets.targets or any(t["kind"] != "paragraph" for t in targets.targets.values()):
+        whole = request(targets)
+        if not whole.over_estimate or not targets.targets:
+            return [whole]
     compact = request(targets, split=True)
     if not compact.over_estimate or len(targets.targets) == 1:
         return [compact]
@@ -299,7 +322,8 @@ def model_review(
     method_sources: set[str] | None = None,
     source_claims: list[Claim] | None = None,
     previous_review: dict | None = None,
-    confirmed_comparisons: set[str] | None = None,
+    reviewed_facts: set[tuple[str, str]] | None = None,
+    setup_facts: set[tuple[str, str]] | None = None,
     source_packets: dict[str, PaperReadingPacket] | None = None,
 ) -> tuple[list[Claim], list[ReviewFinding], str, list[VerificationAction]]:
     """Run a model review pass and apply structured claim decisions."""
@@ -310,8 +334,10 @@ def model_review(
         raise AnalysisError("Review reuse requires target-bound structured decisions.")
     contract = None
     if getattr(provider, "supports_response_schema", False):
+        # With a reusable receipt, preserve the original fact targets for exact matching.
         contract = build_review_targets(claims, reading_context, method_sources=method_sources,
-            source_claims=source_claims, confirmed_comparisons=confirmed_comparisons)
+            recheck_facts=previous_review is None,
+            source_claims=source_claims, reviewed_facts=reviewed_facts, setup_facts=setup_facts)
         reused = contract.reuse_supported(previous_review) if previous_review is not None else {}
         pending = contract.select(contract.targets.keys() - reused.keys())
         batches = (_plan_review_batches(pending, reading_context, provider, model=model,
@@ -375,7 +401,7 @@ def model_review_publishable_claims(
     artifacts: list[Artifact] | None = None,
     analysis_claims: list[Claim] | None = None,
     previous_review: dict | None = None,
-    confirmed_comparisons: set[str] | None = None,
+    fact_review: ModelReviewResult | None = None,
     require_fact_receipts: bool = True,
     required_coverage: dict[str, dict[str, list[str]]] | None = None,
     allow_partial_prose: bool = False,
@@ -418,6 +444,10 @@ def model_review_publishable_claims(
         for s in fields(ReaderExplanation))
     if previous_review is not None and final_review:
         raise AnalysisError("Fact receipt reuse cannot replace final-language review.")
+    if final_review and fact_review and all(fact_is_reviewed(c) for c in review_claims):
+        if not artifacts or review_source_hashes(artifacts) != fact_review.source_hashes:
+            raise AnalysisError("Fact review source changed before composition.")
+        previous_review = fact_review.fact_receipt(provider, model)
     source_facts = analysis_claims if analysis_claims is not None else claims
     approved_facts = [c for c in source_facts if fact_is_reviewed(c)]
     # English review plans coverage from eligible candidates; it approves them in the same call.
@@ -427,6 +457,16 @@ def model_review_publishable_claims(
             coverage_facts, r, source_claims=source_facts,
             require_result_support=not require_fact_receipts) if final_review else {}
             for r in readings or []}
+    # Preserve the initial experiment bindings for exact receipt matching. Only
+    # the selected results participate in prose coverage and publication.
+    binding_readings = readings
+    scope_prose = final_review and require_fact_receipts
+    if scope_prose:
+        scoped = [prose_scope(r, required_coverage[r.source_url]) for r in readings or []]
+        binding_readings = [replace(original, reader_explanation=r.reader_explanation)
+                            for original, (r, _) in zip(readings or [], scoped, strict=True)]
+        readings = [r for r, _ in scoped]
+        required_coverage = {r.source_url: coverage for r, coverage in scoped}
     if final_review:
         for reading in readings or []:
             if reading.method_flow.has_role_review:
@@ -437,9 +477,16 @@ def model_review_publishable_claims(
             if missing := uncovered_context(required_coverage[reading.source_url], proposed):
                 raise AnalysisError("Final review input omitted required publication coverage: "
                                     + json.dumps(missing, ensure_ascii=False))
-    review_input = (build_reading_review_input(readings, review_claims, artifacts or [],
+    review_input = (build_reading_review_input(binding_readings, review_claims, artifacts or [],
         required_coverage=required_coverage, source_claims=claims) if readings else None)
     source_urls = set(review_input.packets) if review_input else set()
+    reviewed_facts = set()
+    if final_review:
+        for claim in approved_facts:
+            cid = claim.metadata.get("paper_reading", {}).get("claim_id")
+            urls = {anchor.source_url for anchor in claim.evidence}
+            if cid and len(urls) == 1:
+                reviewed_facts.add((urls.pop(), cid))
     reviewed_subset, model_findings, raw_feedback, actions = model_review(
         review_claims,
         provider,
@@ -452,13 +499,14 @@ def model_review_publishable_claims(
                         if not final_review or not r.method_flow.has_role_review},
         source_claims=claims,
         previous_review=previous_review,
-        confirmed_comparisons=confirmed_comparisons,
+        reviewed_facts=reviewed_facts,
+        setup_facts={(r.source_url, cid) for r in readings or [] for cid in exclusive_roles(r)[0]}
+            if require_fact_receipts else None,
     )
     reviewed = list(claims)
     for subset_index, original_index in enumerate(review_indexes):
         reviewed[original_index] = reviewed_subset[subset_index]
     feedback = _parse_payload(raw_feedback)
-    confirmed: set[str] = set()
     unconfirmed: dict[str, set[str]] = {}
     if getattr(provider, "supports_response_schema", False):
         confirmed = {d["target_id"] for d in feedback.get("comparison_decisions", [])
@@ -491,15 +539,25 @@ def model_review_publishable_claims(
                   for s in fields(ReaderExplanation)}
         required = required_coverage.get(reading.source_url, {})
         blocked = unconfirmed.get(reading.source_url, set())
+        final_reading = reading
         if allow_partial_prose:
             final_reading, public = _scope_final_results(reading, public, required, blocked)
+            retained = {r.result_id for r in final_reading.experimental_results}
+            if withdrawn := {r.result_id for r in reading.experimental_results} - retained:
+                unconfirmed.setdefault(reading.source_url, set()).update(withdrawn)
         elif final_review and blocked:
             raise PublicationReviewError("Unconfirmed experimental comparisons.",
                 raw_feedback=raw_feedback, claims=reviewed, readings=reviewed_readings)
+        # Omitting a sibling by choice is not a failed review or a complete comparison.
+        if scope_prose and reading.evaluation_context.claim_references is not None:
+            cited = set(required.get("experiment_interpretation", []))
+            final_reading = replace(final_reading, experimental_results=[
+                r for r in final_reading.experimental_results
+                if cited.issuperset(r.supporting_claim_ids)])
+        reviewed_readings[index] = final_reading
         missing = uncovered_context(required, public, confirmed_only=True)
         has_prose = any(public.values())
         if allow_partial_prose and (has_prose or len(reviewed_readings) > 1):
-            reviewed_readings[index] = final_reading
             # A paper with no approved prose fails coverage even without required IDs.
             if missing or not has_prose:
                 missing_coverage[reading.source_url] = list(dict.fromkeys(
@@ -530,7 +588,6 @@ def model_review_publishable_claims(
         readings=reviewed_readings,
         omitted_sections=omitted_sections,
         missing_coverage=missing_coverage,
-        confirmed_comparisons=confirmed,
         unconfirmed_results=unconfirmed,
     )
 
@@ -539,35 +596,50 @@ def _scope_final_results(
     reading: PaperReading, public: dict[str, list[ReaderExplanationParagraph]],
     required: dict[str, list[str]], blocked: set[str],
 ) -> tuple[PaperReading, dict[str, list[ReaderExplanationParagraph]]]:
-    """Withhold incomplete comparisons, not the independent setup they rely on."""
+    """Require complete comparisons without treating sibling outcomes as prerequisites."""
     results = reading.experimental_results
-    roles = reading.evaluation_context.claim_references or {}
-    setup = set(roles.get("data_construction", ())) | set(roles.get("available_inputs", ()))
-    setup.difference_update(roles.get("outcome_measurement", ()))
-    while results:
+    setup, outcome_only = exclusive_roles(reading)
+    while True:
         missing = set(uncovered_context(required, public, confirmed_only=True)
                       .get("experiment_interpretation", []))
-        kept = [r for r in results if r.result_id not in blocked
-                and missing.isdisjoint(r.supporting_claim_ids)]
+        kept = []
+        shared = setup - missing
+        withheld, siblings = set(), set()
+        for result in results:
+            absent = missing.intersection(result.supporting_claim_ids)
+            separable = result.allows_independent_outcomes and absent <= outcome_only
+            if result.result_id in blocked or (absent and not separable):
+                withheld.update(result.supporting_claim_ids)
+            elif absent:
+                siblings.update(result.supporting_claim_ids)
+            else:
+                kept.append(result)
+                shared.update(result.supporting_claim_ids)
         if len(kept) == len(results):
-            break
-        # An explicitly covered input can stand on its own. It cannot rescue a score.
-        shared = {i for r in kept for i in r.supporting_claim_ids} | (setup - missing)
-        withheld = {i for r in results for i in r.supporting_claim_ids} - shared
-        public = {section: [p for p in paragraphs if withheld.isdisjoint(p.supporting_claim_ids)]
-                  for section, paragraphs in public.items()}
-        results = kept  # A removed paragraph can also carry a surviving result's context.
-    if results != reading.experimental_results:
-        reading = replace(reading, experimental_results=results,
-                          reader_explanation=ReaderExplanation(**public))
-    return reading, public
+            return reading, public
+        # A sibling outcome can stand alone only with its own confirmed paragraph.
+        withheld -= shared
+        siblings -= shared
+        filtered = {
+            section: [p for p in paragraphs if withheld.isdisjoint(p.supporting_claim_ids)
+                      and siblings.intersection(p.supporting_claim_ids).issubset(
+                          p.review.covered_claim_ids)]
+            for section, paragraphs in public.items()
+        }
+        if filtered == public:
+            return replace(reading, experimental_results=kept,
+                           reader_explanation=ReaderExplanation(**public)), public
+        # A withdrawn paragraph may also have supplied another result's conditions.
+        public = filtered
 
 
 _PARAGRAPH_COVERAGE = (
+    "Reject conclusions missing a material condition, exception or limitation, even if "
+    "the cited facts are true. "
     "Judge accuracy in context. Earlier same-paper prose may clarify a reference, not "
     "supply evidence. Ambiguity requires needs_review. required_covered_claim_ids is a "
-    "report checklist, not a repetition rule. Return covered_claim_ids only for bound "
-    "facts fully explained here with their qualifiers. "
+    "report checklist, not a repetition rule. Mark a fact covered only if this paragraph "
+    "states it, including what the measurement counts or excludes. A citation is not coverage. "
 )
 
 
@@ -590,8 +662,9 @@ against its complete original table slice. Cite that unit in evidence_refs for s
 A fact can explain a comparison without being a measurement of that metric.
 For facts and paragraphs, judge the exact assertion. Cite only the direct_evidence keys
 that establish it, including each table slice used, not every related comparison_units entry.
-If table units are offered, cite at least one directly relevant unit. Also cite ordinary evidence
-when offered: a bundled caption does not cover additional text. Use [] if withholding judgment.
+For setup_cells cite the necessary cells and source context. Do not repeat a citation for
+confirmed row context or when selected standalone_units together support the whole assertion.
+Cite text for additional conditions or interpretations. Use [] if withholding judgment.
 A sound comparison does not establish an interpretation or an unsupported numerical claim.
 An exact metric slice preserves its literal column; semantic_review_required retains original
 columns without guessing an alias. If the metric, pair, scope or source is unclear, return
@@ -606,7 +679,8 @@ A date or statistic cannot establish an action absent from the assertion; a role
 For links, check direction against its dedicated relation fact and original source.
 Two true operations do not establish order. A quote containing a full algorithm cannot authorize
 a differently worded relationship assertion. Do not repair a mismatched relation or infer order.
-For paragraphs, review every clause of the exact final-language text, not just valid references.
+For paragraphs, check each clause as written. Match each value to its method and metric
+in the prose's own order, not the order of the evidence. Reject swapped or ambiguous pairs.
 Do not approve a paragraph while withholding approval for its supplied supporting facts.
 supporting_claims keeps each fact's own evidence and source bindings, not a system-wide pool.
 A consumer mentioned in this paragraph needs its own support here; another paragraph's

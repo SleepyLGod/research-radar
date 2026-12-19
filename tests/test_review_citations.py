@@ -150,6 +150,44 @@ def test_another_target_or_registry_identifier_is_not_a_valid_citation(status: s
         assert set(contract.reuse_supported(receipt)) == {other}
 
 
+def test_setup_inventory_can_cite_a_complete_row_without_a_redundant_quote() -> None:
+    claim = replace(mixed_claim(), text="The corpus has 7 projects in Finance and 6 in Technology.")
+    claim.evidence[0] = replace(claim.evidence[0], quote="Table 2: Corpus inventory.",
+                                source_title="Corpus", location="page 1")
+    positioned = claim.metadata["anchor_resolution"]["evidence_contexts"][0]["positioned"]
+    cells = [{"cell_id": f"{row}-{domain}", "row_headers": [row],
+              "column_headers": [domain], "value": value}
+             for row, values in [("Project count", ("7", "6")), ("Phases", ("4", "3"))]
+             for domain, value in zip(("Finance", "Technology"), values, strict=True)]
+    positioned["table"]["cells"] = cells
+    positioned["selected_cell_ids"] = [c["cell_id"] for c in cells]
+    url = claim.evidence[0].source_url
+    contract = build_review_targets([claim], "", setup_facts={(url, "c47")})
+    key, target = next(iter(contract.targets.items()))
+    proofs = target["direct_evidence"]
+    caption, = [p for p in proofs.values() if "quote" in p]
+    unit = {"complete": True, "proposal": {"supporting_claim_ids": ["c47"], "evidence": [caption]},
+            "tables": [positioned["table"]]}
+    contract.targets["comparison"] = {"kind": "comparison", "source_url": url, "result_id": "r1",
+                                      "direct_evidence": {"e0": unit}}
+    projects, phases = [
+        [ref for ref, proof in proofs.items() if proof.get("row_headers") == [row]]
+        for row in ("Project count", "Phases")
+    ]
+    reply = selection_reply(contract)
+    for refs in (projects, projects[:1], phases, [projects[0], phases[1]]):
+        reply["decisions"][key]["evidence_refs"] = refs
+        assert contract.cacheable(json.dumps(reply)) == (refs == projects)
+    reply["decisions"][key]["evidence_refs"] = projects
+    reply["decisions"]["comparison"]["status"] = "needs_review"
+    assert not contract.cacheable(json.dumps(reply))
+    reply["decisions"]["comparison"]["status"] = "supported"
+    proofs["extra"] = {**caption, "quote": "Only projects after filtering were counted."}
+    assert not contract.cacheable(json.dumps(reply))
+    reply["decisions"][key]["evidence_refs"] = [*projects, "extra"]
+    assert contract.cacheable(json.dumps(reply))
+
+
 def test_positioned_and_experimental_cell_share_one_choice_not_a_whole_row() -> None:
     claim = mixed_claim()
     source = claim.evidence[0].source_url
@@ -294,7 +332,7 @@ def test_invalid_current_and_legacy_reviews_never_enter_cache(tmp_path: Path, le
 
 @pytest.mark.parametrize("name", ["memconflict", "memguide"])
 @pytest.mark.parametrize("bad", ["empty", "foreign"])
-def test_invalid_final_fact_citations_withhold_only_dependent_prose(
+def test_invalid_final_citations_withhold_only_dependent_prose(
     name: str, bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from method_contract_controls import Reading, Reviewing, Writing
@@ -312,7 +350,7 @@ def test_invalid_final_fact_citations_withhold_only_dependent_prose(
             if len(self.requests) == 2:
                 payload = json.loads(answer.content)
                 key, = [k for k, t in self.requests[-1][2].items()
-                        if t["kind"] == "fact" and t["claim_id"] == "e1"]
+                        if t.get("paragraph_id") == "p1.experiment_interpretation.1"]
                 row = payload["decisions"][key]
                 row["evidence_refs"] = [] if bad == "empty" else ["s1"]
                 return replace(answer, content=json.dumps(payload))

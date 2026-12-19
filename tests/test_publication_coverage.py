@@ -153,8 +153,7 @@ def test_connected_conditions_publish_only_after_exact_final_coverage_decisions(
     assert audit["dropped_count"] == 0
     request = json.loads(writer.requests[0][1].content.split(
         "FACT-REVIEWED CANDIDATES (JSON):\n")[1])
-    assert request["required_coverage"] == {"experiment_interpretation": [
-        "context-8f706441703b6b46", "context-8495d05328c66338"]}
+    assert request["required_coverage"] == ["context-8f706441703b6b46", "context-8495d05328c66338"]
 
 
 def test_rejected_method_cannot_be_repaired_by_authorizing_its_unreviewed_steps() -> None:
