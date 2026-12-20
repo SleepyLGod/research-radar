@@ -16,9 +16,10 @@ from research_radar.analysis.paper_reading import (
     ReaderExplanationParagraph,
 )
 from research_radar.analysis.providers import Message, ModelResponse
-from research_radar.analysis.reading_review import paragraph_is_public
+from research_radar.analysis.reading_review import paragraph_is_public, prose_scope
 from research_radar.analysis.review import (
     ModelReviewResult,
+    PublicationReviewError,
     model_review_publishable_claims,
     review_publication_facts,
 )
@@ -65,9 +66,11 @@ class CoverageReviewer(SchemaReviewer):
             messages, model=model, response_schema=response_schema)
         payload = json.loads(response.content)
         for key, target in self.requests[-1][2].items():
-            if target.get("paragraph_id") == "p1.solution_walkthrough.1":
+            if target.get("paragraph_id") in {"p1.solution_walkthrough.1", "p1.core_thesis.1"}:
                 payload["decisions"][key].update(
                     status=self.status, covered_claim_ids=self.coverage)
+            elif target.get("paragraph_id") == "p1.experiment_interpretation.1":
+                payload["decisions"][key].update(status="needs_review", covered_claim_ids=[])
         return ModelResponse(json.dumps(payload), model)
 
 
@@ -162,6 +165,150 @@ def test_cache_rejects_incomplete_coverage_and_only_reuses_valid_reply(
 def test_coverage_ids_must_still_belong_to_the_exact_paragraph(ids: list[str]) -> None:
     with pytest.raises(ReviewContractError, match="review_invalid_coverage"):
         run_review(CoverageReviewer("supported", ids))
+
+
+@pytest.mark.parametrize(("kind", "binding"), [
+    ("figure", "text_bound"), ("figure", "unresolved"), ("table", "text_bound"),
+])
+def test_review_includes_setup_and_complete_table(kind: str, binding: str) -> None:
+    reading, _ = candidates()
+    ids = ["setup", "score", "rank"]
+    result = ExperimentalResult("r1", "Accuracy?", [], "accuracy", [], [], [], ids,
+        [EvidenceAnchor(reading.source_url, "With full context, accuracy exceeded 80%.")],
+        kind, "Results", 1, binding)
+    reading = replace(reading, experimental_results=[result],
+        evaluation_context=EvaluationContext(claim_references={
+            "available_inputs": ["setup"], "outcome_measurement": ["score", "rank"]}),
+        reader_explanation=ReaderExplanation(experiment_interpretation=[
+            ReaderExplanationParagraph("With full context, accuracy exceeded 80%.", ["score"])]))
+    catalog = {"experiment_interpretation": ids}
+    if binding == "unresolved":
+        with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+            prose_scope(reading, catalog)
+        return
+    scoped, required = prose_scope(reading, catalog)
+    expected = ids if kind == "table" else ["setup", "score"]
+    assert required == {"experiment_interpretation": expected}
+    paragraph = scoped.reader_explanation.experiment_interpretation[0]
+    assert set(paragraph.supporting_claim_ids) == set(expected)
+    assert paragraph.review is None
+    if kind == "table":
+        with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+            prose_scope(reading, {"experiment_interpretation": ["setup", "score"]})
+
+
+@pytest.mark.parametrize(("status", "covered"), [
+    ("supported", ["setup", "gain"]), ("supported", ["gain"]), ("supported", ["setup"]),
+    ("needs_review", ["setup", "gain"]),
+])
+def test_table_context_does_not_require_every_control(status: str, covered: list[str]) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {"setup": "Only past sessions are available.",
+             "gain": "Filtering improves recall from 0.7 to 0.8.",
+             "other": "A lexical baseline scores 0.6."}
+    claims = [Claim(text, ClaimStatus.SUPPORTED, evidence=[EvidenceAnchor(url, text)],
+                    metadata={"paper_reading": {"claim_id": cid, "section": "experiment"}})
+              for cid, text in facts.items()]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        "\n".join(facts.values()))
+    result = ExperimentalResult("r1", "Recall?", [], "recall", [], [], [], list(facts),
+                                claims[1].evidence, "table", "Table 1", 1, "text_bound")
+    paragraph = ReaderExplanationParagraph("仅用历史会话，筛选使召回率从 0.7 升至 0.8。", ["gain"])
+    reading = replace(reading, experimental_results=[result],
+        evaluation_context=EvaluationContext(claim_references={
+            "data_construction": [], "available_inputs": ["setup"],
+            "outcome_measurement": ["gain", "other"]}),
+        reader_explanation=ReaderExplanation(core_thesis=[paragraph]))
+    reviewed = review_publication_facts(claims, SchemaReviewer(), model="offline",
+                                        readings=[reading], artifacts=[artifact])
+    provider = CoverageReviewer(status, covered)
+
+    def review() -> ModelReviewResult:
+        return model_review_publishable_claims(
+            reviewed.claims, provider, model="offline", readings=[reading], artifacts=[artifact],
+            analysis_claims=reviewed.claims, fact_review=reviewed, allow_partial_prose=True)
+
+    if status != "supported" or len(covered) == 1:
+        with pytest.raises(PublicationReviewError):
+            review()
+        return
+    final = review()
+    thesis, = final.readings[0].reader_explanation.core_thesis
+    assert paragraph_is_public(thesis, final.claims, source_url=url)
+    assert thesis.supporting_claim_ids == ["gain", "setup"]
+    assert not final.readings[0].experimental_results
+    assert not final.missing_coverage and not final.unconfirmed_results
+
+    # A rejected extrapolation must not make its injected table context mandatory.
+    extrapolation = ReaderExplanationParagraph("筛选能提高所有任务的召回率。", ["gain"])
+    reading = replace(reading, reader_explanation=ReaderExplanation(
+        core_thesis=[paragraph], experiment_interpretation=[extrapolation]))
+    mixed = review()
+    assert mixed.readings[0].reader_explanation.core_thesis == [thesis]
+    assert mixed.omitted_sections[url] == ["experiment_interpretation"]
+    assert not mixed.readings[0].experimental_results
+    assert not mixed.missing_coverage and not mixed.unconfirmed_results
+
+
+def test_shared_metric_does_not_select_another_table_result() -> None:
+    reading, _ = candidates()
+    results = [ExperimentalResult(cid, "Cost?", [], "cost", [], [], [], ["metric", cid],
+        [EvidenceAnchor(reading.source_url, "Average cost per task.")],
+        "table", "Table 1", 1, "text_bound") for cid in ("a", "b")]
+    ids = ["metric", "a", "b"]
+    reading = replace(reading, experimental_results=results,
+        evaluation_context=EvaluationContext(claim_references={"outcome_measurement": ids}),
+        reader_explanation=ReaderExplanation(experiment_interpretation=[
+            ReaderExplanationParagraph("Average cost per task on A was $1.", ["metric", "a"])]))
+    scoped, required = prose_scope(reading, {"experiment_interpretation": ids})
+    assert scoped.experimental_results == results[:1]
+    assert required["experiment_interpretation"] == ["metric", "a"]
+
+
+@pytest.mark.parametrize("independent", [True, False])
+def test_incomplete_comparison_withholds_only_dependent_prose(independent: bool) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {"score": "Accuracy is binary.", "scale": "Fluency uses a 0–3 scale.",
+             "average": "The composite score is disputed."}
+    claims = [Claim(text, ClaimStatus.SUPPORTED, evidence=[EvidenceAnchor(url, text)],
+                    metadata={"paper_reading": {"claim_id": cid, "section": "experiment"}})
+              for cid, text in facts.items()]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        "\n".join(facts.values()))
+    score = ExperimentalResult("r1", "Accuracy?", [], "accuracy", [], [], [], ["score"],
+        claims[0].evidence, "text", "Results", 1, "text_bound")
+    composite = replace(score, result_id="r2", source_kind="table",
+                        binding_status="source_conflict", supporting_claim_ids=list(facts))
+    valid = ReaderExplanationParagraph("准确性按对错评分。", ["score"])
+    disputed = ReaderExplanationParagraph("综合评分存在争议。", ["score", "average"])
+    reading = replace(reading, experimental_results=[score, composite],
+        evaluation_context=EvaluationContext(claim_references={
+            "data_construction": [], "available_inputs": [], "outcome_measurement": list(facts)}),
+        reader_explanation=ReaderExplanation(
+            experiment_interpretation=[valid] if independent else [],
+            limitations_discussion=[disputed]))
+    provider = SchemaReviewer()
+
+    def review() -> ModelReviewResult:
+        return model_review_publishable_claims(
+            claims, provider, model="offline", readings=[reading], artifacts=[artifact],
+            analysis_claims=claims, allow_partial_prose=True,
+            required_coverage={url: {"experiment_interpretation": list(facts)}})
+
+    if not independent:
+        with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+            review()
+        assert not provider.requests
+        return
+    result = review()
+    assert [t["text"] for _, _, targets in provider.requests for t in targets.values()
+            if t["kind"] == "paragraph"] == [valid.text]
+    assert result.readings[0].experimental_results == [score]
+    assert result.missing_coverage[url] == ["average"]
+    assert result.omitted_sections[url] == ["limitations_discussion"]
+    assert result.unconfirmed_results[url] == {"r2"}
 
 
 @pytest.mark.parametrize("mode", [

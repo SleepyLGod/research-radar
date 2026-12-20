@@ -47,8 +47,8 @@ class ExperimentalResult:
 
     @property
     def allows_independent_outcomes(self) -> bool:
-        """Only bound text can describe separate findings without a full comparison."""
-        return self.source_kind == "text" and self.binding_status == "text_bound"
+        """Text may support individual findings even when it describes a figure."""
+        return self.binding_status == "text_bound" and self.source_kind in ("text", "figure")
 
     def shared_anchors(self, claim: Claim) -> list[EvidenceAnchor]:
         """Match the original location and quote, independent of extraction confidence."""
