@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
@@ -109,39 +110,59 @@ def exclusive_roles(reading: PaperReading) -> tuple[set[str], set[str]]:
     return inputs - outcomes, outcomes - inputs
 
 
+def cited_claim_ids(reading: PaperReading) -> set[str]:
+    """Return the facts cited by the supplied draft, across all sections."""
+    return {cid for section in fields(ReaderExplanation)
+            for p in getattr(reading.reader_explanation, section.name)
+            for cid in p.supporting_claim_ids}
+
+
 def prose_scope(
     reading: PaperReading, catalog: dict[str, list[str]],
+    *, withheld: set[str] | None = None,
 ) -> tuple[PaperReading, dict[str, list[str]]]:
     """Keep the prerequisites of chosen findings without requiring sibling outcomes."""
     if reading.evaluation_context.claim_references is None:
         # Legacy context assertions do not identify the facts playing each role.
         return reading, catalog
-    cited = {cid for section in fields(ReaderExplanation)
-             for p in getattr(reading.reader_explanation, section.name)
-             for cid in p.supporting_claim_ids}
+    cited = cited_claim_ids(reading)
     setup, outcomes = exclusive_roles(reading)
-    approved_setup = setup.intersection(catalog.get("experiment_interpretation", ()))
+    approved = set(catalog.get("experiment_interpretation", ()))
     conditions: dict[str, set[str]] = {}
     selected = []
-    bound, proposed = set(), set()
+    bound = set()
+    uses = Counter(cid for r in reading.experimental_results for cid in r.supporting_claim_ids)
     for result in reading.experimental_results:
         ids = set(result.supporting_claim_ids)
-        proposed.update(ids)
         missing = ids - cited
         if missing:
             findings = ids & cited & outcomes
-            if (not result.allows_independent_outcomes or not findings
-                    or not missing <= outcomes | approved_setup):
+            if result.source_kind == "table":
+                # A shared metric alone does not select every comparison using it.
+                findings = {cid for cid in findings if uses[cid] == 1}
+            if not findings or result.binding_status != "text_bound":
                 continue
-            # A result links its own conditions, not sibling findings. Only the
-            # verifier can confirm that the prose actually states those conditions.
-            if needed := missing & approved_setup:
+            # Offer the full table comparison for review. Only the verifier
+            # can say which of its findings the paragraph actually states.
+            needed = missing - outcomes if result.allows_independent_outcomes else missing
+            if not needed <= approved or not needed <= setup | outcomes:
+                continue
+            if needed:
                 for cid in findings:
                     conditions.setdefault(cid, set()).update(needed)
         selected.append(result)
         bound.update(ids)
-    if unbound := (proposed & cited) - setup - bound:
-        raise AnalysisError(f"Missing experimental result coverage for {sorted(unbound)}.")
+    if unbound := (uses.keys() & cited) - setup - bound:
+        if withheld is None:
+            raise AnalysisError(f"Missing experimental result coverage for {sorted(unbound)}.")
+        withheld.update(unbound)
+        # Never strip citations from a sentence. Recompute dependencies because
+        # a removed paragraph may have supplied another comparison's setup.
+        kept = ReaderExplanation(**{
+            section.name: [p for p in getattr(reading.reader_explanation, section.name)
+                           if unbound.isdisjoint(p.supporting_claim_ids)]
+            for section in fields(ReaderExplanation)})
+        return prose_scope(replace(reading, reader_explanation=kept), catalog, withheld=withheld)
     if conditions:
         def bind(p: ReaderExplanationParagraph) -> ReaderExplanationParagraph:
             extra = set().union(*(conditions.get(cid, ()) for cid in p.supporting_claim_ids))
@@ -518,6 +539,7 @@ def explanation_review_items(
 def apply_explanation_decisions(
     readings: list[PaperReading], claims: list[Claim], payload: object,
     *, source_urls: set[str], required_coverage: dict[str, dict[str, list[str]]] | None = None,
+    context_outcomes: dict[str, set[str]] | None = None,
 ) -> list[PaperReading]:
     """Retain every original paragraph; missing or ambiguous decisions cannot approve it."""
     items = explanation_review_items(readings, claims)
@@ -534,6 +556,7 @@ def apply_explanation_decisions(
     reviewed = []
     for paper_index, reading in enumerate(readings, 1):
         sections = {}
+        context = (context_outcomes or {}).get(reading.source_url, set())
         required = _required_ids(required_coverage, reading.source_url)
         confirmed: set[str] = set()
         for section in fields(ReaderExplanation):
@@ -556,6 +579,14 @@ def apply_explanation_decisions(
                         reason = "Required context coverage was not explicitly confirmed."
                 binding = (paragraph_binding(paragraph, claims, reading.source_url)
                            if valid and reading.source_url in source_urls else None)
+                # Validate the full input first. Bind the published paragraph to
+                # explicit citations and only the extra outcomes actually stated.
+                if valid and status == "supported" and binding and context:
+                    ids = [cid for cid in paragraph.supporting_claim_ids
+                           if cid not in context or cid in covered]
+                    if ids != paragraph.supporting_claim_ids:
+                        paragraph = replace(paragraph, supporting_claim_ids=ids)
+                        binding = paragraph_binding(paragraph, claims, reading.source_url)
                 if valid and status == "supported" and binding is None:
                     status = "needs_review"
                     reason = (f"{reason} Publication blocked: supporting facts or the exact source "

@@ -28,6 +28,7 @@ from research_radar.analysis.reader_input import check_reader_input
 from research_radar.analysis.reading_review import (
     apply_explanation_decisions,
     build_reading_review_input,
+    cited_claim_ids,
     exclusive_roles,
     paragraph_is_public,
     prose_scope,
@@ -439,9 +440,9 @@ def model_review_publishable_claims(
         )
 
     review_claims = [claims[index] for index in review_indexes]
+    drafts = readings or []
     final_review = analysis_claims is not None or any(
-        getattr(r.reader_explanation, s.name) for r in readings or []
-        for s in fields(ReaderExplanation))
+        r.reader_explanation != ReaderExplanation() for r in drafts)
     if previous_review is not None and final_review:
         raise AnalysisError("Fact receipt reuse cannot replace final-language review.")
     if final_review and fact_review and all(fact_is_reviewed(c) for c in review_claims):
@@ -461,12 +462,19 @@ def model_review_publishable_claims(
     # the selected results participate in prose coverage and publication.
     binding_readings = readings
     scope_prose = final_review and require_fact_receipts
+    withheld: dict[str, set[str]] = {}
     if scope_prose:
-        scoped = [prose_scope(r, required_coverage[r.source_url]) for r in readings or []]
+        if allow_partial_prose:
+            withheld = {r.source_url: set() for r in drafts}
+        scoped = [prose_scope(r, required_coverage[r.source_url],
+                              withheld=withheld.get(r.source_url)) for r in drafts]
         binding_readings = [replace(original, reader_explanation=r.reader_explanation)
-                            for original, (r, _) in zip(readings or [], scoped, strict=True)]
+                            for original, (r, _) in zip(drafts, scoped, strict=True)]
         readings = [r for r, _ in scoped]
         required_coverage = {r.source_url: coverage for r, coverage in scoped}
+        if any(withheld.values()) and all(r.reader_explanation == ReaderExplanation()
+                                          for r in readings):
+            raise AnalysisError("Missing experimental result coverage for all proposed prose.")
     if final_review:
         for reading in readings or []:
             if reading.method_flow.has_role_review:
@@ -528,9 +536,14 @@ def model_review_publishable_claims(
                 reviewed_method_flow(flow, fresh_facts, source_url=reading.source_url)
                 reading = replace(reading, method_flow=flow)
             method_readings.append(reading)
+    # Same-table outcomes added for review are not author citations.
+    context_outcomes = {
+        r.source_url: exclusive_roles(r)[1] - cited_claim_ids(r)
+        for r in drafts if scope_prose and r.evaluation_context.claim_references is not None
+    }
     reviewed_readings = apply_explanation_decisions(
         method_readings, reviewed, feedback, source_urls=source_urls,
-        required_coverage=required_coverage)
+        required_coverage=required_coverage, context_outcomes=context_outcomes)
     omitted_sections: dict[str, list[str]] = {}
     missing_coverage: dict[str, list[str]] = {}
     for index, reading in enumerate(reviewed_readings):
@@ -538,6 +551,12 @@ def model_review_publishable_claims(
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
                   for s in fields(ReaderExplanation)}
         required = required_coverage.get(reading.source_url, {})
+        if context := context_outcomes.get(reading.source_url):
+            optional = context - {cid for group in public.values() for p in group
+                                  for cid in p.supporting_claim_ids}
+            experiment = required.get("experiment_interpretation", [])
+            required = {**required, "experiment_interpretation": [
+                cid for cid in experiment if cid not in optional]}
         blocked = unconfirmed.get(reading.source_url, set())
         final_reading = reading
         if allow_partial_prose:
@@ -549,7 +568,7 @@ def model_review_publishable_claims(
             raise PublicationReviewError("Unconfirmed experimental comparisons.",
                 raw_feedback=raw_feedback, claims=reviewed, readings=reviewed_readings)
         # Omitting a sibling by choice is not a failed review or a complete comparison.
-        if scope_prose and reading.evaluation_context.claim_references is not None:
+        if reading.source_url in context_outcomes:
             cited = set(required.get("experiment_interpretation", []))
             final_reading = replace(final_reading, experimental_results=[
                 r for r in final_reading.experimental_results
@@ -558,13 +577,18 @@ def model_review_publishable_claims(
         missing = uncovered_context(required, public, confirmed_only=True)
         has_prose = any(public.values())
         if allow_partial_prose and (has_prose or len(reviewed_readings) > 1):
+            if unbound := withheld.get(reading.source_url):
+                missing.setdefault("experiment_interpretation", []).extend(sorted(unbound))
+                unconfirmed.setdefault(reading.source_url, set()).update(
+                    r.result_id for r in drafts[index].experimental_results
+                    if not unbound.isdisjoint(r.supporting_claim_ids))
             # A paper with no approved prose fails coverage even without required IDs.
             if missing or not has_prose:
                 missing_coverage[reading.source_url] = list(dict.fromkeys(
                     identity for ids in missing.values() for identity in ids))
             omitted_sections[reading.source_url] = [
                 section for section, paragraphs in public.items()
-                if len(paragraphs) != len(getattr(reading.reader_explanation, section))
+                if len(paragraphs) != len(getattr(drafts[index].reader_explanation, section))
             ]
             continue
         if missing or allow_partial_prose:
