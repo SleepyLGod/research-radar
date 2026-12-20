@@ -12,10 +12,13 @@ from research_radar.analysis.routing import TaskRoutePreview, resolve_task_route
 from research_radar.config import load_config
 
 
-def test_mit_license_exists() -> None:
+def test_package_license_matches_repository() -> None:
     license_text = Path("LICENSE").read_text(encoding="utf-8")
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
 
-    assert "MIT License" in license_text
+    assert project["license"] == "LicenseRef-MITNC-1.0"
+    assert f"SPDX-License-Identifier: {project['license']}" in license_text
+    assert "LICENSE" in project["license-files"]
     assert "ResearchRadar Maintainers" in license_text
 
 

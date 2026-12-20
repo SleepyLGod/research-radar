@@ -74,5 +74,6 @@ operating-system sandboxing.
 
 ## License Hygiene
 
-The repo is MIT-licensed, but local secrets, generated runs, source history, schedule state, token
-caches, and user preferences are not publishable artifacts and remain gitignored.
+ResearchRadar uses [MITNC-1.0](../LICENSE). Third-party components retain their own licenses.
+Local secrets, generated runs, source history, schedule state, token caches, and user preferences
+are not publishable artifacts and remain gitignored.
