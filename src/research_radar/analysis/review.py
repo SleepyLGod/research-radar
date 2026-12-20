@@ -551,16 +551,12 @@ def model_review_publishable_claims(
                            if paragraph_is_public(p, reviewed, source_url=reading.source_url)]
                   for s in fields(ReaderExplanation)}
         required = required_coverage.get(reading.source_url, {})
-        if context := context_outcomes.get(reading.source_url):
-            optional = context - {cid for group in public.values() for p in group
-                                  for cid in p.supporting_claim_ids}
-            experiment = required.get("experiment_interpretation", [])
-            required = {**required, "experiment_interpretation": [
-                cid for cid in experiment if cid not in optional]}
+        context = context_outcomes.get(reading.source_url, set())
         blocked = unconfirmed.get(reading.source_url, set())
         final_reading = reading
         if allow_partial_prose:
-            final_reading, public = _scope_final_results(reading, public, required, blocked)
+            final_reading, public = _scope_final_results(
+                reading, public, required, blocked, context)
             retained = {r.result_id for r in final_reading.experimental_results}
             if withdrawn := {r.result_id for r in reading.experimental_results} - retained:
                 unconfirmed.setdefault(reading.source_url, set()).update(withdrawn)
@@ -569,6 +565,7 @@ def model_review_publishable_claims(
                 raw_feedback=raw_feedback, claims=reviewed, readings=reviewed_readings)
         # Omitting a sibling by choice is not a failed review or a complete comparison.
         if reading.source_url in context_outcomes:
+            required = _public_requirements(required, public, context)
             cited = set(required.get("experiment_interpretation", []))
             final_reading = replace(final_reading, experimental_results=[
                 r for r in final_reading.experimental_results
@@ -616,15 +613,30 @@ def model_review_publishable_claims(
     )
 
 
+def _public_requirements(
+    required: dict[str, list[str]], public: dict[str, list[ReaderExplanationParagraph]],
+    context: set[str],
+) -> dict[str, list[str]]:
+    """Review-only outcomes matter only while surviving paragraphs cite them."""
+    if not context:
+        return required
+    optional = context - {cid for group in public.values() for p in group
+                          for cid in p.supporting_claim_ids}
+    experiment = required.get("experiment_interpretation", [])
+    return {**required, "experiment_interpretation": [
+        cid for cid in experiment if cid not in optional]}
+
+
 def _scope_final_results(
     reading: PaperReading, public: dict[str, list[ReaderExplanationParagraph]],
-    required: dict[str, list[str]], blocked: set[str],
+    required: dict[str, list[str]], blocked: set[str], context: set[str],
 ) -> tuple[PaperReading, dict[str, list[ReaderExplanationParagraph]]]:
     """Require complete comparisons without treating sibling outcomes as prerequisites."""
     results = reading.experimental_results
     setup, outcome_only = exclusive_roles(reading)
     while True:
-        missing = set(uncovered_context(required, public, confirmed_only=True)
+        current = _public_requirements(required, public, context)
+        missing = set(uncovered_context(current, public, confirmed_only=True)
                       .get("experiment_interpretation", []))
         kept = []
         shared = setup - missing

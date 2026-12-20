@@ -251,6 +251,54 @@ def test_table_context_does_not_require_every_control(status: str, covered: list
     assert not mixed.missing_coverage and not mixed.unconfirmed_results
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_shared_control_after_another_table_is_withdrawn(explicit: bool) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {"gain": "Filtering scores 0.8.", "other": "Rewriting scores 0.9.",
+             "control": "The baseline scores 0.6.", "disputed": "Dense retrieval scores 0.5."}
+    claims = [Claim(text, ClaimStatus.SUPPORTED, evidence=[EvidenceAnchor(url, text)],
+                    metadata={"paper_reading": {"claim_id": cid, "section": "experiment"}})
+              for cid, text in facts.items()]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        "\n".join(facts.values()))
+    tables = [ExperimentalResult("r1", "Recall?", [], "recall", [], [], [], ["gain", "control"],
+                                 claims[0].evidence, "table", "Table 1", 1, "text_bound"),
+              ExperimentalResult("r2", "Recall?", [], "recall", [], [], [],
+                                 ["other", "disputed", "control"], claims[1].evidence,
+                                 "table", "Table 2", 2, "text_bound")]
+    control = ["control"] if explicit else []
+    reading = replace(reading, experimental_results=tables,
+        evaluation_context=EvaluationContext(claim_references={
+            "data_construction": [], "available_inputs": [], "outcome_measurement": list(facts)}),
+        reader_explanation=ReaderExplanation(
+            core_thesis=[ReaderExplanationParagraph(facts["gain"], ["gain", *control])],
+            experiment_interpretation=[
+                ReaderExplanationParagraph(facts["disputed"], ["disputed"]),
+                ReaderExplanationParagraph("Rewriting scores 0.9 vs 0.6.", ["other", *control])]))
+    reviewed = review_publication_facts(claims, SchemaReviewer(), model="offline",
+                                        readings=[reading], artifacts=[artifact])
+
+    def review() -> ModelReviewResult:
+        # Only the withdrawn second table explains the shared control.
+        return model_review_publishable_claims(
+            reviewed.claims, CoverageReviewer("supported", ["gain"]), model="offline",
+            readings=[reading], artifacts=[artifact], analysis_claims=reviewed.claims,
+            fact_review=reviewed, allow_partial_prose=True)
+
+    if explicit:
+        with pytest.raises(PublicationReviewError):
+            review()
+        return
+    final = review()
+    thesis, = final.readings[0].reader_explanation.core_thesis
+    assert thesis.supporting_claim_ids == ["gain"]
+    assert not final.readings[0].experimental_results
+    assert not final.readings[0].reader_explanation.experiment_interpretation
+    assert final.unconfirmed_results[url] == {"r2"}
+    assert set(final.missing_coverage[url]) == {"other", "disputed"}
+
+
 def test_shared_metric_does_not_select_another_table_result() -> None:
     reading, _ = candidates()
     results = [ExperimentalResult(cid, "Cost?", [], "cost", [], [], [], ["metric", cid],
