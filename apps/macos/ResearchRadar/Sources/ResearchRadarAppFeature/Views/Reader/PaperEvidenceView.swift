@@ -2,7 +2,9 @@ import SwiftUI
 
 extension LocalizationStore {
     func evidenceLocation(_ location: String) -> String {
-        location.evidencePage.map { String(format: text("paper.page"), $0) } ?? location
+        // Keep the section name in older locations such as "Section 4.2, page 7".
+        guard location.hasPrefix("page "), let page = location.evidencePage else { return location }
+        return String(format: text("paper.page"), page)
     }
 }
 

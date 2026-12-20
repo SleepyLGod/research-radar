@@ -18,8 +18,12 @@ enum EvidenceButton: Hashable {
         var id: Int { paper.id }
     }
 
+    var methodExpanded = false
     var page: Page = .overview {
-        didSet { evidence = nil }
+        didSet {
+            evidence = nil
+            if page != oldValue { methodExpanded = false }
+        }
     }
     private(set) var contents: ReportContents?
     private(set) var loadFailed = false
@@ -81,7 +85,16 @@ enum EvidenceButton: Hashable {
         }
         guard paper.source?.matches(entry.sourceURL) == true else { return }
         openPaper(paper.id)
-        if entry.evidence { revealEvidence(claimIndex: claimIndex) }
+        guard entry.evidence else { return }
+        revealEvidence(claimIndex: claimIndex)
+        guard let claimIndex else { return }
+        for paragraph in paper.paragraphs {
+            if let citation = paragraph.blocks.lazy.compactMap(\.citation).first(where: { $0.claimIndices.contains(claimIndex) }) {
+                if paragraph.key == "method" { methodExpanded = true }
+                evidenceOrigin = .citation(citation.number)
+                return
+            }
+        }
     }
 
     func revealCitation(_ citation: ReportContents.Citation, from origin: EvidenceButton) {

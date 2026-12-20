@@ -94,7 +94,13 @@ struct ReportBrowserView: View {
     private var readingPane: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                navigationHeader { proxy.scrollTo($0, anchor: .top) }
+                navigationHeader { section in
+                    if section == .paragraph("method") || (section == .figures &&
+                        browser.selectedPaper?.figuresJumpToMethod(selectedFigures.map(\.content.relativePath)) == true) {
+                        browser.methodExpanded = true
+                    }
+                    Task { @MainActor in proxy.scrollTo(section, anchor: .top) }
+                }
                 Divider()
                 if !report.isPaper && report.partial != true && browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
@@ -107,7 +113,7 @@ struct ReportBrowserView: View {
                     } else { Color.clear }
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 28) {
+                        VStack(alignment: .leading, spacing: 20) {
                             if let paper = browser.selectedPaper {
                                 if report.partial == true || (report.isPaper && store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess) {
                                     Label(report.summary, systemImage: "exclamationmark.circle")
@@ -115,7 +121,8 @@ struct ReportBrowserView: View {
                                 }
                                 PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
                                                 focus: $evidenceFocus, showCitation: browser.revealCitation,
-                                                selectedCitation: browser.evidence?.citation?.number)
+                                                selectedCitation: browser.evidence?.citation?.number,
+                                                methodExpanded: $browser.methodExpanded)
                             } else {
                                 overview
                             }
@@ -125,6 +132,11 @@ struct ReportBrowserView: View {
                         .frame(maxWidth: .infinity, alignment: .top)
                     }
                     .id(browser.page)
+                    .task(id: browser.evidence?.claimIndex) {
+                        if browser.evidence?.claimIndex != nil, browser.evidenceOrigin != .toolbar {
+                            proxy.scrollTo(browser.evidenceOrigin, anchor: .center)
+                        }
+                    }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _, _ in
                         // Reflow can push the selected citation out of the reading pane.
                         if browser.evidence?.citation != nil {

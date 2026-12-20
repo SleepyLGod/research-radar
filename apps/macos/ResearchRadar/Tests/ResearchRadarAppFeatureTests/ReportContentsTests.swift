@@ -8,13 +8,16 @@ struct ReportContentsTests {
     @Test func paragraphCitationsKeepReviewedGroupsAndPaperLocalOrder() throws {
         let data = paperDraft(overrides: [
             "claims": (0...2).map { ["text": "Fact \($0)", "evidence": [["quote": "Source \($0)"]]] as [String: Any] },
-            "reader_explanation": ["core_thesis": "First", "experiment_interpretation": "Second\n\nThird"],
-            "reader_citations": ["core_thesis": [[2, 0]], "experiment_interpretation": [[1], [0, 2]]]
+            "reader_explanation": ["core_thesis": "First", "experiment_interpretation": "Second\n\nThird",
+                                   "solution_walkthrough": "Method", "limitations_discussion": "Limit"],
+            "reader_citations": ["core_thesis": [[2, 0]], "experiment_interpretation": [[1], [0, 2]],
+                                 "solution_walkthrough": [[0]], "limitations_discussion": [[2]]]
         ])
         let papers = try ReportContents.decode(data, topicID: "reader").papers
         let links = papers[0].paragraphs.flatMap(\.blocks).compactMap(\.citation)
-        #expect(links.map(\.number) == [1, 2, 3])
-        #expect(links.map(\.claimIndices) == [[2, 0], [1], [0, 2]])
+        #expect(papers[0].paragraphs.map(\.key) == ["thesis", "experiments", "limitations", "method"])
+        #expect(links.map(\.number) == [1, 2, 3, 4, 5])
+        #expect(links.map(\.claimIndices) == [[2, 0], [1], [0, 2], [2], [0]])
         #expect(papers[1].paragraphs.flatMap(\.blocks).compactMap(\.citation).isEmpty)
     }
 
@@ -31,6 +34,19 @@ struct ReportContentsTests {
             #expect(blocks.compactMap(\.citation).isEmpty)
             #expect(blocks.compactMap(\.attachments).isEmpty)
         }
+    }
+
+    @Test func onlyAnInlineMethodDestinationExpandsTheMethod() throws {
+        let data = paperDraft(overrides: [
+            "reader_explanation": ["solution_walkthrough": "Method", "experiment_interpretation": "Result"],
+            "reader_citations": ["solution_walkthrough": [[0]], "experiment_interpretation": [[0]]],
+            "reader_attachments": ["solution_walkthrough": [["figures": ["a.png"]]],
+                                   "experiment_interpretation": [["figures": ["b.png"]]]]
+        ])
+        let paper = try #require(ReportContents.decode(data, topicID: "reader").papers.first)
+        #expect(paper.figuresJumpToMethod(["a.png", "b.png"]))
+        #expect(!paper.figuresJumpToMethod(["b.png", "a.png"]))
+        #expect(!paper.figuresJumpToMethod(["a.png", "gallery.png"]))
     }
 
     @Test func exhibitsFollowOnlyTheMatchingCitedBlock() throws {

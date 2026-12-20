@@ -213,7 +213,8 @@ import Testing
             claims: paper.claims, figures: [])
         let view = PaperDetailView(paper: excerpt, figures: [],
             localization: LocalizationStore(preference: .simplifiedChinese),
-            focus: FocusState<EvidenceButton?>().projectedValue, showCitation: { _, _ in })
+            focus: FocusState<EvidenceButton?>().projectedValue, showCitation: { _, _ in },
+            methodExpanded: .constant(false))
         let size = NSSize(width: 650, height: 560)
         try await capture(VStack(alignment: .leading) { view }.padding(24)
             .frame(width: size.width, height: size.height, alignment: .topLeading)

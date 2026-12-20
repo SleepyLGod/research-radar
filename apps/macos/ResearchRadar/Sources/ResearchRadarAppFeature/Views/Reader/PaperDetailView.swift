@@ -10,11 +10,12 @@ struct PaperDetailView: View {
     let showCitation: (ReportContents.Citation, EvidenceButton) -> Void
 
     var selectedCitation: Int?
+    @Binding var methodExpanded: Bool
 
     var body: some View {
-        let inline = Set(paper.paragraphs.flatMap(\.blocks).flatMap { $0.attachments?.figures ?? [] })
+        let inline = paper.inlineFigureSections
         let hasCitations = paper.paragraphs.contains { $0.blocks.contains { $0.citation != nil } }
-        let gallery = figures.filter { !inline.contains($0.content.relativePath) }
+        let gallery = figures.filter { inline[$0.content.relativePath] == nil }
         VStack(alignment: .leading, spacing: 12) {
             ReadingTypography.text(paper.title, size: 22, role: .title).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -28,62 +29,18 @@ struct PaperDetailView: View {
                 }
             }
             .font(.radar(13))
-        }.padding(.bottom, 8)
+        }
         ForEach(paper.paragraphs, id: \.key) { paragraph in
             VStack(alignment: .leading, spacing: 10) {
-                Text(localization.text("paper.\(paragraph.key)")).font(.radar(16, bold: true))
+                let heading = Text(localization.text("paper.\(paragraph.key)")).font(.radar(16, bold: true))
                     .accessibilityAddTraits(.isHeader)
-                ForEach(paragraph.blocks.indices, id: \.self) { index in
-                    let block = paragraph.blocks[index]
-                    let row = HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        ReadingTypography.text(block.text, size: 15).lineSpacing(6).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if let citation = block.citation {
-                            let label = "\(localization.text("paper.evidence")) \(citation.number)"
-                            let origin = EvidenceButton.citation(citation.number)
-                            Button { showCitation(citation, origin) } label: {
-                                Text("[\(citation.number)]").font(.radar(12))
-                                    .frame(minWidth: 42, minHeight: 22).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).foregroundStyle(.tint)
-                            .modifier(RadarHighlight(selected: selectedCitation == citation.number))
-                            .focused(focus, equals: origin)
-                            .help(label).accessibilityLabel(label)
-                            .accessibilityIdentifier("paper.citation.\(citation.number)")
-                        } else if hasCitations {
-                            Color.clear.frame(width: 42, height: 1)
-                        }
-                    }
-                    if let citation = block.citation {
-                        row.id(EvidenceButton.citation(citation.number))
-                    } else {
-                        row
-                    }
-                    if let tables = block.attachments?.tables, let citation = block.citation {
-                        ForEach(tables.indices, id: \.self) { i in
-                            if let source = tables[i].evidence(in: citation) {
-                                let origin = EvidenceButton.comparison(citation.number, i)
-                                PaperComparisonView(table: tables[i], localization: localization, focus: focus, origin: origin) {
-                                    showCitation(source, origin)
-                                }
-                                .id(origin)
-                            }
-                        }
-                    }
-                    if let sources = block.attachments?.tableSources, !sources.isEmpty {
-                        Text(sources.joined(separator: " / "))
-                            .font(.radar(12)).foregroundStyle(.secondary).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    ForEach(figures.filter { block.attachments?.figures?.contains($0.content.relativePath) == true }) { figure in
-                        if gallery.isEmpty && figure.id == figures.first?.id {
-                            PaperFigureView(figure: figure, localization: localization)
-                                .id(PaperReadingSection.ID.figures)
-                        } else {
-                            PaperFigureView(figure: figure, localization: localization)
-                        }
-                    }
+                if paragraph.key == "method" && paper.paragraphs.contains(where: { $0.key == "experiments" }) {
+                    DisclosureGroup(isExpanded: $methodExpanded) {
+                        blocks(paragraph, hasCitations: hasCitations, gallery: gallery)
+                    } label: { heading }
+                } else {
+                    heading
+                    blocks(paragraph, hasCitations: hasCitations, gallery: gallery)
                 }
             }.id(PaperReadingSection.ID.paragraph(paragraph.key))
         }
@@ -92,6 +49,64 @@ struct PaperDetailView: View {
                 .id(PaperReadingSection.ID.figures)
             ForEach(gallery) { figure in
                 PaperFigureView(figure: figure, localization: localization)
+            }
+        }
+    }
+
+    private func blocks(_ paragraph: ReportContents.Paragraph, hasCitations: Bool,
+                        gallery: [PaperFiguresModel.Figure]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(paragraph.blocks.indices, id: \.self) { index in
+                let block = paragraph.blocks[index]
+                let row = HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    ReadingTypography.text(block.text, size: 15).lineSpacing(6).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let citation = block.citation {
+                        let label = "\(localization.text("paper.evidence")) \(citation.number)"
+                        let origin = EvidenceButton.citation(citation.number)
+                        Button { showCitation(citation, origin) } label: {
+                            Text("[\(citation.number)]").font(.radar(12))
+                                .frame(minWidth: 42, minHeight: 22).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                        .modifier(RadarHighlight(selected: selectedCitation == citation.number))
+                        .focused(focus, equals: origin)
+                        .help(label).accessibilityLabel(label)
+                        .accessibilityIdentifier("paper.citation.\(citation.number)")
+                    } else if hasCitations {
+                        Color.clear.frame(width: 42, height: 1)
+                    }
+                }
+                if let citation = block.citation {
+                    row.id(EvidenceButton.citation(citation.number))
+                } else {
+                    row
+                }
+                if let tables = block.attachments?.tables, let citation = block.citation {
+                    ForEach(tables.indices, id: \.self) { i in
+                        if let source = tables[i].evidence(in: citation) {
+                            let origin = EvidenceButton.comparison(citation.number, i)
+                            PaperComparisonView(table: tables[i], localization: localization, focus: focus, origin: origin) {
+                                showCitation(source, origin)
+                            }
+                            .id(origin)
+                        }
+                    }
+                }
+                if let sources = block.attachments?.tableSources, !sources.isEmpty {
+                    Text(sources.joined(separator: " / "))
+                        .font(.radar(12)).foregroundStyle(.secondary).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(figures.filter { block.attachments?.figures?.contains($0.content.relativePath) == true }) { figure in
+                    if gallery.isEmpty && figure.id == figures.first?.id {
+                        PaperFigureView(figure: figure, localization: localization)
+                            .id(PaperReadingSection.ID.figures)
+                    } else {
+                        PaperFigureView(figure: figure, localization: localization)
+                    }
+                }
             }
         }
     }
