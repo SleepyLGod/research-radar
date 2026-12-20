@@ -139,18 +139,18 @@ struct ReportContents: Sendable {
                   !entry.claims.isEmpty, entry.claims.allSatisfy({ !$0.text.isEmpty }) else { return nil }
             let explanation = (entry.readerExplanation ?? [:]).compactMapValues(nonempty)
             let values: [(String, String?, String?)] = [
-                ("context", "opening_context", nil),
                 ("thesis", "core_thesis", nonempty(entry.essence)),
+                ("context", "opening_context", nil),
+                ("experiments", "experiment_interpretation", entry.experiments?.summary),
+                ("limitations", "limitations_discussion", entry.limitations?.explicitLimitations?.joined(separator: "\n\n")),
                 ("problem", "problem_walkthrough", entry.problem?.core),
                 ("why_it_matters", nil, entry.problem?.whyItMatters),
                 ("assumptions", nil, listText(entry.problem?.hiddenAssumptions)),
                 ("method", "solution_walkthrough", entry.solution?.core),
                 ("mechanism", nil, entry.solution?.mechanism),
-                ("experiments", "experiment_interpretation", entry.experiments?.summary),
                 ("related", "related_work_context", entry.relatedWork?.novelty),
                 ("prior_work", nil, listText(entry.relatedWork?.priorWork)),
                 ("repackaging_risk", nil, entry.relatedWork?.repackagingRisk),
-                ("limitations", "limitations_discussion", entry.limitations?.explicitLimitations?.joined(separator: "\n\n")),
                 ("inferred_weaknesses", nil, listText(entry.limitations?.inferredWeaknesses)),
                 ("future_work", nil, listText(entry.limitations?.futureWork)),
                 ("assessment", nil, explanation["reader_takeaway"] == nil ? nil : entry.criticalAssessment?.bottomLine),

@@ -7,6 +7,13 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeEvidenceNavigationTests {
+    @Test func sectionLocationsKeepTheirLabelButAlsoContributeAPage() {
+        let location = "Section 4.2, page 7"
+        #expect(location.evidencePage == 7)
+        #expect(LocalizationStore(preference: .simplifiedChinese).evidenceLocation(location) == location)
+        #expect("Section 4, after Table 4".evidencePage == nil)
+    }
+
     @Test func localEvidenceRequiresTheFullPDFDigestWithoutExposingALink() async throws {
         let fixture = try ReaderFixture()
         defer { task3Trash(fixture.workspaceRoot) }
@@ -36,7 +43,11 @@ import Testing
             ["text": "Saved claim \(index)", "evidence": [["source_url": "https://example.org/paper",
                 "quote": "Original quote \(index)", "location": "Page \(index + 1)"]]]
         }
-        let data = paperDraft(overrides: ["claims": claims])
+        let data = paperDraft(overrides: [
+            "claims": claims,
+            "reader_explanation": ["experiment_interpretation": "Result", "solution_walkthrough": "Method"],
+            "reader_citations": ["experiment_interpretation": [[0]], "solution_walkthrough": [[1]]]
+        ])
         try data.write(to: URL(fileURLWithPath: report.articleDraftPath))
         let browser = ReportBrowserModel()
         await browser.load(report: report, workspaceRoot: fixture.workspaceRoot)
@@ -46,9 +57,16 @@ import Testing
             title: "第一篇 Paper A", paperIndex: 0)
         var navigation = WorkspaceNavigation()
         navigation.openKnowledgeEvidence(.init(occurrence: occurrence, reference: reference))
-        browser.openLedgerEntry(try #require(navigation.ledgerEntry))
+        let entry = try #require(navigation.ledgerEntry)
+        browser.openLedgerEntry(entry)
         #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == claim)
+        #expect(browser.evidenceOrigin == .citation(claim + 1))
+        #expect(browser.methodExpanded == (claim == 1))
+        browser.methodExpanded = true
+        browser.openLedgerEntry(entry)
+        #expect(browser.methodExpanded)
         browser.openPaper(1)
+        #expect(!browser.methodExpanded)
         #expect(browser.evidence == nil)
         browser.back()
         #expect(browser.page == .overview)

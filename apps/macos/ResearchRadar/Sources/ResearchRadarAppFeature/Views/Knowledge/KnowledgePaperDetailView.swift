@@ -227,7 +227,7 @@ extension KnowledgeGraphV1 {
 
 extension String {
     var evidencePage: Int? {
-        guard let match = wholeMatch(of: /page ([0-9]+)(?:; source block [^;]+)?/) else { return nil }
+        guard let match = wholeMatch(of: /(?:[^,;\n]+, )?page ([0-9]+)(?:; source block [^;]+)?/) else { return nil }
         return Int(match.1)
     }
 }

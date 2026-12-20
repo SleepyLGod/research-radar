@@ -438,7 +438,7 @@
 "paper.no_deep_reads" = "This report has no public deep-read entries. The full report is still available.";
 "paper.unavailable" = "Paper previews are unavailable for this report. You can still open the full report.";
 "paper.context" = "Background";
-"paper.thesis" = "Main idea";
+"paper.thesis" = "Main finding";
 "paper.problem" = "Research question";
 "paper.method" = "Method";
 "paper.experiments" = "Experiments";

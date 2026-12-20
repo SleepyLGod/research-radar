@@ -438,7 +438,7 @@
 "paper.no_deep_reads" = "本期没有可公开的精读论文，仍可查看完整日报。";
 "paper.unavailable" = "这份报告暂不能提供论文预览，仍可查看完整日报。";
 "paper.context" = "背景知识";
-"paper.thesis" = "核心思路";
+"paper.thesis" = "核心判断";
 "paper.problem" = "研究问题";
 "paper.method" = "方法与机制";
 "paper.experiments" = "实验与结果";

@@ -43,6 +43,23 @@ struct PaperPreviewSummary {
 }
 
 extension ReportContents.Paper {
+    var inlineFigureSections: [String: String] {
+        var sections: [String: String] = [:]
+        for paragraph in paragraphs {
+            for path in paragraph.blocks.flatMap({ $0.attachments?.figures ?? [] }) {
+                sections[path] = paragraph.key
+            }
+        }
+        return sections
+    }
+
+    func figuresJumpToMethod(_ paths: [String]) -> Bool {
+        // The gallery is the destination unless every loaded figure is inline.
+        guard let first = paths.first else { return false }
+        let sections = inlineFigureSections
+        return sections[first] == "method" && paths.allSatisfy { sections[$0] != nil }
+    }
+
     var preview: PaperPreviewSummary {
         for key in ["problem", "thesis"] {
             if let paragraph = paragraphs.first(where: { $0.key == key && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
