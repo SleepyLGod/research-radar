@@ -12,6 +12,21 @@ and 450 Swift tests passed. The mounted DMG matched the staged App. Offline repl
 checked direct Library navigation and a focused study citation with return.
 Download and upgrade checks remain separate from local verification.
 
+### v0.8 development · single-paper reading (unreleased)
+
+- **Reader:** show the main finding, experiments and limitations before method details.
+  Keep methods open when there is no experiment section. A citation into a folded
+  method opens it; jumping to an experiment figure does not. In an isolated App,
+  a MIRIX synthesis reference opened paragraph 13 and the source on page 6.
+- **Writer:** explain why the method works, what changed against the baseline, and
+  what the result costs or cannot establish. Keep English terms and precise values.
+- **Review:** distinguish required conditions from independent findings. A rejected
+  paragraph cannot turn a control added only for review into a requirement for
+  other prose. Explicit citations still need support; never show an incomplete table.
+- **Saved receipts replayed offline:** public paragraphs / original draft paragraphs:
+  MINTEval 29/30, MIRIX 18/18, MemEvolve 15/17, MemGuide 18/19. The disputed MemGuide
+  A.I.C. claim remains withheld. These counts do not measure report completeness.
+
 ### v0.7 Stage A · reading and delivery
 
 - **A1 · Delivery:** manual App research and retries save reports without queuing delivery.
@@ -188,11 +203,11 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Cross-paper judgments:** use the two saved topics to test whether readers can identify
-   a next experiment. Evaluate overstatement and missed counterevidence offline before
-   considering any routine model call.
-2. **Later: compare two snapshots offline.** Show what new evidence changed, what still
-   holds and which experiment would resolve the remaining uncertainty.
+1. **Next fresh reading:** check whether the opening explains the main comparison,
+   its conditions and limits. Follow a citation back to the original evidence. The
+   final v0.8 edits have not been tested with a fresh end-to-end model run.
+2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
+   adding any routine review call. Compare snapshots when new material changes a judgment.
 3. **Outstanding manual checks disclosed for v0.7.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Personal workspace upgrades and a fresh daily run on the release build remain unverified.
