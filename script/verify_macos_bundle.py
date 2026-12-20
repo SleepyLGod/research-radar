@@ -64,6 +64,10 @@ def verify_bundle(source_engine: Path, app: Path) -> None:
     if app.suffix != ".app" or not app.is_dir():
         raise BundleVerificationError("The staged application is not an App bundle.")
     symlink_manifest(app)
+    license_file = app / "Contents/Resources/LICENSE"
+    if (not license_file.is_file()
+            or license_file.read_bytes() != (SOURCE_ROOT / "LICENSE").read_bytes()):
+        raise BundleVerificationError("App license is missing or differs from the project LICENSE.")
     staged_engine = app / "Contents/Helpers/ResearchRadarEngine.app"
     pdf_helper = app / "Contents/Helpers/ResearchRadarPDFHelper"
     verify_engine_copy(source_engine, staged_engine)

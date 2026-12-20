@@ -47,6 +47,7 @@ def _inputs() -> dict[str, str]:
             "script/build_macos_engine.sh",
         ),
         "app": _digest(
+            "LICENSE",
             "apps/macos/ResearchRadar/Package.swift",
             "apps/macos/ResearchRadar/Sources",
             "script/build_macos_swift.sh",

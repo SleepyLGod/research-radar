@@ -42,6 +42,7 @@ if [[ "$BUILD_MODE" == "--production" ]]; then
 fi
 /usr/bin/ditto "$SWIFT_BINARY" "$APP/Contents/MacOS/ResearchRadar"
 /usr/bin/ditto "$PDF_HELPER" "$APP/Contents/Helpers/ResearchRadarPDFHelper"
+/usr/bin/ditto "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 /usr/bin/ditto "$RESOURCE_BUNDLE" "$APP/Contents/Resources/ResearchRadar_ResearchRadarAppFeature.bundle"
 /usr/bin/ditto "$SOURCE_ENGINE" "$APP/Contents/Helpers/ResearchRadarEngine.app"
 chmod 755 "$APP/Contents/MacOS/ResearchRadar"

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 
 def utc_now() -> datetime:
