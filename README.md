@@ -99,4 +99,4 @@ channels before a manual run if you only want a local copy.
 The CLI can also [export an archive and RSS](docs/usage.md#public-archive-and-rss)
 or [prepare Markdown for manual Zhihu import](docs/usage.md#zhihu-manual-export).
 
-[App guide](docs/macos-app.md) · [CLI reference](docs/usage.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/todo.md) · [MIT license](LICENSE)
+[App guide](docs/macos-app.md) · [CLI reference](docs/usage.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/todo.md) · [MITNC-1.0 (MIT + NO CLAUDE)](LICENSE)

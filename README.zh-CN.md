@@ -86,4 +86,4 @@ uv run research-radar run daily \
 
 CLI 还可以[导出静态网站和 RSS](docs/usage.md#public-archive-and-rss)，或生成[供手动导入知乎的 Markdown](docs/usage.md#zhihu-manual-export)。
 
-[App 入门](docs/macos-app.zh-CN.md) · [CLI 使用说明](docs/usage.md) · [架构](docs/architecture.md) · [路线图](docs/todo.md) · [MIT 许可](LICENSE)
+[App 入门](docs/macos-app.zh-CN.md) · [CLI 使用说明](docs/usage.md) · [架构](docs/architecture.md) · [路线图](docs/todo.md) · [MITNC-1.0 许可（MIT + NO CLAUDE）](LICENSE)
