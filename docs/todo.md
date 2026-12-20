@@ -6,7 +6,13 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### v0.7 Stage A · development only
+**[v0.7.0 · build 6](releases/v0.7.0.md) · macOS release.**
+2,717 Python tests passed (including one macOS path-alias case run separately)
+and 450 Swift tests passed. The mounted DMG matched the staged App. Offline replay
+checked direct Library navigation and a focused study citation with return.
+Download and upgrade checks remain separate from local verification.
+
+### v0.7 Stage A · reading and delivery
 
 - **A1 · Delivery:** manual App research and retries save reports without queuing delivery.
   Sending an eligible report requires an explicit action. Schedules still use the topic's
@@ -23,7 +29,7 @@ describe their own revisions, not today's backlog.
 SemMV p. 2 and return to expanded evidence. Separate tests exercised the library return path
 and simulated delivery with both channels enabled. No live delivery or new model output.
 
-### v0.7 Stage B · development only
+### v0.7 Stage B · single-paper reports
 
 - **Report quality:** lead with the finding, the comparison that supports it and its
   limits. The Writer can omit unrelated results. The [publication contract](chinese-publication.md#shared-publication-contract)
@@ -38,7 +44,7 @@ and simulated delivery with both channels enabled. No live delivery or new model
   scale. SemMV brought its counterexample forward but grew longer. These are saved runs,
   not a fresh end-to-end evaluation or a claim that all three reports are complete.
 
-### v0.7 Stage C · development only
+### v0.7 Stage C · cross-paper synthesis
 
 - **Cross-paper answers:** state the conclusion and its conditions before the details.
   A comparison is optional. The model cites short, fixed-width IDs from one request.
@@ -187,9 +193,9 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
    considering any routine model call.
 2. **Later: compare two snapshots offline.** Show what new evidence changed, what still
    holds and which experiment would resolve the remaining uncertainty.
-3. **Outstanding manual checks disclosed for v0.6.0:** verify physical input, focus return,
+3. **Outstanding manual checks disclosed for v0.7.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
-   Packaging and release are separate decisions.
+   Personal workspace upgrades and a fresh daily run on the release build remain unverified.
 
 ## Papers: Explore
 

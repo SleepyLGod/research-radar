@@ -1,9 +1,9 @@
 # ResearchRadar
 
-**带着一个问题读几篇论文，沿着每条判断核对原文。**
+**带着一个问题读几篇论文，点开引文，看看原文怎么说。**
 
-ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你可以持续跟踪一个研究方向，
-也可以从一篇 PDF 开始。在 Mac 工作台里，把读过的论文放在一起比较，随时回到原文查证。
+用 ResearchRadar 精读一篇 PDF，用日报跟踪一个方向，或把读过的论文放在一起比较。
+日常阅读用 macOS App，批量运行可用 CLI。
 
 [English](README.md) · [看阅读器演示](#在正文旁边核对原文) · [阅读已发布的报告](https://sleepylgod.github.io/research-radar/archive/) · [订阅 RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
@@ -11,18 +11,22 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
+**[下载 v0.7.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.7.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v0.7.0.md)
+
+仅本地签名，未经 Apple 公证，macOS 可能阻止打开。
+升级前请退出旧版，备份 App 和工作区。
+
 ## 在正文旁边核对原文
 
-**检索召回更高，为什么任务仍然做错？** 找到更多相关记忆，也可能漏掉那条改变答案的更新。
-把 *MemGuide* 和 *MINTEval* 放在一起读，能看出应该排查哪些环节。但只看平均分，还不能断定某道题错在哪一步。
+**召回率提高了，为什么任务还是会做错？** 找到一条记忆，不等于回答时用对了它。
+把 *MemGuide* 和 *MINTEval* 放在一起读就能看出：只看 Recall@5 或任务总分，无法断定某道题错在哪一步。
 
-**[下载 Mac 版 v0.6.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.6.0)** · Apple Silicon，macOS 26。[签名与升级说明](docs/releases/v0.6.0.md)。
-在「论文 → 定向研究」里勾选具体版本，写下问题，选择本次模型。
-结果单独保存，不覆盖全主题综述。点开依据，核对原句，返回时接着读。
+在「论文 → 定向研究」选好论文，写下问题。先看回答和证据局限，再展开关键发现里的实验条件。
+对某句话有疑问，就点开依据，在报告旁核对原文。
 
 [![从两篇论文的定向研究展开 MemGuide 的依据，跳到第 5 页英文原句，再返回展开的位置。](docs/assets/focused-study.gif)](docs/assets/focused-study.png)
 
-[高清回答截图](docs/assets/focused-study.png) · [单篇引文切换演示](docs/assets/reader.gif) · [阅读器截图](docs/assets/reader.png)
+[高清回答截图](docs/assets/focused-study.png) · [从论文库直达正文和原文引句](docs/assets/reader.gif) · [阅读器截图](docs/assets/reader.png)
 
 **手里已经有论文？** 粘贴 arXiv、OpenReview 或公开 PDF 链接，也可以选择本地 PDF。
 同一主题下能确认是同一版本时，直接打开已有精读，不必再调用模型。
@@ -36,19 +40,19 @@ ResearchRadar 是一款 macOS 研究工具，也可以在命令行使用。你�
 </p>
 
 **今天有什么新论文？** 点开菜单栏小窗，扫一眼最新一期，切换主题，或者直接精读一篇。
-打开论文账本，还能分清哪些只是搜到了，哪些已经有精读。
+在「论文 → 论文库」点标题直达最新精读，点时钟看历史版本。往期日报都在「概览 → 历史报告」。
 
 **这两篇为什么值得一起读？** 在「探索」里，点分组看哪些论文有共同特征，点连线看具体比较。
 比如，MemGuide 的评测尽量避开历史记录之间的冲突，MINTEval 却主动引入干扰。
 先看清这个区别，再判断分数能不能直接比。
 
-*定向研究和探索画面来自原生 App 对已保存结果的离线回放。引文方便你核对模型的推断，并不代表推断已经独立核验。*
+*工作台演示使用原生 App 回放已有材料，包括部分完成的报告。引文方便你查证，并不代表模型的推断已经独立核验。*
 
 ## 开始使用
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/ResearchRadar-v0.6.0-macos26-arm64.dmg) | v0.6.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.6.0.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.7.0/ResearchRadar-v0.7.0-macos26-arm64.dmg) | v0.7.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.7.0.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
@@ -77,7 +81,9 @@ uv run research-radar run daily \
 单篇精读只供本地阅读。结构化中文日报中，如果只有部分论文通过终审，App 可以保留这些论文供阅读，
 并说明哪些没能纳入。这种部分日报不能投递。
 
-投递默认关闭。符合条件的日报可以生成**微信公众号草稿**；启用私人邮件后会**实际发信**。
+**v0.7 App 手动运行或重试只保存报告，不自动投递。** 可以从符合条件的报告页确认投递，或为定时任务选择渠道。
+微信只生成**公众号草稿**，邮件会**实际发信**。使用 v0.6 只想本地阅读时，手动运行前请关闭两个渠道。
+
 CLI 还可以[导出静态网站和 RSS](docs/usage.md#public-archive-and-rss)，或生成[供手动导入知乎的 Markdown](docs/usage.md#zhihu-manual-export)。
 
 [App 入门](docs/macos-app.zh-CN.md) · [CLI 使用说明](docs/usage.md) · [架构](docs/architecture.md) · [路线图](docs/todo.md) · [MIT 许可](LICENSE)

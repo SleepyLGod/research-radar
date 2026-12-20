@@ -1,9 +1,9 @@
 # ResearchRadar
 
-**Ask a question across papers. Check the answer against the original passages.**
+**Ask several papers one question. Follow the answer back to the evidence.**
 
-ResearchRadar is a macOS app and CLI for following a research topic or reading a single
-PDF. The Mac workspace lets you compare saved readings and trace a claim to its source.
+Read a PDF, follow a topic in a daily brief, or compare papers you’ve already read.
+ResearchRadar runs on macOS, with a CLI for scripted research.
 
 [简体中文](README.zh-CN.md) · [See the reader](#inside-the-reader) · [Browse published reports](https://sleepylgod.github.io/research-radar/archive/) · [RSS](https://sleepylgod.github.io/research-radar/archive/feed.xml)
 
@@ -11,20 +11,25 @@ PDF. The Mac workspace lets you compare saved readings and trace a claim to its 
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
 </p>
 
+**[Download v0.7.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.7.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v0.7.0.md)
+
+Locally signed, not notarized by Apple. Gatekeeper may block the App.
+Quit older copies and back up your App and workspace before upgrading.
+
 ## Inside the reader
 
-**Why can better retrieval still give the wrong answer?** A system can find more
-relevant memories and still miss the one update that changes the answer. In this
-study, *MemGuide* and *MINTEval* suggest where to look. Their aggregate scores
-cannot tell us which step failed on an individual question.
+**Why can a system retrieve more relevant memories and still get the answer wrong?**
+Retrieving a record and using it correctly are different steps. In this comparison
+of *MemGuide* and *MINTEval*, neither Recall@5 nor the final score tells us where
+an individual answer went wrong.
 
-**[Download v0.6.0 for Mac](https://github.com/SleepyLGod/research-radar/releases/tag/v0.6.0)** · Apple Silicon, macOS 26. [Signing and upgrade notes](docs/releases/v0.6.0.md).
-In **Papers → Focused study**, choose paper versions, ask a question and pick a model
-for this run. Reopen the answer later without replacing your topic synthesis.
+In **Papers → Focused study**, choose the papers and ask your question. Read the
+answer and its limits first. Expand a finding for the experimental conditions,
+then open a citation to see the original passage alongside the report.
 
 [![A saved Chinese study opens a MemGuide citation, shows the English passage on page 5 and returns to the expanded evidence.](docs/assets/focused-study.gif)](docs/assets/focused-study.png)
 
-[Full-resolution answer](docs/assets/focused-study.png) · [Single-paper citation demo](docs/assets/reader.gif) · [Reader still](docs/assets/reader.png)
+[Full-resolution answer](docs/assets/focused-study.png) · [Library → paper → source](docs/assets/reader.gif) · [Reader still](docs/assets/reader.png)
 
 **Have a PDF already?** Paste an arXiv, OpenReview or public PDF link, or choose a
 local file. Reopen an exact match in the same topic without another model run.
@@ -39,21 +44,22 @@ alongside the discussion so you can check the metric and baseline.
 </p>
 
 **Check what’s new.** Open the menu bar panel to skim the latest issue, switch topics
-or start a paper. The ledger distinguishes papers you’ve read in depth from search results.
+or start a paper. In **Papers → Library**, click a paper to open its latest reading.
+The clock shows earlier versions. Find past daily briefs in **Overview → Report history**.
 
 **Why read these papers together?** In **Explore**, select a group to see which papers
 share a feature, or a line to inspect a specific comparison. Here one benchmark
 minimizes conflicting histories while the other introduces interference on purpose.
 That difference matters before you compare scores.
 
-*The study and Explore views replay saved results in the native app. A citation lets
-you check a model interpretation; it does not independently verify it.*
+*The native workspace replays saved readings, including reports with gaps. A citation
+lets you inspect a model’s interpretation; it does not independently verify it.*
 
 ## Get started
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v0.6.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.6.0/ResearchRadar-v0.6.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.6.0.md). |
+| [Download macOS v0.7.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.7.0/ResearchRadar-v0.7.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.7.0.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 
@@ -85,8 +91,12 @@ Single-paper readings stay local. If only some papers pass final review in a str
 Chinese daily, the App can show those papers and explain the omissions. This partial issue
 is not eligible for delivery.
 
-Delivery is off by default. For eligible dailies, WeChat creates a **draft**; private email
-**sends** to the configured recipient. The CLI can also [export an archive and RSS](docs/usage.md#public-archive-and-rss)
+**In the v0.7 App, manual runs and retries save a report without sending it.** Send
+an eligible report explicitly, or select channels for a schedule. WeChat creates a
+**draft**; email **sends** to the configured recipient. In v0.6, turn off both
+channels before a manual run if you only want a local copy.
+
+The CLI can also [export an archive and RSS](docs/usage.md#public-archive-and-rss)
 or [prepare Markdown for manual Zhihu import](docs/usage.md#zhihu-manual-export).
 
 [App guide](docs/macos-app.md) · [CLI reference](docs/usage.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/todo.md) · [MIT license](LICENSE)
