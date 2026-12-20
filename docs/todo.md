@@ -6,13 +6,12 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-**[v0.7.0 · build 6](releases/v0.7.0.md) · macOS release.**
-2,717 Python tests passed (including one macOS path-alias case run separately)
-and 450 Swift tests passed. The mounted DMG matched the staged App. Offline replay
-checked direct Library navigation and a focused study citation with return.
-Download and upgrade checks remain separate from local verification.
+### [v0.8.0 · build 7](releases/v0.8.0.md) · macOS release
 
-### v0.8 development · single-paper reading (unreleased)
+**Offline checks:** 2,729 Python tests passed with the frozen fixtures enabled.
+The 452-test Swift suite passed, as did four opt-in frozen workflow and cover tests.
+The mounted DMG matched the staged App and included the project license.
+An isolated copy with a test engine preserved its report index across restart.
 
 - **Reader:** show the main finding, experiments and limitations before method details.
   Keep methods open when there is no experiment section. A citation into a folded
@@ -27,7 +26,7 @@ Download and upgrade checks remain separate from local verification.
   MINTEval 29/30, MIRIX 18/18, MemEvolve 15/17, MemGuide 18/19. The disputed MemGuide
   A.I.C. claim remains withheld. These counts do not measure report completeness.
 
-### v0.7 Stage A · reading and delivery
+### [v0.7.0](releases/v0.7.0.md) Stage A · reading and delivery
 
 - **A1 · Delivery:** manual App research and retries save reports without queuing delivery.
   Sending an eligible report requires an explicit action. Schedules still use the topic's
@@ -208,7 +207,7 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
    final v0.8 edits have not been tested with a fresh end-to-end model run.
 2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
-3. **Outstanding manual checks disclosed for v0.7.0:** verify physical input, focus return,
+3. **Outstanding manual checks disclosed for v0.8.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Personal workspace upgrades and a fresh daily run on the release build remain unverified.
 

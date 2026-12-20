@@ -11,12 +11,18 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
 </p>
 
-**[Download v0.7.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.7.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v0.7.0.md)
+**[Download v0.8.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.8.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v0.8.0.md)
 
 Locally signed, not notarized by Apple. Gatekeeper may block the App.
 Quit older copies and back up your App and workspace before upgrading.
 
 ## Inside the reader
+
+**What changed, compared with what, and at what cost?** In
+[v0.8.0](docs/releases/v0.8.0.md), a paper opens with its main
+finding when available. Read the experiments and limitations before the method.
+Follow a citation into a collapsed method section and it opens at the cited passage.
+Saved reports are not rewritten.
 
 **Why can a system retrieve more relevant memories and still get the answer wrong?**
 Retrieving a record and using it correctly are different steps. In this comparison
@@ -59,7 +65,7 @@ lets you inspect a model’s interpretation; it does not independently verify it
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v0.7.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.7.0/ResearchRadar-v0.7.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.7.0.md). |
+| [Download macOS v0.8.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.8.0/ResearchRadar-v0.8.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.8.0.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 
@@ -91,7 +97,7 @@ Single-paper readings stay local. If only some papers pass final review in a str
 Chinese daily, the App can show those papers and explain the omissions. This partial issue
 is not eligible for delivery.
 
-**In the v0.7 App, manual runs and retries save a report without sending it.** Send
+**Since v0.7, manual App runs and retries save a report without sending it.** Send
 an eligible report explicitly, or select channels for a schedule. WeChat creates a
 **draft**; email **sends** to the configured recipient. In v0.6, turn off both
 channels before a manual run if you only want a local copy.

@@ -11,12 +11,16 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v0.7.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.7.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v0.7.0.md)
+**[下载 v0.8.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.8.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v0.8.0.md)
 
 仅本地签名，未经 Apple 公证，macOS 可能阻止打开。
 升级前请退出旧版，备份 App 和工作区。
 
 ## 在正文旁边核对原文
+
+**和谁比，改进了什么，代价是什么？** [v0.8.0](docs/releases/v0.8.0.md)把单篇报告里已有的核心判断放在开头，
+实验结果和局限排在方法之前。从综述或探索跳到方法里的引文时，阅读器会自动展开并定位到对应段落。
+旧报告只调整阅读顺序，不改写内容。
 
 **召回率提高了，为什么任务还是会做错？** 找到一条记忆，不等于回答时用对了它。
 把 *MemGuide* 和 *MINTEval* 放在一起读就能看出：只看 Recall@5 或任务总分，无法断定某道题错在哪一步。
@@ -52,7 +56,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.7.0/ResearchRadar-v0.7.0-macos26-arm64.dmg) | v0.7.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.7.0.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.8.0/ResearchRadar-v0.8.0-macos26-arm64.dmg) | v0.8.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.8.0.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
@@ -81,7 +85,7 @@ uv run research-radar run daily \
 单篇精读只供本地阅读。结构化中文日报中，如果只有部分论文通过终审，App 可以保留这些论文供阅读，
 并说明哪些没能纳入。这种部分日报不能投递。
 
-**v0.7 App 手动运行或重试只保存报告，不自动投递。** 可以从符合条件的报告页确认投递，或为定时任务选择渠道。
+**从 v0.7 起，App 手动运行或重试只保存报告，不自动投递。** 可以从符合条件的报告页确认投递，或为定时任务选择渠道。
 微信只生成**公众号草稿**，邮件会**实际发信**。使用 v0.6 只想本地阅读时，手动运行前请关闭两个渠道。
 
 CLI 还可以[导出静态网站和 RSS](docs/usage.md#public-archive-and-rss)，或生成[供手动导入知乎的 Markdown](docs/usage.md#zhihu-manual-export)。
