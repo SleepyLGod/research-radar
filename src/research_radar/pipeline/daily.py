@@ -216,10 +216,6 @@ def run_daily(
         for candidate in relevant_candidates
         if is_reportable_source(candidate) and _passes_daily_report_gate(candidate)
     ]
-    # A seen retry candidate must not suppress a new version in the public list.
-    reportable_candidates = annotate_deep_selection_dedupe(
-        reportable_candidates, source_intent=topic.source_intent,
-    )
     progress.record(
         "source_gist",
         "started",
@@ -262,11 +258,6 @@ def run_daily(
         candidate
         for candidate in candidates
         if candidate.metadata.get("relevance", {}).get("status") == "relevant"
-    ]
-    reportable_candidates = [
-        candidate
-        for candidate in relevant_candidates
-        if is_reportable_source(candidate) and _passes_daily_report_gate(candidate)
     ]
     # Listing history must not prevent the first successful deep read of a paper.
     selection_candidates = annotate_deep_selection_dedupe(
@@ -766,10 +757,24 @@ def run_daily(
             **provider_cache_delta(verifier_cache_before, verifier),
         )
 
+    # Curate the same reviewed source pool for both local previews and complete reports.
+    public_claim_counts = _publishable_claim_counts_by_url(display_claims)
+    public_deep_sources = [
+        source for source in selected_deep_candidates if public_claim_counts.get(source.url, 0)
+    ]
+    report_source_pool = {
+        source.url: source for source in [*reportable_candidates, *public_deep_sources]
+        if source.url not in excluded
+    }
+    public_reportable_candidates = select_public_report_sources(
+        list(report_source_pool.values()), selected_deep_candidates, topic=topic,
+    )
+    display_deep_sources = _replace_candidates(selected_deep_candidates, display_sources)
+    display_sources = _replace_candidates(public_reportable_candidates, display_sources)
+
     if gaps_by_url:
-        kept_sources = [source for source in display_sources if source.url not in excluded]
         by_url = {source.url: source for source in selected_deep_candidates}
-        preview = build_daily_draft(topic_id, kept_sources, display_claims,
+        preview = build_daily_draft(topic_id, display_sources, display_claims,
             language=report_language, readings=display_readings,
             deep_read_sources=[by_url[r.source_url] for r in display_readings],
             reviewed_prose_only=True)
@@ -815,31 +820,12 @@ def run_daily(
         duplicate_count=discovery.duplicate_count,
         diagnostics=discovery.connector_diagnostics.get("web_search"),
     )
-    public_claim_counts = _publishable_claim_counts_by_url(claims)
-    public_deep_sources = [
-        source for source in selected_deep_candidates if public_claim_counts.get(source.url, 0)
-    ]
     public_deep_families = {
         key for source in public_deep_sources for key in source_family_keys(source)
     }
     seen_sources = [
         source for source in history_report["omitted_seen_sources"]
         if not public_deep_families.intersection(source.get("family_keys", []))
-    ]
-    report_source_pool = list({source.url: source for source in [
-        *reportable_candidates, *public_deep_sources,
-    ]}.values())
-    public_reportable_candidates = select_public_report_sources(
-        report_source_pool,
-        selected_deep_candidates,
-        source_intent=topic.source_intent,
-    )
-    localized_source_by_url = {source.url: source for source in display_sources}
-    display_sources = [
-        localized_source_by_url.get(source.url, source) for source in public_reportable_candidates
-    ]
-    display_deep_sources = [
-        localized_source_by_url.get(source.url, source) for source in selected_deep_candidates
     ]
 
     manifest = replace(
