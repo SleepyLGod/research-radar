@@ -1,8 +1,12 @@
 from dataclasses import replace
 
-from research_radar.discovery.source_selection import IMPLEMENTATION_SCAN, RESEARCH_BRIEF
+from research_radar.config import TopicConfig
+from research_radar.discovery.relevance import score_source
+from research_radar.discovery.source_selection import IMPLEMENTATION_SCAN
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.pipeline.public_sources import select_public_report_sources
+
+RAG = TopicConfig("rag", ["RAG evaluation"])
 
 
 def test_public_sources_keep_central_rag_paper_and_omit_domain_noise() -> None:
@@ -37,7 +41,7 @@ def test_public_sources_keep_central_rag_paper_and_omit_domain_noise() -> None:
     selected = select_public_report_sources(
         [legal, food, russian_news, central],
         [central],
-        source_intent=RESEARCH_BRIEF,
+        topic=RAG,
     )
 
     assert selected == [central]
@@ -61,7 +65,7 @@ def test_public_sources_keep_central_rag_paper_without_deep_selection() -> None:
     selected = select_public_report_sources(
         [legal, central],
         [],
-        source_intent=RESEARCH_BRIEF,
+        topic=RAG,
     )
 
     assert selected == [central]
@@ -79,42 +83,31 @@ def test_public_sources_pin_selected_deep_source_even_if_low_centrality() -> Non
     selected = select_public_report_sources(
         [selected_source],
         [selected_source],
-        source_intent=RESEARCH_BRIEF,
+        topic=RAG,
     )
 
     assert selected == [selected_source]
 
 
 def test_public_sources_omit_duplicate_paper_family_from_reader_facing_list() -> None:
-    primary = _candidate(
-        "Memory Paper",
-        SourceType.PAPER,
-        role="primary_paper",
-        centrality=0.8,
-    )
-    duplicate = replace(
-        _candidate(
-            "Memory Paper Semantic Scholar Page",
-            SourceType.PAPER,
-            role="primary_paper",
-            centrality=0.7,
-        ),
-        metadata={
-            **primary.metadata,
-            "deep_selection_dedupe": {
-                "status": "duplicate",
-                "deduped_as_url": primary.url,
-            },
-        },
-    )
+    topic = TopicConfig("semantic", ["LLM semantic query processing"])
+    paper = _candidate("Sema: LLM-based Semantic Query Processing", SourceType.PAPER,
+                       role="primary_paper")
+    primary = replace(paper, url="https://arxiv.org/abs/2603.11622")
+    version = replace(primary, title="Sema: Semantic Query Processing", url=primary.url + "v1")
+    sources = [primary, version]
+    assert select_public_report_sources(sources, [], topic=topic) == [primary]
+    assert select_public_report_sources(sources, [version], topic=topic) == [version]
 
-    selected = select_public_report_sources(
-        [duplicate, primary],
-        [primary],
-        source_intent=RESEARCH_BRIEF,
-    )
 
-    assert selected == [primary]
+def test_other_papers_need_more_than_scattered_words_in_an_abstract() -> None:
+    topic = TopicConfig("semantic", ["LLM semantic query processing", "semantic operators"])
+    paper = _candidate("Machine-readable operator manuals", SourceType.PAPER, role="primary_paper")
+    noise = score_source(replace(paper, summary="LLM assistance for processing a query"), topic)
+    relevant = score_source(replace(paper, title="Sema", url="https://example.org/another",
+                                    summary="LLM semantic query processing"), topic)
+    assert noise.metadata["relevance"]["status"] == "relevant"
+    assert select_public_report_sources([noise, relevant], [], topic=topic) == [relevant]
 
 
 def test_public_sources_cap_repos_and_web_context() -> None:
@@ -130,7 +123,7 @@ def test_public_sources_cap_repos_and_web_context() -> None:
     selected = select_public_report_sources(
         [*repos, *web_sources],
         [],
-        source_intent=RESEARCH_BRIEF,
+        topic=RAG,
     )
 
     selected_repos = [source for source in selected if source.source_type == SourceType.REPOSITORY]
@@ -148,7 +141,7 @@ def test_public_sources_preserve_non_research_brief_behavior() -> None:
     selected = select_public_report_sources(
         sources,
         [],
-        source_intent=IMPLEMENTATION_SCAN,
+        topic=TopicConfig("legal", ["legal RAG"], source_intent=IMPLEMENTATION_SCAN),
     )
 
     assert selected == sources

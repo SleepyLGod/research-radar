@@ -714,7 +714,9 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
         name = "offline"
 
         def discover(self, _context):
-            return [a.source for a in artifacts.values()]
+            duplicate = replace(kept.source, url="https://example.org/mirror", score=0,
+                                summary="Agent memory retrieval and evaluation.")
+            return [a.source for a in artifacts.values()] + [duplicate]
 
     class Reader(Reading):
         def complete_with_schema(self, messages, **kwargs):
@@ -783,8 +785,9 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
         draft = json.loads(Path(report["article_draft_path"]).read_text())
         entries = draft["sections"][1]["metadata"]["deep_reads"]
         assert all(entry["reader_citations"] for entry in entries)
+        assert not draft["sections"][2]["metadata"]["sources"]
         html = Path(report["report_html_path"]).read_text()
-        assert "不可投递" in html and "宏平均" not in html
+        assert "部分完成" in html and reason in html and "宏平均" not in html
         assert ("Mistral-7B" in html) == (gap != "both")
         prose = " ".join(text for entry in entries for text in entry["reader_explanation"].values())
         assert ("白盒默认取 top-3" in prose) == (gap == "scope")

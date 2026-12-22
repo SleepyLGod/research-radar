@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:11"
+PROMPT_VERSION = "topic-knowledge:12"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -68,8 +68,6 @@ Write for a colleague who hasn't read the papers.
 - In synthesis, lead with a brief, concrete answer to research_question in plain language.
   Keep any condition or limit that changes the answer in text. Use detail for evidence.
   Keep numbers with their metric, baseline and experimental conditions.
-- Compare papers when one clarifies or qualifies another. A useful standalone result
-  or a clear statement of what remains unknown is enough.
 %(reading)s
 - In open_questions, ask directly in text what these papers leave unresolved. Use detail
   for a useful way to test it, not a reported finding or a claim about the whole field.
@@ -118,10 +116,15 @@ Schema (examples describe shapes, not required content or array lengths):
 }
 """
 
-_TOPIC_READING = """- Only text is visible until expanded. For a broad topic, say how the
-  evidence changes the way to interpret a result or design an experiment."""
+_TOPIC_READING = """- Only text is visible until expanded. Prioritize findings that change
+  how to interpret a result or design an experiment. Show how papers complement,
+  limit or challenge each other rather than summarizing each in turn. Keep a single
+  paper's finding if it changes the answer. Say what the evidence cannot settle."""
 
-_STUDY_READING = """- Give each synthesis item a role. Start with one "answer" that stands
+_STUDY_READING = """\
+- Compare papers when one clarifies or qualifies another. A useful standalone result
+  or a clear statement of what remains unknown is enough.
+- Give each synthesis item a role. Start with one "answer" that stands
   on its own. Add "limit", "finding", "example" or "test" only when useful.
   The reader sees the answer, limits and examples in full, but only text for findings.
   Proposed tests and open questions are collapsed by default.
