@@ -11,18 +11,20 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
 </p>
 
-**[Download v0.8.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.8.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v0.8.0.md)
+**[Download v0.9.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.9.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v0.9.0.md)
 
 Locally signed, not notarized by Apple. Gatekeeper may block the App.
 Quit older copies and back up your App and workspace before upgrading.
 
 ## Inside the reader
 
-**What changed, compared with what, and at what cost?** In
-[v0.8.0](docs/releases/v0.8.0.md), a paper opens with its main
-finding when available. Read the experiments and limitations before the method.
-Follow a citation into a collapsed method section and it opens at the cited passage.
-Saved reports are not rewritten.
+**What changed, compared with what, and at what cost?** A paper opens with its main
+finding when available. Check the comparison and its limits first, then follow a
+citation into the method to see how the authors ran the experiment.
+
+**[New in v0.9.0](docs/releases/v0.9.0.md).** New Chinese briefs
+lead with the main comparison. The daily source list groups duplicate versions,
+and the synthesis asks where papers support or challenge one another.
 
 **Why can a system retrieve more relevant memories and still get the answer wrong?**
 Retrieving a record and using it correctly are different steps. In this comparison
@@ -65,7 +67,7 @@ lets you inspect a model’s interpretation; it does not independently verify it
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v0.8.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.8.0/ResearchRadar-v0.8.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.8.0.md). |
+| [Download macOS v0.9.0](https://github.com/SleepyLGod/research-radar/releases/download/v0.9.0/ResearchRadar-v0.9.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v0.9.0.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 
@@ -93,9 +95,10 @@ Reports live on your machine. **Local storage does not mean offline inference.**
 Search services receive queries and configured models may receive paper text, including
 text from imported PDFs. Requests can incur charges. [Choose providers](docs/providers.md) · [Privacy](docs/security.md)
 
-Single-paper readings stay local. If only some papers pass final review in a structured
-Chinese daily, the App can show those papers and explain the omissions. This partial issue
-is not eligible for delivery.
+Single-paper readings stay local.
+In v0.9.0, you can explicitly confirm an email for an eligible partial brief.
+The subject marks it as partial and the opening explains the gaps. These briefs
+are never sent automatically or turned into WeChat drafts.
 
 **Since v0.7, manual App runs and retries save a report without sending it.** Send
 an eligible report explicitly, or select channels for a schedule. WeChat creates a

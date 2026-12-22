@@ -6,21 +6,21 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v0.8.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.8.0)**
+**[v0.9.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.9.0)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. macOS may block it.** Downloaded-app Gatekeeper behavior, personal workspace upgrades,
 physical keyboard and mouse interaction, focus return, VoiceOver, display and accessibility changes, and a fresh
-daily run remain unverified. See the [release notes](releases/v0.8.0.md).
+daily run, topic update and partial email send remain unverified. See the [release notes](releases/v0.9.0.md).
 
 ## 1. Open the App
 
-1. [Download the v0.8.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.8.0/ResearchRadar-v0.8.0-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.8.0/SHA256SUMS);
-   the [release notes](releases/v0.8.0.md) record the expected hash.
+1. [Download the v0.9.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v0.9.0/ResearchRadar-v0.9.0-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v0.9.0/SHA256SUMS);
+   the [release notes](releases/v0.9.0.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
-   do not run two copies together, as v0.8.0 shares the `ResearchRadar-Dev` data folder with v0.7.0 and v0.6.0.
-   Older builds may not open a new synthesis snapshot. Keep the pre-upgrade backup for rollback.
+   do not run two copies together, as v0.9.0 shares the `ResearchRadar-Dev` data folder with v0.8.0 and earlier releases.
+   For rollback, restore the pre-upgrade backup. If a partial email was interrupted, check the recipient's inbox before resending.
 3. Open the copied App and look for its menu-bar icon. If macOS blocks it, verify its source and
    ask the maintainer to inspect signing. Do not disable Gatekeeper or remove quarantine to bypass it.
 
@@ -98,8 +98,8 @@ schedule research without these values. Estimates help group review requests; th
 shorten papers or block research. Provider limits and response validation still apply.
 This change does not update previously downloaded packages.
 
-The step numbers below follow the older v0.3.0b1 setup. In v0.8.0, use the setup
-flow above. The model defaults and migration notes below apply to v0.8.0.
+The step numbers below follow the older v0.3.0b1 setup. In v0.9.0, use the setup
+flow above. The model defaults and migration notes below apply to v0.9.0.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
 not stored as form drafts.
 
@@ -142,7 +142,7 @@ Homebrew/local bin directories. It does not load your shell configuration, insta
 widen the engine's PATH. If Node cannot be found, the check reports that requirement.
 Native Codex executables keep their existing launch behavior.
 
-**v0.8.0 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
+**v0.9.0 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
 `reasoning_effort: high`. The default verifier is Codex `gpt-6-luna` with `xhigh` effort.
 On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
 the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged.
@@ -202,7 +202,7 @@ Source, full-text read, and verified-claim counts belong to that report, not to 
 | Result | What it means |
 |---|---|
 | A complete daily report with public deep-reading content | Ready to read and eligible for delivery |
-| Partial Chinese daily | Open the reviewed papers locally. The report explains omissions; it cannot be delivered and does not advance source history. |
+| Partial Chinese daily | Read the reviewed papers and see what was omitted. Local only in v0.8.0. In [v0.9.0](releases/v0.9.0.md), eligible briefs can be emailed after explicit confirmation. No automatic delivery, WeChat draft or source history update. |
 | No eligible new candidates | This run found no eligible new papers to read; it does not mean Codex rejected every claim |
 | Incomplete research or insufficient evidence | Open Diagnostics to distinguish search, retrieval, reading, and verification problems |
 
@@ -479,7 +479,7 @@ A notification failure does not change the research result.
 
 ## 8. Local Data and Current Limits
 
-The v0.8.0 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
+The v0.9.0 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
 
 - `config/app-config.json`: App settings, topics, and delivery configuration, without secret values.
 - `state/`: queue, report index, schedules, and interface state.

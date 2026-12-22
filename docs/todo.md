@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### v0.9 · in review, not released
+### [v0.9.0 · build 8](releases/v0.9.0.md) · macOS release
 
 - **A · Writing and evidence:** lead with the main comparison and its limits.
   Distinguish measurements after a dash, signed values and ranges from model IDs.
@@ -28,9 +28,12 @@ workspace and updated the topic synthesis from three papers to five. A separate 
 rewrite using saved facts passed final review for 23/23 JEVDB and 26/26 Larch paragraphs.
 Those counts describe the new prose, not coverage of all experiments.
 
-**Offline checks:** 2,747 Python tests passed. The 453-test Swift suite passed with
-conditional checks; five opt-in frozen integration checks also passed. Delivery used
-test transports only. The locally signed App opened a saved report and its evidence.
+**Freeze checks:** 2,751 Python tests passed with frozen fixtures. The 453-test
+Swift suite passed with conditional checks, including the offline workflow and
+cover tests. A separate ledger test reopened original evidence with the release
+engine. The mounted DMG passed signature, license and tokenizer checks. An isolated
+App copy ran a scheduled brief and restarted without duplicating jobs. Model
+responses and delivery were simulated.
 
 ### [v0.8.0 · build 7](releases/v0.8.0.md) · macOS release
 
@@ -234,7 +237,7 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
    update or partial email send has been verified.
 2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
-3. **Outstanding manual checks disclosed for v0.8.0:** verify physical input, focus return,
+3. **Outstanding manual checks disclosed for v0.9.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
    Personal workspace upgrades remain unverified.
 

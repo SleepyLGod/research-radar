@@ -51,9 +51,11 @@ single-paper drafts. A local partial daily preview does not produce a publicatio
 These are output restrictions, not offline inference: configured providers can receive
 paper content, including text extracted from a local PDF.
 
-In the App, delivery is disabled by default. Explicitly enabling a channel allows eligible future
-research jobs to enqueue that channel without a separate send confirmation each time. A saved
-schedule captures its delivery choices; review and save the schedule again when changing them.
+In the App, delivery is disabled by default. Manual runs and retries do not send reports.
+Starting with v0.9.0, emailing an eligible partial daily preview requires explicit confirmation
+in the App. The preview remains ineligible for scheduled delivery and WeChat drafts.
+For complete reports, a schedule can send automatically using its saved channels.
+Review and save the schedule again when changing them.
 **Email is an actual send**, not a draft. A WeChat draft is not a public publication. Channels keep
 independent outcomes, and an unknown result requires checking the inbox or draft box before retrying.
 An empty research outcome does not enqueue automatic delivery.
@@ -65,7 +67,7 @@ Its JSON configuration and workspace are separate from the CLI's YAML configurat
 builds use the development workspace; two copies of the same development App are not isolated user
 profiles. Do not run them concurrently against that workspace.
 
-The v0.7.0 and v0.8.0 Apps are locally signed, not notarized, and do not enable App Sandbox. Signature and package
+The v0.7.0 through v0.9.0 Apps are locally signed, not notarized, and do not enable App Sandbox. Signature and package
 checks do not establish downloaded/quarantined Gatekeeper acceptance. Do not disable Gatekeeper or
 remove quarantine attributes to work around an unverified installer. Report reading disables
 JavaScript and persistent WebView storage, restricts local resources to the selected run, and
