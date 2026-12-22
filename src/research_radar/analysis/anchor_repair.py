@@ -1114,7 +1114,7 @@ def _numbers(text: str) -> list[str]:
     number = rf"[-−]?{magnitude}"
     # Read both endpoints together so a trailing percent applies to both. A sign
     # attached to a separate value (e.g. two table cells "3 -2") is not a range.
-    separator = r"(?:[ \t]*(?:[–—]|(?i:to))[ \t]*|[-−]|[ \t]+[-−][ \t]+)"
+    separator = r"(?:[ \t]*(?:[–—]|(?i:to))[ \t]*|[-−][ \t]*|[ \t]+[-−][ \t]+)"
     # Consume identifier digits separately so "GPT-4.1—320s" retains only 320.
     # PDF text can join the article "a" to a quantity ("a6.7× difference").
     identifier = rf"(?<=[\w@‑–-])(?<!\ba(?=\d))-?{magnitude}"
