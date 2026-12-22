@@ -329,6 +329,11 @@ Revisit LOTUS c35 on the same basis. See [earlier evaluations](acceptance-histor
 
 ## Deferred work
 
+- **Partial email and rollback:** opening a v0.9 workspace in v0.8 during an
+  interrupted send can lose confirmation and block the queue, or leave a sent
+  message marked unknown. Test both recovery paths before supporting in-place
+  downgrades. For now, restore the pre-upgrade backup and check the recipient's
+  inbox before resending if delivery is uncertain.
 - Improve figure extraction, topic ranking and runtime cost when repeated runs show a problem.
   Do not weaken evidence requirements to reduce latency.
 - Compare more providers and topics before changing defaults. The three-model setup has
