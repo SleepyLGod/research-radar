@@ -274,7 +274,8 @@ public actor EngineJobCoordinator {
             }
             payload = .retryDelivery(RetryDeliveryPayloadV1(
                 runDirectory: runDirectory, channel: channel, allowResend: job.allowResend,
-                acknowledgeUnknownOutcome: job.acknowledgeUnknownOutcome
+                acknowledgeUnknownOutcome: job.acknowledgeUnknownOutcome,
+                confirmedPartialEmail: job.confirmedPartialEmail
             ))
         case .organization:
             guard let captured = job.organization,
@@ -290,12 +291,19 @@ public actor EngineJobCoordinator {
         )
     }
 
+    private func admits(_ job: JobRecordV1, for report: ReportRecordV1) -> Bool {
+        guard let channel = job.deliveryChannel, report.topicID == job.topicID,
+              report.reportDate == job.reportDate else { return false }
+        let partial = job.confirmedPartialEmail == true
+        return (!partial || job.trigger == .retry)
+            && report.admitsDelivery(channel: channel, confirmedPartialEmail: partial)
+    }
+
     private func validateDeliveryAdmission(_ job: JobRecordV1) async throws {
         guard job.kind == .delivery else { return }
         try await ensureManualDeliveryRecord(for: job)
         guard let report = await reports.reports().first(where: { $0.runDirectory == job.runDirectory }),
-              report.canDeliver,
-              report.topicID == job.topicID, report.reportDate == job.reportDate else {
+              admits(job, for: report) else {
             throw EngineJobCoordinatorError.requestMismatch
         }
         guard let delivery = report.deliveries.first(where: { $0.channel == job.deliveryChannel }) else {
@@ -313,7 +321,7 @@ public actor EngineJobCoordinator {
         guard job.kind == .delivery, let channel = job.deliveryChannel, job.trigger == .retry,
               var report = await reports.reports().first(where: { $0.runDirectory == job.runDirectory }),
               !report.deliveries.contains(where: { $0.channel == channel }) else { return }
-        guard report.canDeliver, report.topicID == job.topicID, report.reportDate == job.reportDate else {
+        guard admits(job, for: report) else {
             throw EngineJobCoordinatorError.requestMismatch
         }
         // Idempotent on admission and recovery if the App stopped between the queue/index writes.

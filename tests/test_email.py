@@ -182,6 +182,61 @@ def test_app_unknown_email_confirmation_reuses_publisher_guard(
         assert transport.messages == []
 
 
+def test_partial_daily_requires_email_confirmation_and_keeps_gaps(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    draft = read_json(_write_email_run(tmp_path) / "article_draft.json")
+    run = tmp_path / "runs" / "partial"
+    run.mkdir()
+    draft["metadata"].update(draft_type="daily_long_form", partial=True)
+    draft["lede"] = "部分完成，仅供本地阅读，不可投递。部分保留：Mandol（实验比较依据不足）"
+    draft["claims"] = draft["claims"][:1]
+    entry = draft["sections"][1]["metadata"]["deep_reads"][0]
+    entry["reader_explanation"].update(core_thesis="主要发现", experiment_interpretation="关键对照",
+                                       limitations_discussion="实验边界")
+    preview = run / "local_review_preview.json"
+    write_json(preview, draft)
+    with pytest.raises(PublishError, match="Article draft not found"):
+        publish_email_run(run, _settings(), _secret_manager(), dry_run=True, allow_resend=True)
+    transport = _FakeSMTP()
+    monkeypatch.setattr(email_client.smtplib, "SMTP_SSL", lambda *args, **kwargs: transport)
+    request = EngineRequestV1(
+        schema_version=1, request_id="00000000-0000-4000-8000-000000000001",
+        command="retry_delivery", created_at="2026-10-20T00:00:00Z",
+        app_support_root=tmp_path, config_path=None,
+        payload=RetryDeliveryPayloadV1(run_dir=run, channel="email", allow_resend=False,
+            acknowledge_unknown_outcome=False, confirmed_partial_email=True),
+    )
+    config = SimpleNamespace(email_enabled=True, research=SimpleNamespace(email=_settings()))
+    handle_retry_delivery(request, config=config, secrets=_secret_manager(),
+                          events=None, pdf_helper_path=None)
+    message, = transport.messages
+    assert "部分完成" in message["Subject"]
+    for subtype in ("plain", "html"):
+        body = message.get_body(preferencelist=(subtype,)).get_content()
+        assert "不可投递" not in body
+        assert (body.index("实验比较依据不足") < body.index("主要发现") < body.index("关键对照")
+                < body.index("实验边界") < body.index("Mandol 使用分层记忆结构"))
+    assert read_json(preview) == draft
+    with pytest.raises(PublishError, match="already sent"):
+        publish_email_run(run, _settings(), _secret_manager(), confirmed_partial_email=True)
+    assert len(transport.messages) == 1
+
+
+@pytest.mark.parametrize("defect", ["paper", "unsupported", "not_partial"])
+def test_confirmation_does_not_authorize_other_drafts(tmp_path: Path, defect: str) -> None:
+    run = _write_email_run(tmp_path)
+    draft = read_json(run / "article_draft.json")
+    draft["metadata"].update(draft_type="paper" if defect == "paper" else "daily_long_form",
+                             partial=defect != "not_partial")
+    if defect != "unsupported":
+        draft["claims"] = draft["claims"][:1]
+    write_json(run / "local_review_preview.json", draft)
+    with pytest.raises(PublishError, match="reviewed partial daily"):
+        publish_email_run(run, _settings(), _secret_manager(), dry_run=True,
+                          confirmed_partial_email=True)
+
+
 def test_email_missing_figure_is_omitted_without_broken_image(tmp_path: Path) -> None:
     run_dir = _write_email_run(tmp_path, with_figure=True)
     draft_path = run_dir / "article_draft.json"

@@ -366,6 +366,7 @@
 "email.configure_first" = "请先在设置中启用邮件并保存 SMTP 配置。";
 "email.busy" = "请等当前任务完成后再发送。";
 "email.confirm_title" = "发送这份报告？";
+"email.partial_warning" = "这份日报仅部分完成。未通过核验的内容已省略，邮件将标明缺口。请确认收件人。";
 "email.confirm_detail" = "使用已保存的 SMTP 配置发送现有报告，不会重新运行研究。";
 "email.unknown_warning" = "之前的发送结果无法确认。请先查看收件箱；再次发送可能产生重复邮件。";
 "email.resend_warning" = "这份报告已经成功发送过。继续操作会再发送一份。";

@@ -126,6 +126,7 @@ class RetryDeliveryPayloadV1:
     channel: str
     allow_resend: bool
     acknowledge_unknown_outcome: bool
+    confirmed_partial_email: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +278,9 @@ def _parse_payload(
     if not isinstance(value, dict):
         raise ProtocolError(f"{command.value} payload must be an object.")
     expected = _PAYLOAD_FIELDS[command.value]
+    if (command is EngineCommand.RETRY_DELIVERY and value.get("channel") == "email"
+            and "confirmed_partial_email" in value):
+        expected = expected | {"confirmed_partial_email"}
     if command is EngineCommand.READ_TOPIC_KNOWLEDGE:
         expected = expected | ({"reports", "study_id"} & value.keys())
         study_id = value.get("study_id")
@@ -401,6 +405,8 @@ def _parse_payload(
         channel=_require_choice(value, "channel", {"wechat", "email"}),
         allow_resend=_require_bool(value, "allow_resend"),
         acknowledge_unknown_outcome=_require_bool(value, "acknowledge_unknown_outcome"),
+        confirmed_partial_email=("confirmed_partial_email" in value
+                                 and _require_bool(value, "confirmed_partial_email")),
     )
 
 

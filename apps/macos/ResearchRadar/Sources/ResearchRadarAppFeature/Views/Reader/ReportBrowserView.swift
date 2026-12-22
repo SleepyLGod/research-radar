@@ -102,7 +102,7 @@ struct ReportBrowserView: View {
                     Task { @MainActor in proxy.scrollTo(section, anchor: .top) }
                 }
                 Divider()
-                if !report.isPaper && report.partial != true && browser.showsDelivery {
+                if !report.isPaper && browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
                         configure: configure, disclosure: $deliveryDisclosure)
                     Divider()
@@ -116,7 +116,7 @@ struct ReportBrowserView: View {
                         VStack(alignment: .leading, spacing: 20) {
                             if let paper = browser.selectedPaper {
                                 if report.partial == true || (report.isPaper && store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess) {
-                                    Label(report.summary, systemImage: "exclamationmark.circle")
+                                    Label(report.readingSummary, systemImage: "exclamationmark.circle")
                                         .font(.radar(13)).foregroundStyle(.secondary)
                                 }
                                 PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
@@ -212,7 +212,7 @@ struct ReportBrowserView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ReportHeading.title(report: report, topic: store.selectedTopic))
                 .font(.radar(18, bold: true)).fixedSize(horizontal: false, vertical: true)
-            Text(report.summary).font(.radar(13)).foregroundStyle(.secondary)
+            Text(report.readingSummary).font(.radar(13)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let contents = browser.contents {

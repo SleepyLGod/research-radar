@@ -819,9 +819,10 @@ public final class AppStore {
                 throw EmailDeliveryActionError.blocked("email_confirmation_changed")
             }
             lastErrorCode = nil
-            await retryDelivery(report: confirmation.report, channel: .email,
+            await enqueueDelivery(report: confirmation.report, channel: .email,
                 allowResend: confirmation.allowResend,
-                acknowledgeUnknownOutcome: confirmation.acknowledgeUnknownOutcome)
+                acknowledgeUnknownOutcome: confirmation.acknowledgeUnknownOutcome,
+                confirmedPartialEmail: confirmation.report.canEmailPartial)
         } catch let error as EmailDeliveryActionError { lastErrorCode = error.code }
         catch { lastErrorCode = "delivery_retry_blocked" }
     }
@@ -952,16 +953,26 @@ public final class AppStore {
         allowResend: Bool,
         acknowledgeUnknownOutcome: Bool
     ) async {
+        await enqueueDelivery(report: report, channel: channel, allowResend: allowResend,
+            acknowledgeUnknownOutcome: acknowledgeUnknownOutcome, confirmedPartialEmail: false)
+    }
+
+    private func enqueueDelivery(
+        report: ReportRecordV1, channel: DeliveryChannel, allowResend: Bool,
+        acknowledgeUnknownOutcome: Bool, confirmedPartialEmail: Bool
+    ) async {
         guard !isShuttingDown, !requiresReconciliation else { lastErrorCode = "app_stopping"; return }
         admissionCount += 1
         defer { admissionCount -= 1 }
-        guard report.canDeliver else { lastErrorCode = "delivery_retry_blocked"; return }
+        guard report.admitsDelivery(channel: channel, confirmedPartialEmail: confirmedPartialEmail)
+        else { lastErrorCode = "delivery_retry_blocked"; return }
         do {
             _ = try await queue.enqueueDelivery(
                 runDirectory: URL(fileURLWithPath: report.runDirectory),
                 topicID: report.topicID, reportDate: report.reportDate,
                 channel: channel, trigger: .retry, allowResend: allowResend,
-                acknowledgeUnknownOutcome: acknowledgeUnknownOutcome
+                acknowledgeUnknownOutcome: acknowledgeUnknownOutcome,
+                confirmedPartialEmail: confirmedPartialEmail
             )
             await executePendingJobs()
         } catch {

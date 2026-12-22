@@ -1130,7 +1130,7 @@ def _write_partial_daily(
     run_dir: Path, manifest: RunManifest, preview: ArticleDraft, notices: list[str],
 ) -> None:
     """Save the reviewed subset without a publishing draft or source-history update."""
-    note = f"部分完成，仅供本地阅读，不可投递。{'；'.join(notices)}"
+    note = f"部分完成。{'；'.join(notices)}"
     draft = replace(preview, lede=note, digest=note[:120],
                     metadata={**preview.metadata, "partial": True})
     write_text(run_dir / "local_review_preview.html", render_wechat_html(draft))

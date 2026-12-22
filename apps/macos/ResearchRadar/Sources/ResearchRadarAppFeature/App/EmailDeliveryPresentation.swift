@@ -1,6 +1,14 @@
 import Foundation
 import ResearchRadarCore
 
+extension ReportRecordV1 {
+    var readingSummary: String {
+        let legacy = "部分完成，仅供本地阅读，不可投递。"
+        guard canEmailPartial, summary.hasPrefix(legacy) else { return summary }
+        return "部分完成。" + summary.dropFirst(legacy.count)
+    }
+}
+
 enum EmailDeliveryActionError: Error, Equatable {
     case blocked(String)
     var code: String { switch self { case .blocked(let code): code } }
@@ -41,7 +49,7 @@ struct EmailDeliveryPresentation {
             : previouslySent ? "email.resend" : state == .failed ? "email.retry" : "email.send"
         lastErrorCode = delivery?.error?.code
         completedAt = delivery?.completedAt
-        if !report.canDeliver {
+        if !report.canDeliver && !report.canEmailPartial {
             blockedReason = "email.no_public_report"
         } else if !settings.enabled || settings.smtpHost.isEmpty || settings.username.isEmpty
             || settings.passwordSecret.isEmpty || settings.fromAddress.isEmpty || settings.toAddress.isEmpty

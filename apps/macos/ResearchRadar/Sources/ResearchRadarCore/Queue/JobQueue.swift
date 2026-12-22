@@ -102,7 +102,8 @@ public actor JobQueue {
         channel: DeliveryChannel,
         trigger: JobTrigger = .retry,
         allowResend: Bool = false,
-        acknowledgeUnknownOutcome: Bool = false
+        acknowledgeUnknownOutcome: Bool = false,
+        confirmedPartialEmail: Bool = false
     ) throws -> EnqueueResult {
         if let existing = activeJob(
             kind: .delivery,
@@ -134,6 +135,7 @@ public actor JobQueue {
             trigger: trigger,
             allowResend: allowResend,
             acknowledgeUnknownOutcome: acknowledgeUnknownOutcome,
+            confirmedPartialEmail: confirmedPartialEmail,
             attemptCount: (attempts.max() ?? 0) + 1,
             jobDirectory: jobsRoot.appending(path: id.uuidString.lowercased()).path,
             runDirectory: runDirectory.path,

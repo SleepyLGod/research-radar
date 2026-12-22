@@ -6,6 +6,32 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### v0.9 · in review, not released
+
+- **A · Writing and evidence:** lead with the main comparison and its limits.
+  Distinguish measurements after a dash, signed values and ranges from model IDs.
+  Matching digits locate evidence; the verifier still checks meaning and direction.
+- **B · Daily sources and synthesis:** complete and partial research briefs now use
+  the same source list. Keep selected papers, deduplicate other versions and filter
+  weak topic matches. The topic prompt asks how papers complement or challenge
+  one another without requiring a second citation for a standalone finding.
+- **C · Tables:** replayed six PDFs offline. SemMV Table 4 kept all eight values
+  under the correct metrics. JEVDB and Larch still rely on text evidence where
+  columns cannot be bound reliably.
+- **D · Email:** an eligible partial daily report can be emailed only after explicit
+  confirmation in the App. The subject marks it as partial and the opening retains
+  the gaps. No automatic delivery, WeChat draft or source-history advance for these
+  reports. Single-paper readings remain local.
+
+**Acceptance:** the released v0.8.0 App produced a partial daily report in an isolated
+workspace and updated the topic synthesis from three papers to five. A separate v0.9
+rewrite using saved facts passed final review for 23/23 JEVDB and 26/26 Larch paragraphs.
+Those counts describe the new prose, not coverage of all experiments.
+
+**Offline checks:** 2,747 Python tests passed. The 453-test Swift suite passed with
+conditional checks; five opt-in frozen integration checks also passed. Delivery used
+test transports only. The locally signed App opened a saved report and its evidence.
+
 ### [v0.8.0 · build 7](releases/v0.8.0.md) · macOS release
 
 **Offline checks:** 2,729 Python tests passed with the frozen fixtures enabled.
@@ -202,14 +228,15 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Next fresh reading:** check whether the opening explains the main comparison,
-   its conditions and limits. Follow a citation back to the original evidence. The
-   final v0.8 edits have not been tested with a fresh end-to-end model run.
+1. **Next normal use:** check a fresh v0.9 daily report and topic update. Verify
+   that the source list retains useful papers and that `topic-knowledge:12` explains
+   what the evidence changes rather than listing summaries. No live v0.9 topic
+   update or partial email send has been verified.
 2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
 3. **Outstanding manual checks disclosed for v0.8.0:** verify physical input, focus return,
    VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
-   Personal workspace upgrades and a fresh daily run on the release build remain unverified.
+   Personal workspace upgrades remain unverified.
 
 ## Papers: Explore
 

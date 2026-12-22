@@ -323,29 +323,18 @@ def _draft_figures(draft: ArticleDraft) -> list[dict[str, Any]]:
 
 
 def _explanation_labels(language: str) -> list[tuple[str, str]]:
-    if language == "zh":
-        return [
-            ("opening_context", "背景知识速读"),
-            ("core_thesis", "核心判断"),
-            ("problem_walkthrough", "问题与动机"),
-            ("solution_walkthrough", "方法与机制"),
-            ("experiment_interpretation", "实验与评估"),
-            ("related_work_context", "相关工作"),
-            ("limitations_discussion", "局限与未来工作"),
-            ("plain_language_story", "通俗解释"),
-            ("reader_takeaway", "读完可以记住什么"),
-        ]
-    return [
-        ("opening_context", "Opening context"),
-        ("core_thesis", "Core thesis"),
-        ("problem_walkthrough", "Problem and motivation"),
-        ("solution_walkthrough", "Solution mechanism"),
-        ("experiment_interpretation", "Experiments"),
-        ("related_work_context", "Related work"),
-        ("limitations_discussion", "Limitations"),
-        ("plain_language_story", "Plain-language explanation"),
-        ("reader_takeaway", "What to remember"),
+    labels = [
+        ("core_thesis", "核心判断", "Core thesis"),
+        ("opening_context", "背景知识速读", "Opening context"),
+        ("experiment_interpretation", "实验与结果", "Experiments and results"),
+        ("limitations_discussion", "局限与未来工作", "Limitations"),
+        ("problem_walkthrough", "问题与动机", "Problem and motivation"),
+        ("solution_walkthrough", "方法与机制", "Solution mechanism"),
+        ("related_work_context", "相关工作", "Related work"),
+        ("plain_language_story", "通俗解释", "Plain-language explanation"),
+        ("reader_takeaway", "读完可以记住什么", "What to remember"),
     ]
+    return [(key, zh if language == "zh" else en) for key, zh, en in labels]
 
 
 def _public_http_url(value: object) -> str:

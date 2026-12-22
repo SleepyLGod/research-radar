@@ -21,6 +21,7 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
     public let trigger: JobTrigger
     public let allowResend: Bool
     public let acknowledgeUnknownOutcome: Bool
+    public let confirmedPartialEmail: Bool?
     public let organization: OrganizationJobScopeV1?
     public var state: JobState
     public var stage: EngineStage?
@@ -44,6 +45,7 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
         trigger: JobTrigger,
         allowResend: Bool = false,
         acknowledgeUnknownOutcome: Bool = false,
+        confirmedPartialEmail: Bool = false,
         state: JobState = .pending,
         stage: EngineStage? = nil,
         attemptCount: Int = 1,
@@ -82,6 +84,7 @@ public struct JobRecordV1: Codable, Equatable, Identifiable, Sendable {
         self.trigger = trigger
         self.allowResend = allowResend
         self.acknowledgeUnknownOutcome = acknowledgeUnknownOutcome
+        self.confirmedPartialEmail = confirmedPartialEmail ? true : nil
         self.organization = organization.map(OrganizationJobScopeV1.init(payload:))
         self.state = state
         self.stage = stage
