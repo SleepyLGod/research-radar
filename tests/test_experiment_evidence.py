@@ -46,7 +46,12 @@ def claim(text: str, quote: str) -> Claim:
     ("text", "quote"),
     [
         ("The paper reports a 23.8 percentage-point improvement.", "+23.8pp improvement."),
-        ("The paper reports a 14.9 percentage-point regression.", "Regression: −14.9pp."),
+        ("Latency was 320.6 seconds.", "Latency by tier—320.6s, 727.8s, and 2,616s."),
+        ("Latency was 320.6 seconds.", "Latency for GPT-4.1—320.6s."),
+        ("Queries used 2 to 10 predicates.", "Queries used 2–10 predicates."),
+        ("Token savings were 10–19%.", "Token savings were 10%–19%."),
+        ("The change was -3.5%.", "The measured change was −3.5%."),
+        ("The change was -3.5%.", "Measured change−3.5%."),
         ("The simulation used 170 facts over 30 days.", "Setup.170 facts over 30 days."),
         ("The hot group had a 6.7× strength difference.", "The hot group had a6.7×difference."),
         ("The mean reliability was 0.96.", "The mean reliability was 0 .96."),
@@ -64,6 +69,11 @@ def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, 
     ("text", "quote"),
     [
         ("The score was 23.8%.", "The score was 238%."),
+        ("Overhead fell 54–62×.", "Overhead fell 54–61×."),
+        ("The change was -3.5%.", "The measured change was 3.5%."),
+        ("Measured change−3.5%.", "Measured change−4.5%."),
+        ("The score was 4.1.", "The baseline was GPT-4.1."),
+        ("The change was -3.5.", "See Appendix a-3.5."),
         ("The score was 23.8%.", "The score was 23.8pp."),
         ("The simulation used 170 facts.", "The simulation used 1700 facts."),
         ("The mean was 0.96.", "The mean was 0 .69."),
@@ -79,6 +89,7 @@ def test_numeric_anchor_still_rejects_changed_values_and_percent_scale(
 
 
 @pytest.mark.parametrize(("text", "quote"), [
+    ("The paper reports a 14.9 percentage-point regression.", "Regression: −14.9pp."),
     ("AWM performs best at 64K with 53.1 percent.", "AWM performs best at 64K with53.1."),
     ("LoCoMo question accuracy was 93.83% for In-context.",
      "Table19: Accuracy and evidence Hit@𝑘are percentages; MRR lies in[0,1].\n"

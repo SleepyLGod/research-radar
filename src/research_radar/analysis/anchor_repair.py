@@ -756,8 +756,12 @@ def _numeric_anchor_failure(
         # A section number can neither supply nor disprove a measurement.
         return parameters | set(_numbers(_SECTION_REFERENCE.sub(" ", text)))
 
-    missing = tokens(claim_text) - tokens(anchor_text)
+    anchored = tokens(anchor_text)
+    missing = tokens(claim_text) - anchored
     if missing:
+        # Prose can express a negative change in words. Only the Verifier can check direction.
+        if missing <= {n[1:] for n in anchored if n.startswith("-")}:
+            return _AnchorIssue("numeric direction requires semantic review", True)
         # A hyphenated identifier is not a measurement. Only defer when the same
         # name and version occur together in the assertion and its cited text.
         versions = {
@@ -1106,20 +1110,22 @@ def _numbers(text: str) -> list[str]:
     # A spaced comma after a K/k assignment separates the next quantity, not its digits.
     text = re.sub(r"(\bk[ \t]*=[ \t]*\d+),[ \t]+(?=\d)", r"\1; ", text, flags=re.IGNORECASE)
     # Consume whole decimals before checking boundaries: a unit must not turn 23.8pp into 23.
-    number = r"\d+(?:,[ \t]*\d{3}(?!\d))*(?:[ \t]*\.[ \t]*\d+)?(?:[eE][+-]?\d+)?"
-    # Only an explicit two-ended percentage range shares its final percent sign.
-    text = re.sub(rf"(?<![\w@.])({number})[ \t]*(?:[-−–—]|to)[ \t]*({number})[ \t]*%",
-                  r"\1% to \2%", text, flags=re.IGNORECASE)
-    pattern = rf"{number}(?:[ \t]*%)?"
+    magnitude = r"\d+(?:,[ \t]*\d{3}(?!\d))*(?:[ \t]*\.[ \t]*\d+)?(?:[eE][+-]?\d+)?(?:[ \t]*%)?"
+    number = rf"[-−]?{magnitude}"
+    # Read both endpoints together so a trailing percent applies to both. A sign
+    # attached to a separate value (e.g. two table cells "3 -2") is not a range.
+    separator = r"(?:[ \t]*(?:[–—]|(?i:to))[ \t]*|[-−]|[ \t]+[-−][ \t]+)"
+    # Consume identifier digits separately so "GPT-4.1—320s" retains only 320.
+    # PDF text can join the article "a" to a quantity ("a6.7× difference").
+    identifier = rf"(?<=[\w@‑–-])(?<!\ba(?=\d))-?{magnitude}"
+    pattern = rf"{identifier}|(?:({number}){separator})?({number})"
     for match in re.finditer(pattern, text):
-        before = text[match.start() - 1] if match.start() else ""
-        article = (
-            before == "a" and match.start() >= 2
-            and not text[match.start() - 2].isalnum()
-        )
-        if before and (before.isalnum() or before in "_@-‑–—") and not article:
-            continue
-        numbers.append(re.sub(r"[ \t,]", "", match.group()))
+        start, end = match.groups()
+        if start and end.endswith("%") and not start.endswith("%"):
+            start += "%"
+        for value in (start, end):
+            if value:
+                numbers.append(re.sub(r"[ \t,]", "", value).replace("−", "-"))
     return numbers
 
 

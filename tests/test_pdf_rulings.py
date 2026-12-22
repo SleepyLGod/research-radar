@@ -31,16 +31,36 @@ def _table(tmp_path: Path, drawing: str, words: list[PdfTextWord], text: str) ->
 
 
 def test_right_aligned_table_keeps_wide_labels_in_their_own_columns(tmp_path: Path) -> None:
-    words = [_word("Method", 35, 20), _word("Drift", 93, 20, 14),
+    words = [_word("Method", 35, 20), _word("name", 54, 20), _word("Drift", 93, 20, 14),
              _word("Other-opt", 119, 20, 34), _word("Off-pool", 154, 20, 32)]
     for y, name, drift, other in [(40, "First", "202", "4"), (60, "Second", "207", "8")]:
         words.extend([_word(name, 35, y), _word(drift, 94, y, 12),
                       _word(other, 134, y, 4), _word("32", 166, y, 8)])
     words.append(_word("Table 1: Counts", 100, 80, 100))
-    grid, = _table(tmp_path, "", words, "Method Drift Other-opt Off-pool\nFirst 202 4 32\n"
+    grid, = _table(tmp_path, "", words, "Method name Drift Other-opt Off-pool\nFirst 202 4 32\n"
                    "Second 207 8 32\nTable 1: Counts").metadata["table_evidence"]
     assert [(c["column_headers"], c["value"]) for c in grid["cells"][:3]] == [
         (["Drift"], "202"), (["Other-opt"], "4"), (["Off-pool"], "32")]
+
+
+@pytest.mark.parametrize("shift", [0, 2])
+def test_multiword_metrics_need_unambiguous_column_edges(tmp_path: Path, shift: int) -> None:
+    # A stub-only line separates the metrics from the first row of values.
+    words = [_word("System", 30, 20), _word("LLM", 69, 20, 14),
+             _word("calls", 85, 20, 14), _word("(K)", 97, 20, 6),
+             _word("Latency", 123, 20, 28), _word("(s)", 143, 20, 6),
+             _word("Group", 30, 32), _word("Table 1: Cost", 100, 80, 100)]
+    for y, name, calls, seconds in [(44, "A", "466", "60.94"), (56, "B", "279", "38.92")]:
+        words.extend([_word(name, 40, y), _word(calls, 94, y, 12),
+                      _word(seconds, 138 + (shift if name == "B" else 0), y)])
+    text = "System LLM calls (K) Latency (s)\nGroup\nA 466 60.94\nB 279 38.92\nTable 1: Cost"
+    grid, = _table(tmp_path, "", words, text).metadata["table_evidence"]
+    if shift:
+        assert grid["binding"] == "unresolved" and not grid["cells"]
+    else:
+        assert [(c["column_headers"], c["value"]) for c in grid["cells"]] == [
+            (["LLM calls (K)"], "466"), (["Latency (s)"], "60.94"),
+            (["LLM calls (K)"], "279"), (["Latency (s)"], "38.92")]
 
 
 @pytest.mark.parametrize("joined", [True, False])
