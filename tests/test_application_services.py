@@ -261,7 +261,9 @@ def test_email_application_delegates_to_existing_publisher(monkeypatch, tmp_path
 
     assert result is sentinel
     assert captured["run_dir"] == tmp_path
-    assert captured["kwargs"] == {"dry_run": True, "allow_resend": False}
+    assert captured["kwargs"] == {
+        "dry_run": True, "allow_resend": False, "confirmed_partial_email": False,
+    }
 
 
 def _write_minimal_article_draft(tmp_path: Path) -> Path:

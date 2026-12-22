@@ -488,6 +488,7 @@ def handle_retry_delivery(
             EmailDeliveryOptions(
                 run_dir=payload.run_dir,
                 allow_resend=payload.allow_resend,
+                confirmed_partial_email=payload.confirmed_partial_email,
             ),
             config.research.email,
             manager,

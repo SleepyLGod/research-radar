@@ -5,13 +5,13 @@ from __future__ import annotations
 import smtplib
 import ssl
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
 
-from research_radar.compose.draft_io import load_publication_draft
+from research_radar.compose.draft_io import load_article_draft, load_publication_draft
 from research_radar.compose.email import (
     EmailAsset,
     prepare_email_assets,
@@ -20,6 +20,7 @@ from research_radar.compose.email import (
 )
 from research_radar.config import EmailPublishConfig
 from research_radar.exceptions import PublishError, ResearchRadarError
+from research_radar.models import ArticleDraft
 from research_radar.security.redaction import redact_text
 from research_radar.security.secrets import SecretManager
 from research_radar.storage.files import read_json, write_json, write_text
@@ -36,6 +37,26 @@ class EmailPublishResult:
     sent_at: str | None = None
 
 
+def _email_draft(run_dir: Path, confirmed_partial_email: bool) -> ArticleDraft:
+    if not confirmed_partial_email:
+        draft = load_publication_draft(run_dir)
+        if draft.metadata.get("partial"):
+            raise PublishError("Partial reports require explicit email confirmation.")
+        return draft
+
+    # A confirmed preview must never fall through to a different publication draft.
+    draft = load_article_draft(run_dir / "local_review_preview.json")
+    meta = draft.metadata
+    if (meta.get("draft_type") != "daily_long_form" or meta.get("partial") is not True
+            or not meta.get("deep_read_count") or not draft.claims
+            or not all(claim.is_publishable() for claim in draft.claims)):
+        raise PublishError("Expected a reviewed partial daily report.")
+    prefix = "【部分完成】" if meta.get("language") == "zh" else "[Partial] "
+    # Older previews include a local-only notice before the actual review gaps.
+    return replace(draft, title=prefix + draft.title,
+                   lede=draft.lede.removeprefix("部分完成，仅供本地阅读，不可投递。"))
+
+
 def publish_email_run(
     run_dir: Path,
     settings: EmailPublishConfig,
@@ -43,12 +64,13 @@ def publish_email_run(
     *,
     dry_run: bool = False,
     allow_resend: bool = False,
+    confirmed_partial_email: bool = False,
 ) -> EmailPublishResult:
     """Prepare and optionally send one evidence-gated daily report by email."""
 
     try:
         _validate_settings(settings)
-        draft = load_publication_draft(run_dir)
+        draft = _email_draft(run_dir, confirmed_partial_email)
         assets = prepare_email_assets(draft, run_dir)
         preview_sources = {asset.raw_source: asset.preview_source for asset in assets}
         cid_sources = {asset.raw_source: f"cid:{asset.content_id}" for asset in assets}

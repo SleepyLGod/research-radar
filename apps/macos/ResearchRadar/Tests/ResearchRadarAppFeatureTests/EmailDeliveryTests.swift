@@ -46,6 +46,33 @@ actor EmailRunner: EngineProcessRunning {
 
 @MainActor
 @Suite struct EmailDeliveryTests {
+    @Test func partialDailyNeedsItsOwnEmailConfirmation() async throws {
+        let fixture = try EmailFixture(partial: true)
+        defer { fixture.cleanup() }
+        let runner = EmailRunner()
+        let store = fixture.store(runner)
+        let report = fixture.report
+        #expect(!report.canDeliver && report.canEmailPartial)
+        #expect(!report.admitsDelivery(channel: .wechat, confirmedPartialEmail: true))
+        #expect(report.readingSummary == "部分完成。实验比较依据不足")
+        let confirmation = try store.prepareEmailDelivery(reportID: report.id)
+        for language in [AppLanguagePreference.english, .simplifiedChinese] {
+            let view = EmailSendConfirmationView(confirmation: confirmation,
+                localization: LocalizationStore(preference: language), cancel: {}, send: {})
+            try await snapshot(view, name: "partial-\(language.rawValue)",
+                width: 460, dark: language == .english)
+        }
+        #expect(await runner.payloads.isEmpty)
+        await store.sendEmail(confirmation)
+        let payloads = await runner.payloads
+        #expect(payloads.count == 1 && payloads.first?.confirmedPartialEmail == true)
+        #expect(store.reports.first?.deliveries.map(\.state) == [.sent])
+        #expect(store.reports.first?.canDeliver == false)
+        await store.sendEmail(confirmation)
+        #expect(store.lastErrorCode == "email_confirmation_changed")
+        #expect(await runner.payloads.count == 1)
+    }
+
     @Test func recoveryConfirmsSavedDeliveryBeforeCheckingResearchReadiness() async throws {
         let fixture = try EmailFixture()
         defer { fixture.cleanup() }
@@ -358,14 +385,14 @@ private struct EmailFixture {
     let configuration: AppConfigurationV1
     let report: ReportRecordV1
 
-    init() throws {
+    init(partial: Bool = false) throws {
         root = FileManager.default.temporaryDirectory.appending(path: "email-entry-\(UUID().uuidString)")
             .resolvingSymlinksInPath()
         let run = root.appending(path: "workspace/runs/offline")
         try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-        let html = run.appending(path: "wechat.html")
-        let draft = run.appending(path: "article_draft.json")
+        let html = run.appending(path: partial ? "local_review_preview.html" : "wechat.html")
+        let draft = run.appending(path: partial ? "local_review_preview.json" : "article_draft.json")
         try Data("<meta charset='utf-8'><p>离线报告 Offline report</p>".utf8).write(to: html)
         try Data("{\"topic_id\":\"memory\"}".utf8).write(to: draft)
         var config = AppConfigurationDefaults.make(workspaceRoot: root.appending(path: "workspace"), codexExecutable: nil)
@@ -375,9 +402,11 @@ private struct EmailFixture {
             fromAddress: "sender@example.invalid", toAddress: "reader@example.invalid")
         configuration = config
         report = ReportRecordV1(topicID: "memory", reportDate: "2026-10-20", runDirectory: run.path,
-            articleDraftPath: draft.path, reportHTMLPath: html.path, title: "Offline report", summary: "",
+            articleDraftPath: draft.path, reportHTMLPath: html.path, title: "Offline report",
+            summary: partial ? "部分完成，仅供本地阅读，不可投递。实验比较依据不足" : "",
             sourceCount: 1, deepReadCount: 1, publishableClaimCount: 1,
-            deliveries: [.init(channel: .wechat, state: .created)], createdAt: Date())
+            deliveries: partial ? [] : [.init(channel: .wechat, state: .created)], createdAt: Date(),
+            kind: .daily, partial: partial)
         let disk = AtomicJSONStore(root: root)
         try disk.write(config, to: "config/app-config.json")
         try disk.write(ReportIndexV1(reports: [report]), to: "state/report-index.json")

@@ -35,6 +35,11 @@ public struct ReportRecordV1: Codable, Equatable, Identifiable, Sendable {
     public let kind: Kind?
     public var isPaper: Bool { kind == .paper }
     public var canDeliver: Bool { !isPaper && partial != true && isEffectiveDeepReport }
+    public var canEmailPartial: Bool { kind == .daily && partial == true && isEffectiveDeepReport }
+
+    public func admitsDelivery(channel: DeliveryChannel, confirmedPartialEmail: Bool) -> Bool {
+        confirmedPartialEmail ? channel == .email && canEmailPartial : canDeliver
+    }
     public let researchOutcome: ResearchOutcomeV1?
     public var isEffectiveDeepReport: Bool {
         ResearchOutcomeV1.admitsDelivery(deepReadCount: deepReadCount,

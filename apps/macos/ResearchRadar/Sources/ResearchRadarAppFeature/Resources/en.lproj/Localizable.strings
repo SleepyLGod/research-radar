@@ -366,6 +366,7 @@
 "email.configure_first" = "Enable email and save SMTP settings in Settings first.";
 "email.busy" = "Wait for the current task to finish before sending.";
 "email.confirm_title" = "Send this report?";
+"email.partial_warning" = "This daily report is incomplete. Unverified findings were omitted. The email will note the gaps. Check the recipient before sending.";
 "email.confirm_detail" = "This sends the existing report using your saved SMTP settings. It does not run research again.";
 "email.unknown_warning" = "An earlier send could not be confirmed. Check your inbox first; sending again may create a duplicate.";
 "email.resend_warning" = "This report has already been sent successfully. Continuing sends another copy.";

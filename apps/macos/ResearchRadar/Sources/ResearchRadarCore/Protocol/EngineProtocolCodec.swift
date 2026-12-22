@@ -94,6 +94,13 @@ public enum EngineProtocolCodec {
         let command = try requireEnum(EngineCommand.self, object["command"])
         let payload = try requireObject(object["payload"])
         var expectedKeys = payloadKeys[command]!
+        if command == .retryDelivery, payload["channel"] as? String == "email",
+           let confirmation = payload["confirmed_partial_email"] {
+            guard let flag = confirmation as? NSNumber, isJSONBoolean(flag) else {
+                throw EngineProtocolError.invalidValue
+            }
+            expectedKeys.insert("confirmed_partial_email")
+        }
         if command == .readPaperLedger, payload["paper_url"] != nil { expectedKeys.insert("paper_url") }
         if command == .readTopicKnowledge, payload["reports"] != nil { expectedKeys.insert("reports") }
         if command == .readTopicKnowledge, let id = payload["study_id"] {

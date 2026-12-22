@@ -83,7 +83,12 @@ struct EmailSendConfirmationView: View {
             LabeledContent(localization.text("label.to")) {
                 Text(confirmation.settings.toAddress).textSelection(.enabled)
             }
-            Text(localization.text("email.confirm_detail")).foregroundStyle(.secondary)
+            if confirmation.report.canEmailPartial {
+                Label(localization.text("email.partial_warning"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(localization.text("email.confirm_detail")).foregroundStyle(.secondary)
+            }
             if confirmation.acknowledgeUnknownOutcome {
                 Label(localization.text("email.unknown_warning"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)

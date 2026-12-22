@@ -16,8 +16,10 @@ struct ReportDeliveryView: View {
     var body: some View {
         DisclosureGroup(isExpanded: $disclosure.isExpanded) {
             VStack(spacing: 0) {
-                ReportWeChatView(store: store, report: report, localization: localization, configure: configure)
-                Divider()
+                if report.partial != true {
+                    ReportWeChatView(store: store, report: report, localization: localization, configure: configure)
+                    Divider()
+                }
                 ReportEmailView(store: store, report: report, localization: localization, configure: configure)
             }
         } label: {
@@ -25,7 +27,7 @@ struct ReportDeliveryView: View {
                 Text(localization.text("delivery.section"))
                     .font(.radar(13, bold: true))
                 Spacer(minLength: 8)
-                channelStatus(.wechat, state: snapshot.wechat)
+                if report.partial != true { channelStatus(.wechat, state: snapshot.wechat) }
                 channelStatus(.email, state: snapshot.email)
             }
         }

@@ -146,17 +146,20 @@ public struct RetryDeliveryPayloadV1: Codable, Equatable, Sendable {
     public let channel: DeliveryChannel
     public let allowResend: Bool
     public let acknowledgeUnknownOutcome: Bool
+    public let confirmedPartialEmail: Bool?
 
     public init(
         runDirectory: String,
         channel: DeliveryChannel,
         allowResend: Bool,
-        acknowledgeUnknownOutcome: Bool
+        acknowledgeUnknownOutcome: Bool,
+        confirmedPartialEmail: Bool? = nil
     ) {
         self.runDirectory = runDirectory
         self.channel = channel
         self.allowResend = allowResend
         self.acknowledgeUnknownOutcome = acknowledgeUnknownOutcome
+        self.confirmedPartialEmail = confirmedPartialEmail
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -164,6 +167,7 @@ public struct RetryDeliveryPayloadV1: Codable, Equatable, Sendable {
         case channel
         case allowResend = "allow_resend"
         case acknowledgeUnknownOutcome = "acknowledge_unknown_outcome"
+        case confirmedPartialEmail = "confirmed_partial_email"
     }
 }
 

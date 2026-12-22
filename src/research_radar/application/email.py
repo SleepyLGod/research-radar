@@ -17,6 +17,7 @@ class EmailDeliveryOptions:
     run_dir: Path
     dry_run: bool = False
     allow_resend: bool = False
+    confirmed_partial_email: bool = False
 
 
 def publish_email_application(
@@ -32,4 +33,5 @@ def publish_email_application(
         secret_manager,
         dry_run=options.dry_run,
         allow_resend=options.allow_resend,
+        confirmed_partial_email=options.confirmed_partial_email,
     )
