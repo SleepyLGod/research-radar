@@ -17,7 +17,7 @@ from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
 _CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 8
+_TABLE_EVIDENCE_VERSION = 9
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -75,6 +75,18 @@ def _data(words: list[PdfTextWord]) -> tuple[list[PdfTextWord], list[PdfTextWord
     return words[:first], tail
 
 
+def _chunks(line: list[PdfTextWord]) -> list[list[PdfTextWord]]:
+    """Separate runs of words divided by a wide blank gutter."""
+    chunks: list[list[PdfTextWord]] = [[]]
+    for word in line:
+        if chunks[-1] and word.x_min - chunks[-1][-1].x_max > max(
+            15, (word.y_max - word.y_min) * 1.5,
+        ):
+            chunks.append([])
+        chunks[-1].append(word)
+    return chunks
+
+
 def positioned_tables(
     page: PdfPageBbox, *, physical_page: int, rulings: PageRulings | None = None,
 ) -> list[dict]:
@@ -85,14 +97,7 @@ def positioned_tables(
     # A line crossing the page gutter is not one table row or one caption.
     regions: dict[tuple[float, float], set[str]] = {}
     for line in lines:
-        chunks: list[list[PdfTextWord]] = [[]]
-        for word in line:
-            if chunks[-1] and word.x_min - chunks[-1][-1].x_max > max(
-                15, (word.y_max - word.y_min) * 1.5,
-            ):
-                chunks.append([])
-            chunks[-1].append(word)
-        for chunk in chunks:
+        for chunk in _chunks(line):
             match = _CAPTION.match(_text(chunk))
             if not match:
                 continue
@@ -253,8 +258,8 @@ def _bind_grid(
                for c in range(count)]
     if any(b <= a for a, b in zip(centers, centers[1:], strict=False)):
         return record
+    label_right = max(w.x_max for labels, _ in rows for w in labels)
     if count == 1:
-        label_right = max(w.x_max for labels, _ in rows for w in labels)
         value_left = min(values[0].x_min for _, values in rows)
         if value_left <= label_right:
             return {**record, "reason": "overlapping attribute and value columns"}
@@ -303,20 +308,28 @@ def _bind_grid(
     spans = _header_spans([lines[i] for i in header_indices], centers, rulings, bands)
     if spans is None:
         return {**record, "reason": "ambiguous column groups"}
-    # Wide leaf labels can cross their neighbours' midpoints. Prefer an exact
-    # right edge only when the entire header and every data row agree.
-    if header_indices and counts == {count}:
-        labels = lines[header_indices[-1]][-count:]
-        if len(labels) == count and all(
-            abs(label.x_max - values[c].x_max) < 0.05
-            for c, label in enumerate(labels) for _, values in rows
-        ):
-            spans.update({word: range(c, c + 1) for c, word in enumerate(labels)})
+    # A stub-only group name may follow the metrics. For right-aligned tables
+    # bind whole labels, not just their final words, to the printed right edges.
+    leaf = next((i for i in reversed(header_indices) if lines[i][-1].x_max > cuts[0]), None)
+    if leaf is not None and counts == {count}:
+        edges = [label_right, *(w.x_max for w in rows[0][1])]
+        labels = [[w for w in lines[leaf] if edges[c] <= w.x_min < edges[c + 1]]
+                  for c in range(count)]
+        # A stub heading can extend past every row name. Do not pull its
+        # trailing words across the gutter into the first metric.
+        labels[0] = _chunks(labels[0])[-1]
+        if all(label and abs(label[-1].x_max - values[c].x_max) < 0.05
+               for c, label in enumerate(labels) for _, values in rows):
+            spans.update({w: range(c, c + 1) for c, label in enumerate(labels) for w in label})
     for i in header_indices:
+        previous = []
         for c in range(count):
             words = [w for w in lines[i] if (c in spans[w] if w in spans else
                      min(w.x_max, cuts[c + 1]) - max(w.x_min, cuts[c])
                      >= (w.x_max - w.x_min) * 0.15)]
+            if i == leaf and any(w in previous and w not in spans for w in words):
+                return {**record, "reason": "missing or ambiguous column headers"}
+            previous = words
             if words:
                 columns[c].append(_text(words))
                 header_boxes[c].append({"text": _text(words), "box": _box(words)})
