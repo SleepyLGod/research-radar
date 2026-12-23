@@ -1573,7 +1573,7 @@ def test_daily_public_sources_are_curated_without_changing_audit(
         deep_reader=provider,
         verifier=supporting_verifier(),
         deep_model="fake-analyst",
-        deep_limit=1,
+        deep_limit=2,
     )
 
     sources = read_jsonl(run_dir / "sources.jsonl")
@@ -1586,7 +1586,7 @@ def test_daily_public_sources_are_curated_without_changing_audit(
         "An LLM-RAG Approach for Healthy Eating",
         "DRAGON: Dynamic RAG Benchmark On News",
     }
-    assert source_selection["selected_sources"][0]["title"] == "RAGChecker"
+    assert [s["title"] for s in source_selection["selected_sources"]] == ["RAGChecker"]
     assert {row["title"] for row in source_selection["ranked_sources"]} == {
         "RAGChecker",
         "An LLM-RAG Approach for Healthy Eating",

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
+from research_radar.config import TopicConfig
+from research_radar.discovery.relevance import score_source
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.source_history import source_family_key
 
@@ -30,6 +32,22 @@ def source_centrality_score(candidate: SourceCandidate) -> float:
     """Return the deterministic centrality score attached to a source."""
 
     return float(candidate.metadata.get("source_centrality", {}).get("score", 0.0))
+
+
+def paper_on_topic(source: SourceCandidate, topic: TopicConfig) -> bool:
+    """Require more than scattered query words in an abstract, including for alternates."""
+    if topic.source_intent != RESEARCH_BRIEF or source.source_type != SourceType.PAPER:
+        return True
+    if source_centrality_score(source) >= RESEARCH_BRIEF_LOW_CENTRALITY_FLOOR:
+        return True
+    if source.metadata.get("source_centrality", {}).get("negative_signals"):
+        return False
+    relevance = source.metadata["relevance"]
+    if (relevance.get("matched_phrases") or relevance.get("required_phrase_matches")
+            or relevance.get("concept_gate", {}).get("passed")):
+        return True
+    title = score_source(replace(source, summary=""), topic)
+    return title.metadata["relevance"]["status"] == "relevant"
 
 
 def select_deep_candidates(
