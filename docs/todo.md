@@ -6,6 +6,24 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### P0 / P1 · after v0.9.0 (unreleased)
+
+- **Codex:** use a temporary working directory and count CLI events on failure.
+  Default to 30 minutes per call without overriding saved timeouts. Provider failures
+  retain input estimates, not response excerpts, and do not trigger format repair.
+- **Selection and review:** apply the same topic check to research-brief papers
+  before deep reading and in the source list. Distinguish numeric lists from grouped
+  digits. A recovered PDF word boundary only permits semantic review. A cited comparison
+  can bring its missing verified setup to review, not unrelated outcomes.
+- **Topic synthesis:** `topic-knowledge:13` groups excerpts by paper and omits a URL
+  only when it is the paper's sole matching source. Offline replay preserved all 746
+  facts, 409 passages and 1,399 evidence links across six papers.
+
+**Targeted live follow-up:** after three timeouts, separate calls on saved inputs
+completed LOTUS reading (465 s), Sema final review (64 s, 32/32 paragraphs including
+the main finding) and six-paper synthesis (254 s). All finished inside the old
+15-minute limit. This does not identify the original cause or validate a new daily run.
+
 ### [v0.9.0 · build 8](releases/v0.9.0.md) · macOS release
 
 - **A · Writing and evidence:** lead with the main comparison and its limits.
@@ -231,10 +249,9 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Next normal use:** check a fresh v0.9 daily report and topic update. Verify
-   that the source list retains useful papers and that `topic-knowledge:12` explains
-   what the evidence changes rather than listing summaries. No live v0.9 topic
-   update or partial email send has been verified.
+1. **Next normal use:** verify a fresh daily run through the topic update. Check
+   which papers enter deep reading and whether the synthesis explains what changed.
+   If a call times out, inspect its event counts. Live partial email remains untested.
 2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
 3. **Outstanding manual checks disclosed for v0.9.0:** verify physical input, focus return,

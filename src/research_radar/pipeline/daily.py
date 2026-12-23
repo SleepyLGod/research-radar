@@ -62,6 +62,7 @@ from research_radar.discovery.source_quality import (
 from research_radar.discovery.source_role import classify_source_role
 from research_radar.discovery.source_selection import (
     annotate_deep_selection_dedupe,
+    paper_on_topic,
     ranked_deep_candidates,
     source_selection_score,
 )
@@ -302,7 +303,8 @@ def run_daily(
             deep_limit=deep_limit,
         )
         deep_candidate_pool = ranked_deep_candidates(
-            [source for source in selection_candidates if is_deep_read_eligible(source)],
+            [source for source in selection_candidates
+             if is_deep_read_eligible(source) and paper_on_topic(source, topic)],
             source_intent=topic.source_intent,
         )
         # Stable sort preserves the existing quality ranking within each group.

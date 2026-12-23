@@ -630,11 +630,10 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
     provider = OfflineProvider()
     result = run(tmp_path, [first, second], provider)
     request = json.loads(provider.messages[1].content)
-    excerpts = request["excerpts"]
     by_version = {p["version"]: p["references"] for p in request["papers"]}
     a, b = by_version["v1"]
     c, = by_version["v2"]
-    assert len(excerpts) == 3
+    assert sum(len(p["excerpts"]) for p in request["papers"]) == 3
     assert a["excerpt_ids"][0] == b["excerpt_ids"][1] != c["excerpt_ids"][0]
     saved = {r["ref_id"]: r for r in result.snapshot["inputs"]["references"]}
     restored_papers = result.snapshot["organization"]["papers"]
@@ -646,7 +645,13 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
             assert full_id not in provider.messages[1].content
             assert paper["paper_key"] == original["paper_key"]
             assert ref["text"] == original["text"]
-            assert [excerpts[key] for key in ref["excerpt_ids"]] == original["evidence"]
+            passages = []
+            for key in ref["excerpt_ids"]:
+                passage = paper["excerpts"][key].copy()
+                if "source_url" not in passage:
+                    passage["source_url"], = paper["source_urls"]
+                passages.append(passage)
+            assert passages == original["evidence"]
             assert original["report_sha256"] not in provider.messages[1].content
     assert not saved
 

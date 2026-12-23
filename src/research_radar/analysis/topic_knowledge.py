@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:12"
+PROMPT_VERSION = "topic-knowledge:13"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -74,8 +74,8 @@ Write for a colleague who hasn't read the papers.
 Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
 
 Evidence selection:
-- Each reference's excerpt_ids point to its original passages in excerpts. Read them
-  with that fact and copy its ref_id exactly, not the excerpt IDs.
+- Read each fact with its paper's excerpts via excerpt_ids. A passage without source_url
+  uses the paper's sole URL. Copy the fact's ref_id exactly, not the excerpt IDs.
 - Cite supplied ref_ids for each factual clause, including the premises of open questions.
   A real ID, a nearby passage or a citation from each paper is not enough: the cited
   material must support the specific statement.
@@ -149,23 +149,27 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
             "source_urls": paper["source_urls"],
             **({"limitations": paper["limitations"]} if "limitations" in paper else {}),
             "references": [],
+            "excerpts": {},
         }
         for paper in materials.papers
     }
     ids: dict[tuple[str, str, str, str], str] = {}
-    excerpts = {}
     for alias, ref in _model_references(materials).items():
+        paper = papers[ref["paper_key"]]
         excerpt_ids = []
         for item in ref["evidence"]:
             key = (ref["paper_key"], item["source_url"], item["location"], item["quote"])
             if key not in ids:
                 ids[key] = f"e{len(ids) + 1}"
-                excerpts[ids[key]] = item
+                passage = item.copy()
+                if paper["source_urls"] == [item["source_url"]]:
+                    del passage["source_url"]
+                paper["excerpts"][ids[key]] = passage
             excerpt_ids.append(ids[key])
-        papers[ref["paper_key"]]["references"].append(
+        paper["references"].append(
             {"ref_id": alias, "text": ref["text"], "excerpt_ids": excerpt_ids}
         )
-    return {"papers": list(papers.values()), "excerpts": excerpts}
+    return {"papers": list(papers.values())}
 
 
 def organization_messages(
