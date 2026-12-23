@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from research_radar.config import TopicConfig
 from research_radar.discovery.relevance import score_source
+from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.source_history import source_family_key
 
@@ -40,14 +41,21 @@ def paper_on_topic(source: SourceCandidate, topic: TopicConfig) -> bool:
         return True
     if source_centrality_score(source) >= RESEARCH_BRIEF_LOW_CENTRALITY_FLOOR:
         return True
-    if source.metadata.get("source_centrality", {}).get("negative_signals"):
-        return False
+    narrowed = source.metadata.get("source_centrality", {}).get("negative_signals")
     relevance = source.metadata["relevance"]
-    if (relevance.get("matched_phrases") or relevance.get("required_phrase_matches")
-            or relevance.get("concept_gate", {}).get("passed")):
+    if not narrowed and (
+        relevance.get("matched_phrases") or relevance.get("required_phrase_matches")
+        or relevance.get("concept_gate", {}).get("passed")
+    ):
         return True
     title = score_source(replace(source, summary=""), topic)
-    return title.metadata["relevance"]["status"] == "relevant"
+    if title.metadata["relevance"]["status"] != "relevant":
+        return False
+    # A domain mentioned only in an example need not narrow the paper's topic.
+    if narrowed:
+        title = score_source_centrality(title, topic)
+        return not title.metadata["source_centrality"]["negative_signals"]
+    return True
 
 
 def select_deep_candidates(
