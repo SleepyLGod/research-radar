@@ -776,12 +776,14 @@ def _numeric_anchor_failure(
         if missing <= percentages:
             return _AnchorIssue("table percentage unit requires semantic review", True)
         if not any(r.table and r.table.get("positioned") for r in resolutions):
-            # Literal PDF blocks can split the unit from the row, or join "with" to a score.
+            # PDF extraction can join a word to a value. Require the word in the claim.
             # These are candidates for semantic review, never a local value/column binding.
             quoted = "\n".join(r.quote or "" for r in resolutions)
             spaced = "\n".join(r.spaced_quote() for r in resolutions)
-            spaced = re.sub(r"\bwith(?=\d)", "with ", spaced)
-            if spaced != quoted and missing <= tokens(spaced):
+            words = set(re.findall(r"\b[a-z]+\b", claim_text.lower()))
+            separated = re.sub(r"\b[A-Za-z]+(?=\d)",
+                lambda m: m[0] + " " if m[0].lower() in words else m[0], spaced)
+            if separated != quoted and missing <= tokens(separated):
                 return _AnchorIssue("PDF number boundary requires semantic review", True)
             if _cited_table_percentages(spaced, missing):
                 return _AnchorIssue("table percentage unit requires semantic review", True)
@@ -1107,10 +1109,10 @@ def _compact_key(text: str) -> str:
 
 def _numbers(text: str) -> list[str]:
     numbers = []
-    # A spaced comma after a K/k assignment separates the next quantity, not its digits.
-    text = re.sub(r"(\bk[ \t]*=[ \t]*\d+),[ \t]+(?=\d)", r"\1; ", text, flags=re.IGNORECASE)
     # Consume whole decimals before checking boundaries: a unit must not turn 23.8pp into 23.
-    magnitude = r"\d+(?:,[ \t]*\d{3}(?!\d))*(?:[ \t]*\.[ \t]*\d+)?(?:[eE][+-]?\d+)?(?:[ \t]*%)?"
+    # A spaced comma separates values unless the next triad is zero-padded (65, 000).
+    integer = r"\d+(?:,(?:\d{3}|[ \t]+0\d{2})(?!\d))*"
+    magnitude = rf"{integer}(?:[ \t]*\.[ \t]*\d+)?(?:[eE][+-]?\d+)?(?:[ \t]*%)?"
     number = rf"[-−]?{magnitude}"
     # Read both endpoints together so a trailing percent applies to both. A sign
     # attached to a separate value (e.g. two table cells "3 -2") is not a range.

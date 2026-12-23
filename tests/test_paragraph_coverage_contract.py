@@ -197,6 +197,31 @@ def test_review_includes_setup_and_complete_table(kind: str, binding: str) -> No
             prose_scope(reading, {"experiment_interpretation": ["setup", "score"]})
 
 
+def test_complete_comparison_can_supply_only_verified_missing_setup() -> None:
+    reading, _ = candidates()
+    ids = ["setup", "mixed", "finding"]
+    result = ExperimentalResult("r1", "Accuracy?", [], "accuracy", [], [], [], ids,
+        [EvidenceAnchor(reading.source_url, "With full context, accuracy exceeded 80%.")],
+        "text", "Results", 1, "text_bound")
+    reading = replace(reading, experimental_results=[result],
+        evaluation_context=EvaluationContext(claim_references={
+            "available_inputs": ["setup", "mixed"], "outcome_measurement": ["mixed"]}),
+        reader_explanation=ReaderExplanation(
+            core_thesis=[ReaderExplanationParagraph("Accuracy exceeded 80%.", ["finding"])],
+            experiment_interpretation=[ReaderExplanationParagraph("Labels came from logs.",
+                                                                  ["mixed"])]))
+    catalog = {"experiment_interpretation": ids}
+    scoped, required = prose_scope(reading, catalog)
+    paragraph, = scoped.reader_explanation.core_thesis
+    assert paragraph.supporting_claim_ids == ["finding", "setup"]
+    assert scoped.reader_explanation.experiment_interpretation == (
+        reading.reader_explanation.experiment_interpretation
+    )
+    assert required == catalog and paragraph.review is None
+    with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+        prose_scope(reading, {"experiment_interpretation": ["mixed", "finding"]})
+
+
 @pytest.mark.parametrize(("status", "covered"), [
     ("supported", ["setup", "gain"]), ("supported", ["gain"]), ("supported", ["setup"]),
     ("needs_review", ["setup", "gain"]),
