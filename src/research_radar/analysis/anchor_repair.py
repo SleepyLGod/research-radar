@@ -757,7 +757,13 @@ def _numeric_anchor_failure(
         return parameters | set(_numbers(_SECTION_REFERENCE.sub(" ", text)))
 
     anchored = tokens(anchor_text)
-    missing = tokens(claim_text) - anchored
+    claimed = tokens(claim_text)
+    # A PDF can insert a space after a thousands separator. If grouping the
+    # digits changes whether the claim matches, neither reading is conclusive.
+    grouped = re.sub(r"(?<=\d),[ \t]+(?=\d{3}(?!\d))", ",", anchor_text)
+    if grouped != anchor_text and (claimed <= anchored) != (claimed <= tokens(grouped)):
+        return _AnchorIssue("PDF number boundary requires semantic review", True)
+    missing = claimed - anchored
     if missing:
         # Prose can express a negative change in words. Only the Verifier can check direction.
         if missing <= {n[1:] for n in anchored if n.startswith("-")}:
@@ -848,6 +854,8 @@ def _retrieval_parameter_text(text: str) -> str:
     )
     # Commas inside an explicit set separate members, not thousands.
     text = _RETRIEVAL_SET.sub(lambda m: m[0].replace(",", " "), text)
+    # A retrieval depth and the following count are separate ("k=3, 600 queries").
+    text = re.sub(r"(\bk[ \t]*=[ \t]*\d+),[ \t]+(?=\d)", r"\1; ", text, flags=re.IGNORECASE)
     return re.sub(r"\btop[-‑–—](?=\d)", "top ", text, flags=re.IGNORECASE)
 
 
