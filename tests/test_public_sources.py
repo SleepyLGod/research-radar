@@ -2,7 +2,8 @@ from dataclasses import replace
 
 from research_radar.config import TopicConfig
 from research_radar.discovery.relevance import score_source
-from research_radar.discovery.source_selection import IMPLEMENTATION_SCAN
+from research_radar.discovery.source_centrality import score_source_centrality
+from research_radar.discovery.source_selection import IMPLEMENTATION_SCAN, paper_on_topic
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.pipeline.public_sources import select_public_report_sources
 
@@ -108,6 +109,18 @@ def test_other_papers_need_more_than_scattered_words_in_an_abstract() -> None:
                                     summary="LLM semantic query processing"), topic)
     assert noise.metadata["relevance"]["status"] == "relevant"
     assert select_public_report_sources([noise, relevant], [], topic=topic) == [relevant]
+
+
+def test_incidental_domain_in_summary_does_not_veto_a_relevant_title() -> None:
+    topic = TopicConfig("memory", ["agent memory"])
+    paper = SourceCandidate(
+        "Agent Memory: A General-Purpose Method", "https://arxiv.org/abs/2601.12345",
+        SourceType.PAPER, "arxiv",
+        summary="Agent memory across tasks, including social interactions.",
+    )
+    focused = replace(paper, title="Agent Memory for Social Interactions")
+    assert paper_on_topic(score_source_centrality(score_source(paper, topic), topic), topic)
+    assert not paper_on_topic(score_source_centrality(score_source(focused, topic), topic), topic)
 
 
 def test_public_sources_cap_repos_and_web_context() -> None:
