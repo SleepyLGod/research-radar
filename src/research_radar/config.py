@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from research_radar.analysis.cli_providers import CODEX_TIMEOUT_SECONDS
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.exceptions import ConfigError
 from research_radar.model_options import CODEX_EFFORTS, MODEL_OPTIONS, validate_model_effort
@@ -392,7 +393,7 @@ def _model_provider_configs(data: dict[str, Any]) -> dict[str, ModelProviderConf
         item = _mapping(raw, f"model_providers.{name}")
         kind = _provider_kind(item.get("kind"), f"model_providers.{name}.kind")
         timeout_seconds = _positive_int(
-            item.get("timeout_seconds", 120),
+            item.get("timeout_seconds", CODEX_TIMEOUT_SECONDS if kind == "codex_cli" else 120),
             f"model_providers.{name}.timeout_seconds",
         )
         thinking = _thinking(item.get("thinking"), f"model_providers.{name}.thinking")
@@ -495,7 +496,7 @@ def _default_model_providers() -> dict[str, ModelProviderConfig]:
         "codex": ModelProviderConfig(
             kind="codex_cli",
             command="/Applications/ChatGPT.app/Contents/Resources/codex",
-            timeout_seconds=900,
+            timeout_seconds=CODEX_TIMEOUT_SECONDS,
             reasoning_effort="xhigh",
         ),
         "claude": ModelProviderConfig(

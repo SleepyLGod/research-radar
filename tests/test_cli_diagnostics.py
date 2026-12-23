@@ -26,8 +26,9 @@ def _codex_failure(
         calls.append(command)
 
         def echo(output: str) -> str:
-            return output.replace("<PROMPT>", command[-1]).replace(
-                "<CRLF_PROMPT>", command[-1].replace("\n", "\r\n"),
+            prompt = str(kwargs["input"])
+            return output.replace("<PROMPT>", prompt).replace(
+                "<CRLF_PROMPT>", prompt.replace("\n", "\r\n"),
             )
 
         raise subprocess.CalledProcessError(
@@ -68,6 +69,33 @@ def test_codex_failure_tail_survives_progress_and_wire_limits(
     assert 0 < len(message) <= 500
     assert stored == message == safe_message(message)
     assert probe_excerpt(message).endswith("OFFLINE_TERMINAL_REASON")
+
+
+def test_codex_json_diagnostics_exclude_event_payloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    events = (
+        '{"type":"turn.started","id":"private-id"}\n'
+        '{"type":"item.started","item":{"type":"mcp_tool_call","text":"private-tool"}}\n'
+        '{"type":"private-kind"}\n{"type":"error","message":"private-error"}\n'
+        '{"type":"item.completed","text":"private-text'
+    )
+    for stream in ("stdout", "stderr"):
+        message = _codex_failure(monkeypatch, **{stream: events + "\nOFFLINE_TERMINAL_REASON"})
+        assert "private" not in message and "error=1" in message
+        assert "OFFLINE_TERMINAL_REASON" in message
+
+    def timeout(command: list[str], **kwargs: object) -> None:
+        assert "--json" in command and "--no-subagents" in command
+        assert Path(command[command.index("-C") + 1]) == Path(
+            command[command.index("--output-last-message") + 1]).parent
+        raise subprocess.TimeoutExpired(command, 900, output=events.encode() + b"\xe4",
+                                        stderr=b"private-stderr")
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    provider = CodexCliProvider(name="codex", command=sys.executable, timeout_seconds=900)
+    with pytest.raises(AnalysisError, match="900 seconds") as caught:
+        provider.complete([Message("user", "private-input")], model="offline")
+    assert "turn.started=1" in str(caught.value) and "tools=1" in str(caught.value)
+    assert "private" not in str(caught.value)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "missing"])

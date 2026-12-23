@@ -45,7 +45,7 @@ public enum AppConfigurationDefaults {
         )
         let codex = ProviderRecordV1(
             id: "codex", kind: "codex_cli", commandPath: codexExecutable?.path,
-            timeoutSeconds: 900, reasoningEffort: "xhigh"
+            timeoutSeconds: 1800, reasoningEffort: "xhigh"
         )
         let deepSeekTasks = [
             "topic_bootstrap", "source_gist", "deep_reading", "anchor_repair",

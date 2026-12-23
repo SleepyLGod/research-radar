@@ -45,7 +45,7 @@ model_providers:
   codex:
     kind: codex_cli
     command: /Applications/ChatGPT.app/Contents/Resources/codex
-    timeout_seconds: 900
+    timeout_seconds: 1800
     reasoning_effort: xhigh
   local:
     kind: local
