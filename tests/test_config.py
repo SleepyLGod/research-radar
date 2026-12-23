@@ -384,7 +384,7 @@ def test_default_command_providers_have_longer_timeout() -> None:
         }
     )
 
-    assert config.model_providers["codex"].timeout_seconds == 900
+    assert config.model_providers["codex"].timeout_seconds == 1800
     assert config.model_providers["codex"].reasoning_effort == "xhigh"
     assert config.model_providers["claude"].timeout_seconds == 900
     assert config.model_providers["von_claude"].timeout_seconds == 900
@@ -396,6 +396,7 @@ def test_command_provider_timeout_can_be_overridden() -> None:
             "project": {"name": "ResearchRadar"},
             "topics": [{"id": "agent-memory", "queries": ["agent memory"]}],
             "model_providers": {
+                "custom": {"kind": "codex_cli", "command": "codex"},
                 "codex": {
                     "kind": "codex_cli",
                     "command": "codex",
@@ -406,6 +407,7 @@ def test_command_provider_timeout_can_be_overridden() -> None:
     )
 
     assert config.model_providers["codex"].timeout_seconds == 120
+    assert config.model_providers["custom"].timeout_seconds == 1800
 
 
 def test_codex_reasoning_effort_is_configurable() -> None:

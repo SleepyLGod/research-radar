@@ -212,7 +212,7 @@ model_providers:
   codex:
     kind: codex_cli
     command: /Applications/ChatGPT.app/Contents/Resources/codex
-    timeout_seconds: 900
+    timeout_seconds: 1800
     reasoning_effort: xhigh
 
 models:
@@ -221,6 +221,13 @@ models:
       provider: codex
       model: gpt-6-luna
 ```
+
+The Codex timeout is per invocation. New App configurations and YAML providers without
+an explicit timeout default to 30 minutes. Saved values still take precedence.
+Use a CLI that supports `exec --json`, `-C`, `--no-subagents`, `--no-read-memories`
+and `--web-search disabled`. ResearchRadar runs in a temporary directory and reads the
+final answer from the last-message file. Timeout diagnostics count known events without
+recording their payloads. A silent interval alone does not end the call.
 
 `reasoning_effort` accepts `medium`, `high`, or `xhigh`. To use a different effort for a
 specific route, define another named `codex_cli` provider instance and route that task to it.
@@ -256,8 +263,9 @@ The macOS App instead stores one literal executable path selected in the file pi
 Chinese characters are supported without manually adding quotes or arguments.
 
 Nonzero CLI exits produce a redacted diagnostic of at most 500 characters, including the exit
-code and bounded head/tail excerpts from nonempty stderr and stdout. Codex's known input echo is
-omitted before redaction and truncation. This keeps trailing failure details from being displaced
+code and bounded head/tail excerpts from nonempty stderr and stdout. For Codex, known input
+echoes are omitted and JSON events on either stream are reduced to counts before
+redaction and truncation. This keeps trailing failure details from being displaced
 by startup chatter when progress and App messages apply their existing limits; it is not a full
 command transcript. Already-truncated historical artifacts cannot recover their missing output,
 and a visible startup warning alone does not establish the final cause of a failed command.

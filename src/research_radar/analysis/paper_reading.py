@@ -622,8 +622,6 @@ def model_paper_reading_with_attempts(
                 )
             reading = parse(response.content)
         except AnalysisError as exc:
-            if exc is not validation_error:
-                raise  # Provider failures are not Reader-format repair candidates.
             last_error = redact_text(str(exc))
             attempts.append(
                 ReaderAttempt(
@@ -638,9 +636,11 @@ def model_paper_reading_with_attempts(
             )
             # Retry prompts may need an excerpt; terminal diagnostics never do.
             audit = [{**dataclass_to_dict(a), "response_excerpt": ""} for a in attempts]
-            if isinstance(exc, (ReaderExplanationError, SourceReferenceError)) or (
-                isinstance(exc, ReaderContextError)
-                and (not exc.format_error or response_schema is not None or attempt_index == 2)
+            if (
+                exc is not validation_error
+                or isinstance(exc, (ReaderExplanationError, SourceReferenceError))
+                or (isinstance(exc, ReaderContextError)
+                    and (not exc.format_error or response_schema is not None or attempt_index == 2))
             ):
                 exc.reader_attempts = audit
                 raise

@@ -171,10 +171,13 @@ def test_backend_schema_error_never_falls_back_to_plain_output(monkeypatch) -> N
         calls.append(command)
         raise AnalysisError("Offline schema rejection.")
     monkeypatch.setattr(cli_providers, "_run_command", fail)
-    with pytest.raises(AnalysisError, match="schema rejection"):
+    with pytest.raises(AnalysisError, match="schema rejection") as failure:
         model_paper_reading_with_attempts(_artifact(), provider(), model="fake-reader",
                                          facts_only=True)
     assert len(calls) == 1 and "--output-schema" in calls[0]
+    attempt, = failure.value.reader_attempts
+    assert attempt["input_budget"]["input_tokens_estimate"] > 0
+    assert not attempt["response_excerpt"]
 
 
 def test_real_extra_closing_pattern_is_rejected_before_cache(monkeypatch, tmp_path: Path) -> None:

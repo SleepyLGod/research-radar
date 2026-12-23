@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from research_radar.analysis.providers import Message, ModelResponse
@@ -16,6 +17,7 @@ from research_radar.exceptions import AnalysisError
 from research_radar.security.redaction import redact_text
 
 _MAX_COMMAND_ERROR_CHARS = 500
+CODEX_TIMEOUT_SECONDS = 30 * 60
 
 
 class CodexCliProvider:
@@ -28,7 +30,7 @@ class CodexCliProvider:
         *,
         name: str,
         command: str,
-        timeout_seconds: int = 120,
+        timeout_seconds: int = CODEX_TIMEOUT_SECONDS,
         reasoning_effort: str | None = None,
     ) -> None:
         self.name = name
@@ -71,6 +73,13 @@ class CodexCliProvider:
                 *parts,
                 "exec",
                 "--ephemeral",
+                "--json",
+                "-C",
+                tmpdir,
+                "--no-subagents",
+                "--no-read-memories",
+                "--web-search",
+                "disabled",
                 "--sandbox",
                 "read-only",
                 "--skip-git-repo-check",
@@ -251,12 +260,35 @@ def _run_command(
         raise AnalysisError(
             redact_text(f"{provider_name} command not found: {command[0]}")
         ) from None
-    except subprocess.TimeoutExpired:
-        raise AnalysisError(
-            redact_text(f"{provider_name} command timed out after {timeout_seconds} seconds.")
-        ) from None
+    except subprocess.TimeoutExpired as exc:
+        message = f"{provider_name} command timed out after {timeout_seconds} seconds."
+        if prompt is not None:
+            message += " " + _codex_progress(exc.stdout)
+        raise AnalysisError(redact_text(message)) from None
     except subprocess.CalledProcessError as exc:
         raise AnalysisError(_command_error_message(provider_name, exc, prompt=prompt)) from None
+
+
+def _codex_progress(output: str | bytes | None) -> str:
+    """Count known milestones, not event text. Silence is not a stall signal."""
+    counts: Counter[str] = Counter()
+    for line in (output or "").splitlines():
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue  # The timeout can cut the last event mid-character.
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        if kind in ("thread.started", "turn.started", "turn.completed", "turn.failed",
+                    "item.started", "item.completed", "error"):
+            counts[kind] += 1
+        item = event.get("item")
+        if kind == "item.started" and isinstance(item, dict) and item.get("type") in (
+            "command_execution", "mcp_tool_call", "web_search",
+        ):
+            counts["tools"] += 1
+    return "Codex events: " + (", ".join(f"{k}={v}" for k, v in counts.items()) or "none observed")
 
 
 def _command_error_message(
@@ -270,6 +302,11 @@ def _command_error_message(
         cleaned = (output or "").replace("\r\n", "\n")
         if echoed:
             cleaned = cleaned.replace(echoed, "[input omitted]")
+            # Wrappers can redirect JSONL to either stream alongside plain errors.
+            lines = cleaned.split("\n")
+            plain = [line for line in lines if not line.lstrip().startswith("{")]
+            if len(plain) != len(lines):
+                cleaned = "\n".join([_codex_progress(cleaned), *plain])
         cleaned = redact_text(cleaned).strip()
         if cleaned:
             streams.append((name, cleaned))
