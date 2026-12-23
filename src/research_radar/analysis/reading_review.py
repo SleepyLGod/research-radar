@@ -128,6 +128,7 @@ def prose_scope(
     cited = cited_claim_ids(reading)
     setup, outcomes = exclusive_roles(reading)
     approved = set(catalog.get("experiment_interpretation", ()))
+    unclassified = approved.difference(*reading.evaluation_context.claim_references.values())
     conditions: dict[str, set[str]] = {}
     selected = []
     bound = set()
@@ -137,6 +138,10 @@ def prose_scope(
         missing = ids - cited
         if missing:
             findings = ids & cited & outcomes
+            # With only setup missing, a cited fact outside the role index can
+            # carry the full comparison. Mixed roles still cannot trigger it.
+            if result.allows_independent_outcomes and missing <= setup:
+                findings |= ids & cited & unclassified
             if result.source_kind == "table":
                 # A shared metric alone does not select every comparison using it.
                 findings = {cid for cid in findings if uses[cid] == 1}
