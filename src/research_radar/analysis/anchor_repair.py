@@ -758,11 +758,14 @@ def _numeric_anchor_failure(
 
     anchored = tokens(anchor_text)
     claimed = tokens(claim_text)
-    # A PDF can insert a space after a thousands separator. If grouping the
-    # digits changes whether the claim matches, neither reading is conclusive.
-    grouped = re.sub(r"(?<=\d),[ \t]+(?=\d{3}(?!\d))", ",", anchor_text)
-    if grouped != anchor_text and (claimed <= anchored) != (claimed <= tokens(grouped)):
-        return _AnchorIssue("PDF number boundary requires semantic review", True)
+    # Either side may contain a spaced thousands separator. If the two
+    # readings disagree on support, the verifier must decide.
+    triad = r"(?<=\d),[ \t]+(?=\d{3}(?!\d))"
+    grouped_claim = re.sub(triad, ",", claim_text)
+    grouped_anchor = re.sub(triad, ",", anchor_text)
+    if grouped_claim != claim_text or grouped_anchor != anchor_text:
+        if (claimed <= anchored) != (tokens(grouped_claim) <= tokens(grouped_anchor)):
+            return _AnchorIssue("PDF number boundary requires semantic review", True)
     missing = claimed - anchored
     if missing:
         # Prose can express a negative change in words. Only the Verifier can check direction.
