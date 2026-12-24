@@ -102,7 +102,9 @@ public enum EngineProtocolCodec {
             expectedKeys.insert("confirmed_partial_email")
         }
         if command == .readPaperLedger, payload["paper_url"] != nil { expectedKeys.insert("paper_url") }
-        if command == .readTopicKnowledge, payload["reports"] != nil { expectedKeys.insert("reports") }
+        if command == .readTopicKnowledge || command == .runDaily, payload["reports"] != nil {
+            expectedKeys.insert("reports")
+        }
         if command == .readTopicKnowledge, let id = payload["study_id"] {
             expectedKeys.insert("study_id")
             guard let id = id as? String, id.wholeMatch(of: /[0-9a-f]{32}/) != nil
@@ -145,7 +147,7 @@ public enum EngineProtocolCodec {
                   question.count <= 10_000 else { throw EngineProtocolError.invalidValue }
             _ = try requireEnum(ReportLanguageV1.self, payload["language"])
         }
-        if command == .readPaperLedger || command == .organizeTopic || (command == .readTopicKnowledge && payload["reports"] != nil) {
+        if payload["reports"] != nil {
             guard let topic = payload["topic_id"] as? String, !topic.isEmpty,
                   let reports = payload["reports"] as? [[String: Any]] else { throw EngineProtocolError.invalidValue }
             for report in reports {

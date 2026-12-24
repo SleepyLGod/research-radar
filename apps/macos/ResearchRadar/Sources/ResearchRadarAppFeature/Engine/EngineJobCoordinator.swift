@@ -83,7 +83,7 @@ public actor EngineJobCoordinator {
         let resolution: EngineTerminalResolution
         do {
             try await validateDeliveryAdmission(job)
-            let request = try request(for: job, configuration: configuration)
+            let request = try await request(for: job, configuration: configuration)
             let paths = try FoundationJobBuilder.create(
                 request: request, jobDirectory: URL(fileURLWithPath: job.jobDirectory)
             )
@@ -242,7 +242,7 @@ public actor EngineJobCoordinator {
         )
     }
 
-    private func request(for job: JobRecordV1, configuration: AppConfigurationV1) throws -> EngineRequestV1 {
+    private func request(for job: JobRecordV1, configuration: AppConfigurationV1) async throws -> EngineRequestV1 {
         let config = appSupportRoot.appending(path: "config/app-config.json")
         let payload: EnginePayloadV1
         let command: EngineCommand
@@ -261,11 +261,15 @@ public actor EngineJobCoordinator {
                 break
             }
             command = .runDaily
+            let scope = await reports.reports().filter { $0.topicID == job.topicID && $0.deepReadCount > 0 }.map {
+                LedgerReportReferenceV1(reportID: $0.id, reportDate: $0.reportDate, runDirectory: $0.runDirectory)
+            }
             payload = .runDaily(RunDailyPayloadV1(
                 topicID: job.topicID, reportDate: job.reportDate,
                 limit: topic.sourceLimit, deepLimit: topic.deepReadLimit,
                 language: topic.reportLanguage, modelCache: topic.modelCacheEnabled,
-                modelCacheLimitBytes: configuration.storage.modelCacheLimitBytes.flatMap(Int.init(exactly:))
+                modelCacheLimitBytes: configuration.storage.modelCacheLimitBytes.flatMap(Int.init(exactly:)),
+                reports: scope.isEmpty ? nil : scope
             ))
         case .delivery:
             command = .retryDelivery

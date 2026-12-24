@@ -58,6 +58,7 @@ class DailyRunOptions:
     model_cache_limit_bytes: int | None = None
     routes: ProviderOverrides = ProviderOverrides()
     allow_local_partial: bool = False
+    read_versions: frozenset[tuple[str, str | None]] = frozenset()
 
 
 def run_daily_application(
@@ -138,6 +139,8 @@ def run_daily_application(
         pipeline_options["figure_extractor"] = figure_extractor
     if options.allow_local_partial:
         pipeline_options["allow_local_partial"] = True
+    if options.read_versions:
+        pipeline_options["read_versions"] = options.read_versions
     if page_reader is not None:
         pipeline_options["page_reader"] = page_reader
     return pipeline_runner(

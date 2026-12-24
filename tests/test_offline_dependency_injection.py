@@ -15,6 +15,7 @@ from research_radar.security.secrets import InMemorySecretBackend, SecretManager
 def test_daily_handler_reads_final_claim_count_not_timing_metadata(tmp_path: Path) -> None:
     """Runtime stage metrics are not the pipeline's top-level report summary."""
     from research_radar.app_bridge.handlers import handle_run_daily
+    from research_radar.app_bridge.protocol import RunDailyPayloadV1
     from research_radar.models import ArticleDraft
     from research_radar.storage.files import write_json
 
@@ -39,7 +40,7 @@ def test_daily_handler_reads_final_claim_count_not_timing_metadata(tmp_path: Pat
             "stages": [{"stage": "verifier", "publishable_claim_count": 6}],
         },
     )
-    payload = SimpleNamespace(
+    payload = RunDailyPayloadV1(
         topic_id="memory",
         limit=1,
         deep_limit=1,
