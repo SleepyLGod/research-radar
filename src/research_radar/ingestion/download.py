@@ -73,9 +73,11 @@ def _connection(parts: SplitResult, timeout: int) -> tuple[HTTPConnection, str]:
     if parts.query:
         target += "?" + parts.query
     proxy = getproxies().get(parts.scheme)
+    host, port = parts.hostname, parts.port or (443 if secure else 80)
+    authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     # NO_PROXY can name a port; macOS exceptions may match only the bare hostname.
     if (not proxy or proxy_bypass(parts.netloc.lower())
-            or (parts.port is not None and proxy_bypass(parts.hostname))):
+            or proxy_bypass(host if parts.port is not None else authority)):
         client = connection(parts.netloc, timeout=timeout)
         client._create_connection = _public_socket
         return client, target
@@ -87,9 +89,7 @@ def _connection(parts: SplitResult, timeout: int) -> tuple[HTTPConnection, str]:
     # The proxy resolves the origin. A separate local lookup cannot pin its destination.
     client = connection(endpoint.hostname, endpoint.port or 80, timeout=timeout)
     if secure:
-        host, port = parts.hostname, parts.port or 443
-        authority = f"[{host}]" if ":" in host else host
-        client.set_tunnel(host, port, headers={"Host": f"{authority}:{port}"})
+        client.set_tunnel(host, port, headers={"Host": authority})
     else:
         target = parts._replace(fragment="").geturl()
     return client, target
