@@ -11,17 +11,21 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v1.0.0](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.0.md)
+**[下载 v1.0.1](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.1)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.1.md)
 
-**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.0.md#verification-limits)。
+**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.1.md#verification-limits)。
 升级前请退出旧版，备份 App 和工作区。
+
+**[v1.0.1 · 构建 10](docs/releases/v1.0.1.md)**
+下载论文时遵循 HTTP 代理和绕过规则，遇到重定向会重新判断。
+更新主题综述时，如果引用校验未通过，仍可阅读上一版。
 
 ## 在正文旁边核对原文
 
 **和谁比，改进了什么，代价是什么？** 单篇报告有核心判断时，打开就能看到。
 先看实验对照和局限，再点引文，回到方法里核对作者是怎么做的。
 
-**[v1.0.0 更新](docs/releases/v1.0.0.md)**
+**哪些论文会被精读？**
 日报会跳过当前主题下已有精读的论文版本，即使当时的日报只完成了一部分。
 只收录过、还没精读的论文，以及新版本，仍可入选。想看新证据是否改变了原先的判断，再手动更新主题综述。
 
@@ -59,7 +63,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.0/ResearchRadar-v1.0.0-macos26-arm64.dmg) | v1.0.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.0.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/ResearchRadar-v1.0.1-macos26-arm64.dmg) | v1.0.1，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.1.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 

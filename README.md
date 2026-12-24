@@ -11,11 +11,15 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
 </p>
 
-**[Download v1.0.0](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.0)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v1.0.0.md)
+**[Download v1.0.1](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.1)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v1.0.1.md)
 
 **Locally signed, not notarized by Apple.** The local Gatekeeper assessment
-rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.0.md#verification-limits).
+rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.1.md#verification-limits).
 Quit older copies and back up your App and workspace before upgrading.
+
+**[v1.0.1 · build 10](docs/releases/v1.0.1.md).**
+Paper downloads respect HTTP proxy settings and bypass rules, even after redirects.
+If a topic update fails citation checks, the previous synthesis stays available.
 
 ## Inside the reader
 
@@ -23,7 +27,7 @@ Quit older copies and back up your App and workspace before upgrading.
 finding when available. Check the comparison and its limits first, then follow a
 citation into the method to see how the authors ran the experiment.
 
-**[New in v1.0.0](docs/releases/v1.0.0.md).**
+**Which papers get read?**
 Daily briefs skip versions with a saved deep reading in the same topic, even
 from a partial brief. A paper you’ve only seen in a list, or a new revision,
 can still be selected. Update the topic synthesis when you want to compare
@@ -70,7 +74,7 @@ lets you inspect a model’s interpretation; it does not independently verify it
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v1.0.0](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.0/ResearchRadar-v1.0.0-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v1.0.0.md). |
+| [Download macOS v1.0.1](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/ResearchRadar-v1.0.1-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v1.0.1.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 

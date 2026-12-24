@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased · Proxy downloads and knowledge validation
+### [v1.0.1 · build 10](releases/v1.0.1.md) · [Proxy downloads and knowledge validation](https://github.com/SleepyLGod/research-radar/pull/17)
 
 - **Downloads:** daily and manual reads respect HTTP proxies and bypass rules
   on each redirect. Direct connections pin checked public addresses. A proxy
@@ -20,9 +20,11 @@ describe their own revisions, not today's backlog.
 - **Evidence:** one v15 rerun on the same eight papers and 1,348 facts completed
   in 369 seconds (7 judgments, 10 relations, 6 questions). This was a rewrite,
   not new evidence. Four saved snapshots replayed with 2,019 references intact.
-- **Local checks:** 2,798 Python tests passed; the 456-test Swift suite passed
-  and three conditional checks passed separately. Ruff, privacy scan, signed
-  build and offline preflight passed. The daily App was updated, not the DMG.
+- **Release checks:** 2,804 Python and 456 Swift tests passed. The downloaded
+  DMG and checksum file matched the local release byte for byte. Nested
+  signatures, the license, offline preflight and both tokenizers passed.
+  Gatekeeper rejected the locally signed, unnotarized App. Browser first launch
+  and testing with the VPN physically disconnected remain unverified.
 
 ### [v1.0.0 · build 9](releases/v1.0.0.md) · [C1 and D](https://github.com/SleepyLGod/research-radar/pull/16)
 

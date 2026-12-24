@@ -5,17 +5,17 @@
 ResearchRadar App 把搜索论文、阅读全文、核验证据和阅读报告放进 macOS 菜单栏。
 第一次使用先做一件事：**生成一份本地报告。微信、邮件和定时任务稍后再配。**
 
-**[v1.0.0 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.0)**
+**[v1.0.1 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.1)**
 适用于 **macOS 26、Apple Silicon（arm64）**。**仅本地签名，未经 Apple 公证。本机 Gatekeeper 评估结果为拒绝。**
-macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.0.md)。
+macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.1.md)。
 
 ## 1. 打开 App
 
-1. [下载 v1.0.0 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.0/ResearchRadar-v1.0.0-macos26-arm64.dmg)。
-   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.0/SHA256SUMS)，
-   [发布说明](releases/v1.0.0.md)也记录了预期校验值。
+1. [下载 v1.0.1 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/ResearchRadar-v1.0.1-macos26-arm64.dmg)。
+   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/SHA256SUMS)，
+   [发布说明](releases/v1.0.1.md)也记录了预期校验值。
 2. 打开 DMG，把 `ResearchRadar.app` 复制到选定位置，例如「应用程序」。打开镜像不会自动替换已有 App；
-   升级前先退出旧版，备份 App 和工作区。v1.0.0 与 v0.9.0 等旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
+   升级前先退出旧版，备份 App 和工作区。v1.0.1 与 v1.0.0 等旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
    回退时请恢复升级前的备份。部分日报发信中断时，请先核对收件箱再决定是否重发。
 3. 打开复制出的 App，在顶栏找图标。若 macOS 拦截，请先核对来源并让维护者检查签名；
    不要关闭 Gatekeeper 或移除隔离属性来绕过。
@@ -70,7 +70,7 @@ App 使用自己的设置，不自动读取 CLI 的 `config.yaml`。
 
 ## 2. 完成首次配置
 
-**v1.0.0 的引导分三步：**
+**v1.0.1 的引导分三步：**
 
 1. 选择界面与报告语言，配置所用模型和服务。外观默认跟随系统。
 2. 描述研究方向，生成主题草稿或手动填写，核对检索词后保存。生成草稿会调用模型。
@@ -80,7 +80,7 @@ App 使用自己的设置，不自动读取 CLI 的 `config.yaml`。
 不填写也能运行和定时研究。预估超限只用于安排核验分批，不会截短原文或阻止研究。
 服务端的实际限制和证据核验要求不变。已下载的旧版本不会因此自动更新。
 
-下方步骤编号沿用旧版 v0.3.0b1 的四步引导。v1.0.0 请按上面的三步设置，后文的模型默认值和迁移说明适用于 v1.0.0。
+下方步骤编号沿用旧版 v0.3.0b1 的四步引导。v1.0.1 请按上面的三步设置，后文的模型默认值和迁移说明适用于 v1.0.1。
 收起面板不等于退出 App；已保存的配置重启后仍在。
 尚未保存的 API key 不会作为表单草稿持久化。
 
@@ -118,7 +118,7 @@ npm 安装目录或常见 Homebrew／本地 bin 目录中寻找 Node；不会加
 也不会扩大整个 engine 的 PATH。找不到时，连接检查会说明缺少 Node.js。
 原生 Codex 可执行文件继续按原来的方式启动。
 
-**v1.0.0 的默认模型与迁移。** 默认精读模型是 DeepSeek `deepseek-flash`，显式开启 thinking，强度为 `high`。
+**v1.0.1 的默认模型与迁移。** 默认精读模型是 DeepSeek `deepseek-flash`，显式开启 thinking，强度为 `high`。
 默认核验模型是 Codex `gpt-6-luna` / `xhigh`，可选推理强度取决于所选模型。
 更新后的 App 启动时会迁移原有 `gpt-5.6-luna` 核验路线，保留已选推理强度；
 自定义模型和已选 DeepSeek 核验不变。
@@ -365,7 +365,7 @@ App 不会自动删除它们。
 
 ## 8. 本地数据、缓存与当前边界
 
-v1.0.0 App 把数据保存在 `~/Library/Application Support/ResearchRadar-Dev/`：
+v1.0.1 App 把数据保存在 `~/Library/Application Support/ResearchRadar-Dev/`：
 
 - `config/app-config.json`：App 设置、主题和收发配置，不含 secret 值。
 - `state/`：队列、报告索引、计划和界面状态。
