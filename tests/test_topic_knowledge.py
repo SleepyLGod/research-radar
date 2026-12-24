@@ -14,6 +14,7 @@ from research_radar.analysis.topic_knowledge import (
     KnowledgeError,
     organization_messages,
     validate_organization,
+    validate_organization_value,
 )
 from research_radar.application.topic_knowledge import (
     list_studies,
@@ -315,20 +316,39 @@ def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: 
         validate_organization(json.dumps(data), materials)
 
 
-def test_field_error_identifies_location_without_echoing_model_data(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("change", "location", "reason"),
+    [
+        ("missing", "groups[0].members[0]", "unexpected=1"),
+        ("empty", "groups[0].members[0].ref_ids", "empty list"),
+        ("type", "groups[0].members[0].ref_ids", "got str"),
+        ("members", "groups[0].members", "empty list"),
+        ("section", "synthesis", "got dict"),
+    ],
+)
+def test_field_error_identifies_location_without_echoing_model_data(
+    tmp_path: Path, change: str, location: str, reason: str,
+) -> None:
     item = report(tmp_path, "one")
     prior = run(tmp_path, [item])
 
     def malformed(data: dict) -> None:
         member = data["groups"][0]["members"][0]
-        del member["ref_ids"]
-        member["private model key"] = "private model text"
+        if change == "missing":
+            del member["ref_ids"]
+            member["private model key"] = "private model text"
+        elif change == "members":
+            data["groups"][0]["members"] = []
+        elif change == "section":
+            data["synthesis"] = {"private model key": "private model text"}
+        else:
+            member["ref_ids"] = [] if change == "empty" else "private model text"
 
     with pytest.raises(KnowledgeError) as error:
         run(tmp_path, [item], OfflineProvider(malformed))
     message = str(error.value)
-    assert "groups[0].members[0]" in message and "ref_ids" in message
-    assert "unexpected=1" in message and "private" not in message
+    assert location in message and reason in message and "private" not in message
+    assert list(prior.path.parent.glob("*.json")) == [prior.path]
     assert load_current_knowledge(tmp_path, "memory") == prior.snapshot
 
 
@@ -628,6 +648,9 @@ def test_dropped_digit_cannot_rebind_an_identical_fact(tmp_path: Path) -> None:
     feature["ref_ids"] = [last]
     restored = validate_organization(json.dumps(data), materials)
     assert restored["papers"][0]["features"][0]["ref_ids"] == [materials.papers[0]["ref_ids"][9]]
+    restored["synthesis"][0]["ref_ids"] = [last]
+    with pytest.raises(KnowledgeError, match="unknown reference"):
+        validate_organization_value(restored, materials)
     feature["ref_ids"] = [last[:-1]]
     with pytest.raises(KnowledgeError, match="reference"):
         validate_organization(json.dumps(data), materials)
