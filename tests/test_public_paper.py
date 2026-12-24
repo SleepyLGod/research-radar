@@ -5,6 +5,7 @@ import socket
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.request import proxy_bypass_environment
 
 import pytest
 
@@ -156,6 +157,27 @@ def test_download_pins_public_address_and_rechecks_redirect(
         cdn.connect.assert_called_once_with((redirect_ip, 80))
     origin.connect.assert_called_once_with(("93.184.216.34", 80))
     assert [call.args[0] for call in dns.call_args_list] == ["example.org", "cdn.example.org"]
+
+
+@pytest.mark.parametrize(("url", "direct"), [
+    ("https://example.org/a.pdf", True),
+    ("https://example.org:443/a.pdf", True),
+    ("https://example.org:8443/a.pdf", False),
+    ("http://example.org/a.pdf", True),
+    ("http://example.org:8080/a.pdf", False),
+    ("https://[2606:4700:4700::1111]/a.pdf", True),
+])
+def test_proxy_bypass_matches_effective_port(
+    monkeypatch: pytest.MonkeyPatch, proxies: dict[str, str], url: str, direct: bool,
+) -> None:
+    parts = download.public_url_parts(url)
+    proxies[parts.scheme] = "http://proxy.example:3128"
+    proxies["no"] = "example.org:443,example.org:80,[2606:4700:4700::1111]:443"
+    monkeypatch.setattr(
+        download, "proxy_bypass", lambda host: proxy_bypass_environment(host, proxies)
+    )
+    client, _ = download._connection(parts, timeout=60)
+    assert client.host == (parts.hostname if direct else "proxy.example")
 
 
 def test_proxy_keeps_origin_and_reselects_route_on_redirect(
