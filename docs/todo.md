@@ -6,6 +6,24 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased · Proxy downloads and knowledge validation
+
+- **Downloads:** daily and manual reads respect HTTP proxies and bypass rules
+  on each redirect. Direct connections pin checked public addresses. A proxy
+  resolves the destination itself; failures never trigger a direct retry.
+  Host checks use the same IDNA spelling as the request. HTTPS tunnels keep
+  IPv6 brackets in the Host header.
+- **Knowledge:** resolve request-local reference IDs at their schema locations.
+  Field errors identify the path and reason without quoting model data.
+  A rejected update leaves the current snapshot intact. The original failure
+  did not identify the field, so its exact cause remains unknown.
+- **Evidence:** one v15 rerun on the same eight papers and 1,348 facts completed
+  in 369 seconds (7 judgments, 10 relations, 6 questions). This was a rewrite,
+  not new evidence. Four saved snapshots replayed with 2,019 references intact.
+- **Local checks:** 2,798 Python tests passed; the 456-test Swift suite passed
+  and three conditional checks passed separately. Ruff, privacy scan, signed
+  build and offline preflight passed. The daily App was updated, not the DMG.
+
 ### [v1.0.0 · build 9](releases/v1.0.0.md) · [C1 and D](https://github.com/SleepyLGod/research-radar/pull/16)
 
 The locally signed App passed strict signature checks but the local Gatekeeper
@@ -314,6 +332,9 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 - **Still open:** the live effect on Beyond Recall and MemoryArena, and manual desktop checks.
 
 ## Near-Term Execution Order
+
+Check the same public paper links with the VPN off when available. The earlier
+proxy check did not exercise a physical VPN disconnect.
 
 1. **Manual acceptance:** check physical keyboard and mouse input, clipboard
    shortcuts, focus return, VoiceOver and accessibility settings. Verify access
