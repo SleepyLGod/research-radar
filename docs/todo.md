@@ -6,7 +6,28 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### v1.0 readiness · A and B (unreleased)
+### v1.0 readiness · C1 and D (unreleased)
+
+- **C1 · Upgrades:** both build modes keep the existing App ID and
+  `ResearchRadar-Dev` folder. Only development builds honor
+  `RESEARCH_RADAR_DEV_ROOT`. The default providers no longer include a personal
+  CLI wrapper. Explicitly configured Claude CLI commands still work.
+- **D · Desktop:** quitting from the status menu, Cmd+Q or a system quit request
+  now uses the same shutdown path. The App waits for cancellation before exiting.
+  Text fields use standard macOS edit commands.
+
+**Isolated Mac checks:** upgrading a v0.9.0 copy preserved five report IDs and
+all 47 checked files. Six papers had deep readings; the saved synthesis still
+covered five and showed one new paper. A citation opened SemMV page 4 and
+returned to the expanded reference. Window resizing, moving between displays,
+compact mode and Cmd+A were exercised through automation. Quitting a running
+offline job now records cancellation instead of interruption after restart.
+
+**Offline checks:** 2,781 Python and 456 Swift tests passed, including the
+opt-in checks. Ruff, privacy scan, local signature verification and isolated
+restart passed. The daily App was updated in place. No live research or delivery.
+
+### v1.0 readiness · [A and B](https://github.com/SleepyLGod/research-radar/pull/15) (merged, unreleased)
 
 - **A · Downloads and delivery:** public material downloads check each redirect
   and connection address, reject incomplete responses and limit size to 64 MiB.
@@ -290,11 +311,12 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **C · Release preparation:** review obsolete defaults and choose the upgrade,
-   signing and notarization path before changing the installed App identity.
-2. **D · Desktop acceptance:** verify upgrade continuity, quitting during an
-   active job (including Cmd+Q), physical input, focus return, VoiceOver, display
-   changes, accessibility settings and downloaded-app Gatekeeper behavior.
+1. **Manual acceptance:** check physical keyboard and mouse input, clipboard
+   shortcuts, focus return, VoiceOver and accessibility settings. Verify access
+   to existing credentials on upgrade separately from the isolated data check.
+2. **Release candidate:** update version metadata, both READMEs and release
+   notes. Keep local signing and disclose that Apple notarization is deferred.
+   Verify the downloaded DMG, Gatekeeper behavior and first launch before release.
 3. **Next normal use:** check whether a new paper changes a conclusion or only
    its wording. Follow the citation back to the original comparison and check
    the conditions under which it pays off. Live partial email remains untested.
