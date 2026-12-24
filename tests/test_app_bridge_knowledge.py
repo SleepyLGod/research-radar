@@ -116,7 +116,6 @@ class OfflineModel:
                                     "value": "Memory selection",
                                     "basis": "source_statement",
                                     "ref_ids": [r["ref_id"] for r in paper["references"]],
-                                    "missing_reason": None,
                                 }
                             ],
                         }
@@ -401,6 +400,7 @@ def test_full_bridge_success_can_be_read_again_without_a_model_call(
     assert run_bridge(**paths, dependencies=deps, establish_session=False, watch_parent=False) == 0
     saved = json.loads((job / "result.json").read_text())["knowledge"]
     assert saved["current"]["provider"] == "offline"
+    assert saved["graph"]["papers"][0]["features"][0]["missing_reason"] is None
     assert calls == ["model"]
     assert json.loads((job / "events.jsonl").read_text().splitlines()[1])["stage"] == "knowledge"
     read_job, _ = setup_request(tmp_path, "read_topic_knowledge")
