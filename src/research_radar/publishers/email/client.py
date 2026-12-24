@@ -39,10 +39,7 @@ class EmailPublishResult:
 
 def _email_draft(run_dir: Path, confirmed_partial_email: bool) -> ArticleDraft:
     if not confirmed_partial_email:
-        draft = load_publication_draft(run_dir)
-        if draft.metadata.get("partial"):
-            raise PublishError("Partial reports require explicit email confirmation.")
-        return draft
+        return load_publication_draft(run_dir)
 
     # A confirmed preview must never fall through to a different publication draft.
     draft = load_article_draft(run_dir / "local_review_preview.json")
