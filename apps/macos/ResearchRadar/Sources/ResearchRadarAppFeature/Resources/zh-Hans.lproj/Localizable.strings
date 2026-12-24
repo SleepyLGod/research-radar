@@ -92,6 +92,11 @@
 "action.cancel" = "取消";
 "action.open" = "打开 ResearchRadar";
 "action.quit" = "退出 ResearchRadar";
+"action.edit" = "编辑";
+"action.cut" = "剪切";
+"action.copy" = "复制";
+"action.paste" = "粘贴";
+"action.select_all" = "全选";
 "language.system" = "跟随系统";
 "language.zh-Hans" = "简体中文";
 "language.en" = "English";

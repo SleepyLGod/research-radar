@@ -92,6 +92,11 @@
 "action.cancel" = "Cancel";
 "action.open" = "Open ResearchRadar";
 "action.quit" = "Quit ResearchRadar";
+"action.edit" = "Edit";
+"action.cut" = "Cut";
+"action.copy" = "Copy";
+"action.paste" = "Paste";
+"action.select_all" = "Select All";
 "language.system" = "Follow System";
 "language.zh-Hans" = "简体中文";
 "language.en" = "English";

@@ -8,7 +8,6 @@ final class StatusItemController: NSObject {
     private let runNow: () -> Void
     private let pauseSchedules: () -> Void
     private let schedulesPaused: () -> Bool
-    private let quit: () -> Void
     private let statusItem: NSStatusItem
     var button: NSStatusBarButton? { statusItem.button }
 
@@ -18,8 +17,7 @@ final class StatusItemController: NSObject {
         toggleWindow: @escaping () -> Void,
         runNow: @escaping () -> Void = {},
         pauseSchedules: @escaping () -> Void = {},
-        schedulesPaused: @escaping () -> Bool = { false },
-        quit: @escaping () -> Void
+        schedulesPaused: @escaping () -> Bool = { false }
     ) {
         self.localization = localization
         self.showWindow = showWindow
@@ -27,7 +25,6 @@ final class StatusItemController: NSObject {
         self.runNow = runNow
         self.pauseSchedules = pauseSchedules
         self.schedulesPaused = schedulesPaused
-        self.quit = quit
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
         guard let button = statusItem.button else { return }
@@ -78,18 +75,15 @@ final class StatusItemController: NSObject {
         )
         pause.target = self; menu.addItem(pause)
         menu.addItem(.separator())
-        let quit = NSMenuItem(
-            title: localization.text("action.quit"),
-            action: #selector(quitApplication),
-            keyEquivalent: "q"
-        )
-        quit.target = self
-        menu.addItem(quit)
+        menu.addItem(quitItem())
         return menu
+    }
+
+    func quitItem() -> NSMenuItem {
+        NSMenuItem(title: localization.text("action.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc private func openWindow() { showWindow() }
     @objc private func runSelectedTopic() { runNow() }
     @objc private func toggleSchedules() { pauseSchedules() }
-    @objc private func quitApplication() { quit() }
 }
