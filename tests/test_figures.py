@@ -1,4 +1,7 @@
+import gzip
 from pathlib import Path
+
+import pytest
 
 from research_radar.analysis import figures as figures_module
 from research_radar.analysis.figures import extract_latex_figures, extract_pdf_cropped_figures
@@ -10,6 +13,19 @@ from research_radar.models import (
     SourceCandidate,
     SourceType,
 )
+
+
+def test_figure_source_limit_applies_after_decompression(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = b"sample text " * 100
+    monkeypatch.setattr("research_radar.ingestion.download.MAX_BYTES", len(source))
+    monkeypatch.setattr(figures_module, "download_public", lambda url: gzip.compress(source))
+    figures_module._download_arxiv_source("2401.12345", tmp_path)
+    assert (tmp_path / "source.tex").read_bytes() == source
+    source += b"!"
+    with pytest.raises(figures_module.FigureExtractionError):
+        figures_module._download_arxiv_source("2401.12345", tmp_path)
 
 
 def test_extract_latex_figures_parses_caption_label_and_claim_link(tmp_path: Path) -> None:
@@ -227,8 +243,9 @@ def test_extract_latex_figures_converts_pdf_asset_when_tool_available(
     assert Path(selected[0].asset_path).exists()
 
 
-def test_extract_latex_figures_does_not_match_claim_from_other_paper(
-    tmp_path: Path,
+@pytest.mark.parametrize("anchor_id", ["2605.99999", "2605.00001v2"])
+def test_extract_latex_figures_rejects_another_paper_or_revision(
+    tmp_path: Path, anchor_id: str,
 ) -> None:
     source_dir = tmp_path / "source"
     image_dir = tmp_path / "figures" / "images"
@@ -246,7 +263,7 @@ def test_extract_latex_figures_does_not_match_claim_from_other_paper(
     )
     source = SourceCandidate(
         title="Memory Paper A",
-        url="https://arxiv.org/abs/2605.00001",
+        url="https://arxiv.org/abs/2605.00001v1",
         source_type=SourceType.PAPER,
         source_name="arxiv",
     )
@@ -255,7 +272,7 @@ def test_extract_latex_figures_does_not_match_claim_from_other_paper(
         status=ClaimStatus.SUPPORTED,
         evidence=[
             EvidenceAnchor(
-                source_url="https://arxiv.org/abs/2605.99999",
+                source_url=f"https://arxiv.org/abs/{anchor_id}",
                 quote="retrieval memory in the agent pipeline",
             )
         ],

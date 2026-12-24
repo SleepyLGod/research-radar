@@ -99,6 +99,7 @@ def offline_io(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[st
     # Declare synthetic reader capacity without extending the App configuration schema.
     monkeypatch.setattr(application_daily, "resolve_task_route", offline_route)
     discovery = FrozenDiscovery(tmp_path)
+    monkeypatch.setattr("research_radar.ingestion.pdf.download_public", discovery.paper_bytes)
     monkeypatch.setattr(
         ArxivConnector, "discover", lambda self, context: discovery.discover(context)
     )

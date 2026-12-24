@@ -262,11 +262,14 @@ def test_daily_writes_verified_report_when_optional_pdf_helper_fails(
 
     monkeypatch.syspath_prepend(str(Path(__file__).parent / "fixtures"))
     from offline_frozen.entry import dependencies
+    from offline_frozen.inputs import FrozenDiscovery
 
     root = tmp_path / "ResearchRadar"
     config_path = prepare_config(root)
     config = load_app_configuration(config_path)
-    injected = dependencies(config.workspace_root)
+    discovery = FrozenDiscovery(config.workspace_root)
+    monkeypatch.setattr("research_radar.ingestion.pdf.download_public", discovery.paper_bytes)
+    injected = dependencies(discovery)
     result = injected.run_daily(
         EngineRequestV1(1, "offline", "run_daily", "2026-10-24T00:00:00Z", root,
             config_path, RunDailyPayloadV1("memory", "2026-10-24", 1, 1, "en", False, None)),

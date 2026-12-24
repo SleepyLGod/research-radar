@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 from urllib.parse import quote
-from urllib.request import Request, urlopen
 
 from research_radar.exceptions import IngestionError
+from research_radar.ingestion.download import download_public
 from research_radar.models import Artifact, SourceCandidate
 
 
@@ -43,28 +43,20 @@ def _owner_repo(url: str) -> tuple[str, str] | None:
 
 
 def _fetch_json(url: str) -> dict[str, object]:
-    request = Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "ResearchRadar/0.0.0",
-        },
-    )
+    data = download_public(url, timeout=30, accept="application/vnd.github+json")
     try:
-        with urlopen(request, timeout=30) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except OSError as exc:
-        raise IngestionError(f"Failed to fetch GitHub metadata: {url}") from exc
+        payload = json.loads(data)
+    except (UnicodeError, json.JSONDecodeError):
+        raise IngestionError("Invalid GitHub metadata.") from None
     if not isinstance(payload, dict):
-        raise IngestionError(f"GitHub response must be an object: {url}")
+        raise IngestionError("GitHub response must be an object.")
     return payload
 
 
 def _fetch_readme(owner: str, repo: str) -> str:
     url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/README.md"
-    request = Request(url, headers={"User-Agent": "ResearchRadar/0.0.0"})
     try:
-        with urlopen(request, timeout=30) as response:
-            return response.read().decode("utf-8", errors="replace")
-    except OSError:
+        return download_public(url, timeout=30).decode("utf-8", errors="replace")
+    except IngestionError:
+        # README is optional; unavailable content is never added to the metadata.
         return ""

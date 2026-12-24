@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
-from urllib.request import Request, urlopen
 
 from research_radar.exceptions import IngestionError
+from research_radar.ingestion.download import download_public
 from research_radar.models import Artifact, SourceCandidate
 
 
@@ -49,15 +49,10 @@ class TextExtractingHTMLParser(HTMLParser):
 def ingest_html(source: SourceCandidate) -> Artifact:
     """Download and extract a web page."""
 
-    request = Request(source.url, headers={"User-Agent": "ResearchRadar/0.0.0"})
-    try:
-        with urlopen(request, timeout=30) as response:
-            html = response.read().decode("utf-8", errors="replace")
-    except OSError as exc:
-        raise IngestionError(f"Failed to download HTML source: {source.url}") from exc
+    html = download_public(source.url, timeout=30).decode("utf-8", errors="replace")
     parser = TextExtractingHTMLParser()
     parser.feed(html)
     text = parser.text()
     if not text:
-        raise IngestionError(f"No text extracted from HTML source: {source.url}")
+        raise IngestionError("No text extracted from HTML source.")
     return Artifact(source=source, text=text, content_type="text/html")

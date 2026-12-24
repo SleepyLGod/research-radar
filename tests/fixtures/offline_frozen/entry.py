@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from offline_frozen.inputs import FrozenDiscovery, FrozenModel, create_paper
+from offline_frozen.inputs import FrozenDiscovery, FrozenModel
 from research_radar.analysis.reader_input import ReaderContextBudget
 from research_radar.analysis.routing import TaskModelRoute
 from research_radar.app_bridge.handlers import (
@@ -107,7 +107,7 @@ class OfflineSMTP:
         return {}
 
 
-def dependencies(root: Path) -> BridgeDependencies:
+def dependencies(discovery: FrozenDiscovery) -> BridgeDependencies:
     """Reuse production handlers and application service with external IO overrides."""
     local = TaskModelRoute(provider=None, model=None, provider_name="local")
     model = FrozenModel()
@@ -141,7 +141,7 @@ def dependencies(root: Path) -> BridgeDependencies:
             handle_run_daily,
             daily_runner=partial(
                 run_daily_application,
-                connectors=[FrozenDiscovery(root)],
+                connectors=[discovery],
                 task_routes=routes,
             ),
         ),
@@ -161,14 +161,11 @@ def main() -> int:
     args = parser.parse_args()
     block_external_io(args.pdf_helper)
     root = args.request.resolve().parent.parent.parent / "workspace"
-    def paper_bytes(url: str) -> bytes:
-        path = root / "offline-inputs" / "single.pdf"
-        create_paper(path)
-        return path.read_bytes()
+    discovery = FrozenDiscovery(root)
 
     with (
         patch("smtplib.SMTP_SSL", OfflineSMTP), patch("smtplib.SMTP", OfflineSMTP),
-        patch("research_radar.ingestion.public_pdf._download", paper_bytes),
+        patch("research_radar.ingestion.pdf.download_public", discovery.paper_bytes),
     ):
         return run_bridge(
             request_path=args.request,
@@ -176,7 +173,7 @@ def main() -> int:
             result_path=args.result,
             error_path=args.error,
             pdf_helper_path=args.pdf_helper,
-            dependencies=dependencies(root),
+            dependencies=dependencies(discovery),
         )
 
 

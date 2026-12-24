@@ -1,4 +1,4 @@
-"""Desktop link validation and PDF-only ingestion (no network)."""
+"""Public download boundaries and desktop PDF ingestion (no network)."""
 
 import hashlib
 import socket
@@ -8,7 +8,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from research_radar.exceptions import IngestionError
-from research_radar.ingestion import public_pdf
+from research_radar.ingestion import download, pdf, public_pdf
+from research_radar.ingestion.router import ingest_source
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.pipeline.paper import build_direct_paper_source
 from research_radar.storage.paper_ledger import (
@@ -70,15 +71,16 @@ def test_signed_redirect_is_used_only_for_download(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     client = MagicMock()
-    monkeypatch.setattr(public_pdf, "HTTPSConnection", client)
+    monkeypatch.setattr(download, "HTTPSConnection", client)
     redirect, document = MagicMock(), MagicMock()
     client.return_value.getresponse.return_value.__enter__.side_effect = [redirect, document]
     redirect.status = 302
     redirect.getheader.return_value = "https://cdn.example.org/file?sig=secret%2B&part=2#page=4"
     document.status = 200
+    document.length = None
     document.read.return_value = b"%PDF-1.4"
     url = "https://openreview.net/pdf?id=Abc"
-    assert public_pdf._download(url) == b"%PDF-1.4"
+    assert pdf.download_pdf(url) == b"%PDF-1.4"
     assert [c.args[1] for c in client.return_value.request.call_args_list] == [
         "/pdf?id=Abc", "/file?sig=secret%2B&part=2",
     ]
@@ -108,9 +110,10 @@ def test_html_and_private_redirect_never_reach_reader(
     status: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     client = MagicMock()
-    monkeypatch.setattr(public_pdf, "HTTPSConnection", client)
+    monkeypatch.setattr(download, "HTTPSConnection", client)
     response = client.return_value.getresponse.return_value.__enter__.return_value
     response.status = status
+    response.length = None
     response.getheader.return_value = "https://127.0.0.1/file.pdf?sig=secret"
     response.read.return_value = b"<html>Abstract</html>"
     source = build_direct_paper_source("https://example.org/paper.pdf")
@@ -122,10 +125,41 @@ def test_html_and_private_redirect_never_reach_reader(
     assert not (tmp_path / "paper.pdf").exists()
 
 
+def test_daily_checks_the_actual_pdf_location(tmp_path: Path) -> None:
+    source = SourceCandidate("Paper", "https://example.org/paper", SourceType.PAPER,
+                             "offline", metadata={"pdf_url": "file:///paper.pdf"})
+    with pytest.raises(IngestionError, match="public HTTP"):
+        ingest_source(source, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_web_material_is_complete_or_rejected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    client = MagicMock()
+    monkeypatch.setattr(download, "HTTPSConnection", client)
+    response = client.return_value.getresponse.return_value.__enter__.return_value
+    response.status = 200
+    body = b"<p>Paper</p>"
+    monkeypatch.setattr(download, "MAX_BYTES", len(body))
+    response.read.return_value = body
+    response.length = len(body)
+    source = build_direct_paper_source("https://example.org/article?format=html")
+    assert ingest_source(source, tmp_path).text == "Paper"
+    response.read.assert_called_once_with(len(body) + 1)
+    response.read.return_value = body[:-1]
+    with pytest.raises(IngestionError, match="Incomplete"):
+        ingest_source(source, tmp_path)
+    response.length = None
+    response.read.return_value = body + b"!"
+    with pytest.raises(IngestionError, match="size limit"):
+        ingest_source(source, tmp_path)
+
+
 def test_corrupt_pdf_cannot_fall_back_to_abstract(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr(public_pdf, "_download", lambda url: b"%PDF-1.4\ninvalid document")
+    monkeypatch.setattr(pdf, "download_public", lambda url: b"%PDF-1.4\ninvalid document")
     source = build_direct_paper_source("https://arxiv.org/pdf/2401.12345")
     with pytest.raises(IngestionError, match="PDF text extraction failed"):
         public_pdf.ingest_public_pdf(source, tmp_path)

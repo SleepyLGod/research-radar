@@ -9,7 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from research_radar.discovery.dedupe import canonicalize_url
+from research_radar.discovery.dedupe import (
+    arxiv_family,
+    canonicalize_url,
+    openreview_id,
+    source_arxiv_id,
+    source_openreview_id,
+)
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.files import ensure_dir, read_jsonl
 
@@ -116,7 +122,7 @@ def source_family_keys(source: SourceCandidate) -> list[str]:
     """Return stable source-family aliases for history dedupe."""
 
     key = _primary_source_family_key(source)
-    if source.source_type != SourceType.PAPER:
+    if source.source_type != SourceType.PAPER or (key and key.startswith("openreview:")):
         return [key] if key else []
 
     title_key = _title_family_key(source.title)
@@ -135,9 +141,11 @@ def _primary_source_family_key(source: SourceCandidate) -> str | None:
     """Return the strongest single source-family key for compatibility."""
 
     canonical_id = source.canonical_id or ""
-    arxiv_id = _arxiv_id(canonical_id) or _arxiv_id(source.url)
+    if review_id := source_openreview_id(source):
+        return f"openreview:{review_id}"
+    arxiv_id = source_arxiv_id(source)
     if arxiv_id:
-        return f"arxiv:{_arxiv_family(arxiv_id)}"
+        return f"arxiv:{arxiv_family(arxiv_id)}"
     doi = _doi(canonical_id) or _doi(source.url)
     if doi:
         return f"doi:{doi.casefold()}"
@@ -154,10 +162,7 @@ def _primary_source_family_key(source: SourceCandidate) -> str | None:
 def source_version(source: SourceCandidate) -> str | None:
     """Return a source version string when one is detectable."""
 
-    arxiv_id = _arxiv_id(source.canonical_id or "") or _arxiv_id(source.url)
-    if not arxiv_id:
-        return None
-    match = re.search(r"v(\d+)$", arxiv_id, re.IGNORECASE)
+    match = re.search(r"v(\d+)$", source_arxiv_id(source) or "", re.IGNORECASE)
     return f"v{match.group(1)}" if match else None
 
 
@@ -403,11 +408,14 @@ def _merge_outcome_record(
         }
     previous_outcome = previous.get("outcome", {})
     current_outcome = current.get("outcome", {})
+    latest = current.get("latest_version") or previous.get("latest_version")
+    if latest and _is_newer_version(previous.get("latest_version"), latest):
+        latest = previous["latest_version"]
     return {
         **previous,
         **current,
         "_deep_success_versions": deep_success_versions,
-        "latest_version": current.get("latest_version") or previous.get("latest_version"),
+        "latest_version": latest,
         "family_keys": list(
             dict.fromkeys([*_row_family_keys(previous), *_row_family_keys(current)])
         ),
@@ -437,6 +445,9 @@ def _deep_success_versions(row: dict[str, Any]) -> set[str | None]:
 
 
 def _row_family_keys(row: dict[str, Any]) -> list[str]:
+    # Older rows folded case or omitted the query; the original URL is authoritative.
+    if review_id := openreview_id(str(row.get("url") or "")):
+        return [f"openreview:{review_id}"]
     keys: list[str] = []
     row_keys = row.get("family_keys")
     if isinstance(row_keys, list):
@@ -512,20 +523,6 @@ def _weak_paper_family_key(key: str) -> bool:
 
 def _title_family_key(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")
-
-
-def _arxiv_id(value: str) -> str | None:
-    match = re.search(
-        r"(?:arxiv[:./\s]|10\.48550/arxiv\.|arxiv\.org/(?:abs|pdf|html)/)"
-        r"(\d{4}\.\d{4,5}(?:v\d+)?)",
-        value,
-        re.IGNORECASE,
-    )
-    return match.group(1) if match else None
-
-
-def _arxiv_family(arxiv_id: str) -> str:
-    return re.sub(r"v\d+$", "", arxiv_id, flags=re.IGNORECASE)
 
 
 def _doi(value: str) -> str | None:
