@@ -49,19 +49,15 @@ private final class AppContainer {
             guard let store = self?.store else { return }
             store.performAction { try store.setSchedulesPaused(!store.runtime.schedulesPaused) }
         },
-        schedulesPaused: { [weak self] in self?.store?.runtime.schedulesPaused ?? false },
-        quit: { [weak self] in
-            guard let self else { return }
-            Task { @MainActor in
-                self.scheduleEventObserver?.stop()
-                await self.store?.shutdown()
-                NSApp.terminate(nil)
-            }
-        }
+        schedulesPaused: { [weak self] in self?.store?.runtime.schedulesPaused ?? false }
     )
 
+    func shutdown() async {
+        scheduleEventObserver?.stop()
+        await store?.shutdown()
+    }
+
     func start() {
-        _ = statusItem
         if let button = statusItem.button { window.attach(to: button) }
         window.onVisibilityChange = { [weak self] visible in self?.presentation.isVisible = visible }
         observePresentation()
@@ -131,7 +127,29 @@ private final class ResearchRadarAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let container = AppContainer()
         self.container = container
+        // The status item's contextual menu only handles shortcuts while it is open.
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(container.statusItem.quitItem())
+        menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
+        let language = container.localization
+        let edit = NSMenu(title: language.text("action.edit"))
+        edit.addItem(withTitle: language.text("action.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: language.text("action.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: language.text("action.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: language.text("action.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
+        NSApp.mainMenu = menu
         container.start()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let container else { return .terminateNow }
+        Task { @MainActor in
+            await container.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
