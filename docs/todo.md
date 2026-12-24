@@ -6,7 +6,28 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### P0 / P1 · after v0.9.0 (unreleased)
+### Daily reading history and topic synthesis (unreleased)
+
+- **Daily selection:** the App now uses the topic ledger to skip versions with
+  a saved deep reading, even from a partial report. A listing alone does not
+  count as read. New versions stay eligible. Publication history is unchanged.
+- **Live check:** the first brief repeated JEVDB and Larch. With the fix, a
+  separate run added Meta Engine and UniBays to the six-paper collection.
+  The first eight-paper update failed validation. Model responses may now omit
+  a null `missing_reason` for a known feature. Saved snapshots and references
+  still require strict validation. Field errors identify the location without
+  exposing unexpected keys or values.
+- **Topic synthesis:** keep `topic-knowledge:15`. Versions 13, 14 and 15 each
+  ran once on the same 1,348 facts and 554 passages. The v15 result paired
+  pruning with match retention, but the visible conclusions were not shorter
+  and the break-even estimate remained in the citations. These runs compare
+  writing, not new evidence or independently verified conclusions.
+
+**Offline checks:** 2,765 Python tests passed. The 454-test Swift suite passed
+with conditional checks, plus five opt-in frozen-engine checks. An isolated
+App with simulated services preserved the report index across a restart.
+
+### [P0 / P1](https://github.com/SleepyLGod/research-radar/pull/13) · merged after v0.9.0 (unreleased)
 
 - **Codex:** use a temporary working directory and count CLI events on failure.
   Default to 30 minutes per call without overriding saved timeouts. Provider failures
@@ -249,9 +270,9 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Next normal use:** verify a fresh daily run through the topic update. Check
-   which papers enter deep reading and whether the synthesis explains what changed.
-   If a call times out, inspect its event counts. Live partial email remains untested.
+1. **Next normal use:** check whether a new paper changes a conclusion or only
+   its wording. Follow the citation back to the original comparison and check
+   the conditions under which it pays off. Live partial email remains untested.
 2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
 3. **Outstanding manual checks disclosed for v0.9.0:** verify physical input, focus return,
