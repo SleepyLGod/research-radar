@@ -605,6 +605,7 @@
 "setting.budget_preset" = "Using built-in preset";
 "setting.restore_budget" = "Restore built-in preset";
 "error.context_limit" = "The provider rejected this request because it exceeded the context window. Choose a model with a larger context window.";
+"error.reader_input_incomplete" = "No readable text was extracted. Check the source document.";
 "error.reader_context_unknown" = "An earlier version stopped because model capacity was not set. You can now retry without setting it.";
 "error.reader_context_exceeded" = "An earlier version stopped on a local size estimate, not a provider rejection. You can now retry.";
 "error.reader_output_reserve_insufficient" = "An earlier version stopped because the output reserve was too small. You can now retry without changing it.";

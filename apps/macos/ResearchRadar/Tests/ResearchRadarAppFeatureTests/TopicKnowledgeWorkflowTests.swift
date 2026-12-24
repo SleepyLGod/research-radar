@@ -84,6 +84,23 @@ private struct KnowledgeNoSecrets: SecretStoring {
 }
 
 @MainActor @Suite struct TopicKnowledgeWorkflowTests {
+    @Test func unavailableReportsAreExcludedBeforeConfirmationAndRestoredOnRefresh() async throws {
+        let fixture = try KnowledgeFixture(); defer { try? fixture.trash() }
+        let runner = KnowledgeOfflineRunner()
+        let store = fixture.store(runner: runner)
+        let original = try #require(store.selectedTopicOrganization)
+        for missing in [true, false] {
+            await store.paperLedger.load(topicID: "memory", reports: original.reports, force: true) { id, refs in
+                .init(topicID: id, reportIDs: refs.map(\.reportID), papers: [],
+                      unavailableReports: missing ? [fixture.report.id] : [])
+            }
+            #expect(store.selectedTopicOrganization == (missing ? nil : original))
+            _ = try await store.readTopicKnowledge(topicID: "memory")
+        }
+        #expect(await runner.readReports == [[], original.reports])
+        #expect(store.reports == [fixture.report])
+    }
+
     @Test func coverageReadUsesSavedReportScopeWithoutEnqueuingOrganization() async throws {
         let fixture = try KnowledgeFixture(); defer { try? fixture.trash() }
         let runner = KnowledgeOfflineRunner()

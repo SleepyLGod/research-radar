@@ -272,7 +272,7 @@ def _topic_root(workspace: Path, topic_id: str, *, create: bool) -> Path:
     if not isinstance(topic_id, str) or not topic_id.strip():
         raise KnowledgeError("Knowledge topic must be non-empty.")
     try:
-        root = workspace.resolve(strict=True)
+        root = workspace.resolve(strict=create)
         digest = hashlib.sha256(topic_id.encode()).hexdigest()
         for relative in (
             Path("knowledge"),

@@ -6,7 +6,27 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Daily reading history and topic synthesis (unreleased)
+### v1.0 readiness · A and B (unreleased)
+
+- **A · Downloads and delivery:** public material downloads check each redirect
+  and connection address, reject incomplete responses and limit size to 64 MiB.
+  Only a missing key permits key creation. Ordinary publication rejects local
+  papers, partial reports and non-ready outcomes. The confirmed partial-email
+  path stays separate; legacy drafts without an outcome remain readable.
+- **B · Paper identity:** discovery, history, PDF and figure selection share
+  revision handling. A matching identifier can refine an unversioned arXiv link
+  but cannot override an explicit revision. OpenReview IDs are case-sensitive.
+- **B · Recovery:** an absent workspace reads as empty. Load the ledger before
+  calculating coverage or confirming a study to exclude unavailable reports.
+  Once confirmed, the report set stays strict. After a cleanup timeout the App
+  checks that the old process group exited before admitting another job.
+  Missing readable text now has its own bilingual error.
+
+**Offline checks:** 2,781 Python and 456 Swift tests passed, including seven
+opt-in Swift checks. The frozen engine ran with simulated services. The locally
+signed daily App was updated and launched. No live research or delivery was run.
+
+### [Daily reading history and topic synthesis](https://github.com/SleepyLGod/research-radar/pull/14) · merged after v0.9.0 (unreleased)
 
 - **Daily selection:** the App now uses the topic ledger to skip versions with
   a saved deep reading, even from a partial report. A listing alone does not
@@ -270,14 +290,16 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 
 ## Near-Term Execution Order
 
-1. **Next normal use:** check whether a new paper changes a conclusion or only
+1. **C · Release preparation:** review obsolete defaults and choose the upgrade,
+   signing and notarization path before changing the installed App identity.
+2. **D · Desktop acceptance:** verify upgrade continuity, quitting during an
+   active job (including Cmd+Q), physical input, focus return, VoiceOver, display
+   changes, accessibility settings and downloaded-app Gatekeeper behavior.
+3. **Next normal use:** check whether a new paper changes a conclusion or only
    its wording. Follow the citation back to the original comparison and check
    the conditions under which it pays off. Live partial email remains untested.
-2. **Later:** evaluate cross-paper overstatement and missed counterevidence before
+4. **Later:** evaluate cross-paper overstatement and missed counterevidence before
    adding any routine review call. Compare snapshots when new material changes a judgment.
-3. **Outstanding manual checks disclosed for v0.9.0:** verify physical input, focus return,
-   VoiceOver, display changes, accessibility settings and downloaded-app Gatekeeper behavior.
-   Personal workspace upgrades remain unverified.
 
 ## Papers: Explore
 

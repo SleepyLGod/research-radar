@@ -66,8 +66,8 @@ import Testing
         #expect(!error.retryable)
     }
 
-    @Test(arguments: ["reader_context_unknown", "reader_context_exceeded", "reader_output_reserve_insufficient"])
-    func inputBudgetFailurePreservesEngineCode(_ code: String) throws {
+    @Test(arguments: ["reader_input_incomplete", "reader_context_unknown", "reader_context_exceeded", "reader_output_reserve_insufficient"])
+    func readerInputFailurePreservesEngineCode(_ code: String) throws {
         var object = try CanonicalFixture.objectDictionary(named: "engine-error.json")
         object["stage"] = "verifier"
         object["code"] = code

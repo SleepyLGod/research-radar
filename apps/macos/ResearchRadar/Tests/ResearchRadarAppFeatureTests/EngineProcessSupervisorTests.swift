@@ -22,6 +22,28 @@ import Testing
         #expect(outcome.standardError.isEmpty)
     }
 
+    @Test func delayedGroupExitBlocksOverlapButDoesNotLockOutFutureJobs() async throws {
+        let root = try privateTemporaryDirectory()
+        let events = root.appending(path: "events.jsonl")
+        let exited = root.appending(path: "group-exited")
+        let supervisor = EngineProcessSupervisor(terminationGrace: .milliseconds(200)) { _ in
+            !FileManager.default.fileExists(atPath: exited.path)
+        }
+        let fixture = try fixtureURL()
+        await #expect(throws: EngineSupervisorError.processGroupStillRunning) {
+            _ = try await supervisor.run(executable: URL(fileURLWithPath: "/usr/bin/python3"),
+                arguments: [fixture.path, "normal", events.path], eventsURL: events)
+        }
+        let next = root.appending(path: "next.jsonl")
+        let executable = URL(fileURLWithPath: "/usr/bin/true")
+        await #expect(throws: EngineSupervisorError.alreadyRunning) {
+            _ = try await supervisor.run(executable: executable, arguments: [], eventsURL: next)
+        }
+        try Data().write(to: exited)
+        let result = try await supervisor.run(executable: executable, arguments: [], eventsURL: next)
+        #expect(result.exitCode == 0)
+    }
+
     @Test func supervisorCancelsTheWholeProcessGroup() async throws {
         let fixture = try fixtureURL()
         let root = try privateTemporaryDirectory()

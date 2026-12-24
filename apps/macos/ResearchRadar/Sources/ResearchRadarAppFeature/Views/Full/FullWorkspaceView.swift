@@ -67,7 +67,6 @@ struct FullWorkspaceView: View {
     @State private var sidebarVisible = true
     @State private var peeking = false
     @State private var restoredSelection = false
-    @State private var ledger = PaperLedgerModel()
 
     @State private var editing: TopicEdit?
 
@@ -205,7 +204,7 @@ struct FullWorkspaceView: View {
                 navigation.openReport(report.id, from: .overview)
             }
         case .papers:
-            PaperLedgerView(store: store, localization: localization, presentation: presentation, model: ledger,
+            PaperLedgerView(store: store, localization: localization, presentation: presentation, model: store.paperLedger,
                 openEvidence: { target in
                     store.selectReport(target.occurrence.reportID)
                     navigation.openKnowledgeEvidence(target)

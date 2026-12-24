@@ -605,6 +605,7 @@
 "setting.budget_preset" = "使用内置预设";
 "setting.restore_budget" = "恢复内置预设";
 "error.context_limit" = "模型服务拒绝了请求：内容超出上下文容量。请换用上下文容量更大的模型。";
+"error.reader_input_incomplete" = "未能提取可读正文，请检查原文。";
 "error.reader_context_unknown" = "旧版因未设置模型容量而停止。当前版本无需手动设置即可重试。";
 "error.reader_context_exceeded" = "旧版因估算输入超出预设容量而停止。这不是模型服务的拒绝，可重新运行。";
 "error.reader_output_reserve_insufficient" = "旧版因输出预留不足而停止。当前版本不再据此拦截，可重新运行。";

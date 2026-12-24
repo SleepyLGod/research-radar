@@ -45,6 +45,9 @@ struct KnowledgeEvidenceTarget {
     private(set) var loading = false
     private(set) var errorKey: String?
     var snapshot: TopicPaperLedgerV1? { topicID.flatMap { topics[$0]?.snapshot } }
+    func unavailableReports(for topicID: String) -> Set<UUID> {
+        Set(topics[topicID]?.snapshot?.unavailableReports ?? [])
+    }
     var query: String { topicID.flatMap { topics[$0]?.query } ?? "" }
     var filter: Filter { topicID.flatMap { topics[$0]?.filter } ?? .all }
     var selectedPaper: LedgerPaperV1? {

@@ -86,7 +86,7 @@ def build_knowledge_input(
         "readings_without_public_claims": 0,
     }
     try:
-        root = workspace.resolve(strict=True)
+        root = workspace.resolve(strict=bool(selected))
         for report in sorted(selected.values(), key=lambda r: (r.report_date, r.report_id)):
             if cancelled():
                 raise OperationCancelled("Knowledge input read cancelled.")

@@ -37,6 +37,7 @@ public final class AppStore {
     public private(set) var cancellationRequested = false
     var paperProgressByTopic: [String: PaperProgressSnapshot] = [:]
     let topicKnowledge = TopicKnowledgeModel()
+    let paperLedger = PaperLedgerModel()
     @ObservationIgnored private var commandActive = false
     @ObservationIgnored private var wechatCredentialRevision = UUID()
     private(set) var selectedWeChatCover: WeChatCoverImage?
@@ -381,10 +382,16 @@ public final class AppStore {
         return try await commandClient.readPaperLedger(topicID: topicID, reports: reports, paperURL: paperURL)
     }
 
+    private func knowledgeReports(for topicID: String) -> [ReportRecordV1] {
+        let unavailable = paperLedger.unavailableReports(for: topicID)
+        return reports.filter { $0.topicID == topicID && !unavailable.contains($0.id) }
+    }
+
     public var selectedTopicOrganization: OrganizeTopicPayloadV1? {
-        guard let topic = selectedTopic,
-              selectedTopicReports.contains(where: \.isEffectiveDeepReport) else { return nil }
-        return .init(topicID: topic.id, reports: selectedTopicReports.map {
+        guard let topic = selectedTopic else { return nil }
+        let scope = knowledgeReports(for: topic.id)
+        guard scope.contains(where: \.isEffectiveDeepReport) else { return nil }
+        return .init(topicID: topic.id, reports: scope.map {
             .init(reportID: $0.id, reportDate: $0.reportDate, runDirectory: $0.runDirectory)
         }, researchQuestion: topic.researchFocus, language: topic.reportLanguage)
     }
@@ -434,7 +441,7 @@ public final class AppStore {
         }
         commandActive = true; isEngineRunning = true; cancellationRequested = false
         defer { finishCommand() }
-        let scope = reports.filter { $0.topicID == topicID }.map {
+        let scope = knowledgeReports(for: topicID).map {
             LedgerReportReferenceV1(reportID: $0.id, reportDate: $0.reportDate, runDirectory: $0.runDirectory)
         }
         return try await commandClient.readTopicKnowledge(topicID: topicID, reports: scope, studyID: studyID)
