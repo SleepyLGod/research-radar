@@ -8,13 +8,25 @@ from pathlib import Path
 import pytest
 
 from research_radar.application.knowledge_coverage import knowledge_coverage
+from research_radar.application.topic_knowledge import list_studies, load_current_knowledge
 from research_radar.exceptions import OperationCancelled
-from research_radar.storage.paper_ledger import LedgerReport
+from research_radar.storage.paper_ledger import LedgerReport, build_paper_ledger
 from tests.test_topic_knowledge import change_entry, report, run
 
 
 def coverage(root: Path, reports: list[LedgerReport], snapshot=None, **kwargs):
     return knowledge_coverage(root, "memory", reports, snapshot, **kwargs)
+
+
+def test_missing_workspace_does_not_create_or_accept_lost_reports(tmp_path: Path) -> None:
+    root = tmp_path / "absent"
+    lost = LedgerReport("lost", "2026-11-07", root / "runs/lost")
+    assert build_paper_ledger(root, "memory", [lost])["unavailable_reports"] == ["lost"]
+    assert load_current_knowledge(root, "memory") is None
+    assert list_studies(root, "memory") == []
+    assert coverage(root, []) == {"status": "unorganized", "papers": []}
+    assert coverage(root, [lost]) == {"status": "unknown", "papers": []}
+    assert not root.exists()
 
 
 def test_coverage_keeps_versions_occurrences_and_originals(tmp_path: Path) -> None:

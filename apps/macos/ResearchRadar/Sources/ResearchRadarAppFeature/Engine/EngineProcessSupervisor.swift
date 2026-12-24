@@ -28,7 +28,7 @@ private final class ProcessBox: @unchecked Sendable {
     let stderr = BoundedBuffer(limit: 1_048_576)
     let eventsURL: URL
     var processGroup: Int32?
-    var cleanupTask: Task<Bool, Never>?
+    var cleanupTask: Task<Void, Never>?
     var cleanupProcessGroup: Int32?
 
     init(process: Process, eventsURL: URL) {
@@ -64,10 +64,17 @@ private final class BoundedBuffer: @unchecked Sendable {
 
 public actor EngineProcessSupervisor {
     private let terminationGrace: Duration
+    private let groupExists: @Sendable (Int32) -> Bool
     private var running: ProcessBox?
+    private var pendingGroup: Int32?
 
     public init(terminationGrace: Duration = .seconds(5)) {
+        self.init(terminationGrace: terminationGrace, groupExists: Self.processGroupExists)
+    }
+
+    init(terminationGrace: Duration, groupExists: @escaping @Sendable (Int32) -> Bool) {
         self.terminationGrace = terminationGrace
+        self.groupExists = groupExists
     }
 
     public func run(
@@ -83,6 +90,8 @@ public actor EngineProcessSupervisor {
         shouldCancel: @escaping @Sendable () -> Bool
     ) async throws -> EngineProcessOutcome {
         guard running == nil else { throw EngineSupervisorError.alreadyRunning }
+        if let pendingGroup, groupExists(pendingGroup) { throw EngineSupervisorError.alreadyRunning }
+        pendingGroup = nil
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw EngineSupervisorError.executableMissing
         }
@@ -102,12 +111,12 @@ public actor EngineProcessSupervisor {
         process.standardError = errorPipe
         let box = ProcessBox(process: process, eventsURL: eventsURL)
         running = box
+        defer { running = nil }
 
         outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
-                try? handle.close()
             } else {
                 box.stdout.append(data)
             }
@@ -116,7 +125,6 @@ public actor EngineProcessSupervisor {
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
-                try? handle.close()
             } else {
                 box.stderr.append(data)
             }
@@ -130,7 +138,6 @@ public actor EngineProcessSupervisor {
         } catch {
             Self.close(pipe: outputPipe)
             Self.close(pipe: errorPipe)
-            running = nil
             if error is EngineExecutionGateError { throw error }
             throw EngineSupervisorError.launchFailed
         }
@@ -147,11 +154,15 @@ public actor EngineProcessSupervisor {
             ?? Self.declaredProcessGroup(eventsURL: eventsURL, processID: process.processIdentifier)
         box.processGroup = detectedGroup
         // The leader can exit while its descendants still hold pipes or perform sends.
-        let cleaned = await cleanup(box)
-        guard cleaned else { throw EngineSupervisorError.processGroupStillRunning }
+        await cleanup(box)
+        if let group = box.processGroup, groupExists(group) {
+            pendingGroup = group
+            Self.close(pipe: outputPipe)
+            Self.close(pipe: errorPipe)
+            throw EngineSupervisorError.processGroupStillRunning
+        }
         Self.finishReading(outputPipe.fileHandleForReading, into: box.stdout)
         Self.finishReading(errorPipe.fileHandleForReading, into: box.stderr)
-        running = nil
         return EngineProcessOutcome(
             exitCode: exitCode,
             startedProcessGroup: detectedGroup,
@@ -162,39 +173,40 @@ public actor EngineProcessSupervisor {
 
     public func cancel() async {
         guard let box = running else { return }
-        _ = await cleanup(box)
+        await cleanup(box)
     }
 
-    private func cleanup(_ box: ProcessBox) async -> Bool {
-        if let task = box.cleanupTask { _ = await task.value }
+    private func cleanup(_ box: ProcessBox) async {
+        if box.cleanupProcessGroup == nil { await box.cleanupTask?.value }
         let pid = box.process.processIdentifier
         let processGroup = box.processGroup
             ?? Self.declaredProcessGroup(eventsURL: box.eventsURL, processID: pid)
         box.processGroup = processGroup
         // A PID-only cancellation may itself cause the late started event to arrive.
         if let task = box.cleanupTask, box.cleanupProcessGroup == processGroup {
-            let cleaned = await task.value
-            return cleaned && (processGroup.map { !Self.processGroupExists($0) } ?? !box.process.isRunning)
+            await task.value
+            return
         }
         let grace = terminationGrace
         let task = Task {
             if let processGroup {
-                if !Self.processGroupExists(processGroup) { return true }
+                if !Self.processGroupExists(processGroup) { return }
                 Darwin.kill(-processGroup, SIGTERM)
-                if await Self.waitForProcessGroupExit(processGroup, timeout: grace) { return true }
+                if await Self.waitForProcessGroupExit(processGroup, timeout: grace) { return }
                 Darwin.kill(-processGroup, SIGKILL)
-                return await Self.waitForProcessGroupExit(processGroup, timeout: .seconds(2))
+                _ = await Self.waitForProcessGroupExit(processGroup, timeout: .seconds(2))
+                return
             }
-            if !box.process.isRunning { return true }
+            if !box.process.isRunning { return }
             Darwin.kill(pid, SIGTERM)
-            if await Self.waitForProcessExit(box.process, timeout: grace) { return true }
+            if await Self.waitForProcessExit(box.process, timeout: grace) { return }
             Darwin.kill(pid, SIGKILL)
-            return await Self.waitForProcessExit(box.process, timeout: .seconds(2))
+            _ = await Self.waitForProcessExit(box.process, timeout: .seconds(2))
         }
         box.cleanupTask = task
         box.cleanupProcessGroup = processGroup
-        _ = await task.value
-        return await cleanup(box)
+        await task.value
+        if processGroup == nil { await cleanup(box) }
     }
 
     private nonisolated static func waitForStartedProcessGroup(
