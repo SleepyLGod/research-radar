@@ -196,22 +196,11 @@ def organization_messages(
 
 
 def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, Any]:
-    """Restore exact source IDs from the request before validating the organization."""
+    """Decode strictly; resolve citations only at their declared schema locations."""
     if not isinstance(content, str) or len(content) > MAX_RESPONSE_CHARS:
         raise KnowledgeError("Knowledge response exceeds the safe result size.")
-    refs = _model_references(materials)
-
-    def model_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        obj = _unique_object(pairs)
-        if "ref_ids" in obj:
-            try:
-                obj["ref_ids"] = [refs[_text(key)]["ref_id"] for key in _list(obj["ref_ids"])]
-            except KeyError:
-                raise KnowledgeError("Unknown knowledge reference in model response.") from None
-        return obj
-
     try:
-        value = json.loads(content, object_pairs_hook=model_object, parse_constant=_bad_constant)
+        value = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_bad_constant)
     except (ValueError, RecursionError) as exc:
         raise KnowledgeError("Knowledge response must be a strict JSON object.") from exc
     return validate_organization_value(value, materials, model_output=True)
@@ -232,9 +221,32 @@ def validate_organization_value(
         {"facets", "papers", "groups", "relations", "synthesis", "open_questions"},
     )
     paper_keys = {p["paper_key"] for p in materials.papers}
-    refs = {r["ref_id"]: r["paper_key"] for r in materials.references}
+    refs = _model_references(materials) if model_output else {
+        r["ref_id"]: r for r in materials.references
+    }
+
+    def check_refs(
+        item: dict[str, Any], path: str, allowed: set[str], *, require_all: bool = False
+    ) -> None:
+        field = f"{path}.ref_ids"
+        resolved: dict[str, str] = {}
+        for i, key in enumerate(_list(item["ref_ids"], field, nonempty=True)):
+            location = f"{field}[{i}]"
+            ref = refs.get(_text(key, location))
+            if ref is None:
+                raise KnowledgeError(f"Knowledge {location}: unknown reference.")
+            if ref["paper_key"] not in allowed:
+                raise KnowledgeError(f"Knowledge {location}: cross-paper reference.")
+            if ref["ref_id"] in resolved:
+                raise KnowledgeError(f"Knowledge {location}: duplicate reference.")
+            resolved[ref["ref_id"]] = ref["paper_key"]
+        if require_all and set(resolved.values()) != allowed:
+            raise KnowledgeError(f"Knowledge {field}: need references from both endpoints.")
+        if model_output:
+            item["ref_ids"] = list(resolved)
+
     facets = set()
-    for i, facet in enumerate(_list(data["facets"])):
+    for i, facet in enumerate(_list(data["facets"], "facets")):
         facet = _object(facet, f"facets[{i}]", {"id", "label", "description"})
         fid = _text(facet["id"])
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", fid) or fid in facets:
@@ -243,40 +255,45 @@ def validate_organization_value(
         _text(facet["label"])
         _text(facet["description"])
     included = set()
-    for i, paper in enumerate(_list(data["papers"])):
+    for i, paper in enumerate(_list(data["papers"], "papers")):
         path = f"papers[{i}]"
         paper = _object(paper, path, {"paper_key", "keywords", "features"})
         key = _paper_key(paper["paper_key"], paper_keys)
         if key in included:
             raise KnowledgeError("Knowledge paper appears more than once.")
         included.add(key)
-        for j, keyword in enumerate(_list(paper["keywords"])):
-            keyword = _object(keyword, f"{path}.keywords[{j}]", {"label", "ref_ids"})
+        for j, keyword in enumerate(_list(paper["keywords"], f"{path}.keywords")):
+            keyword_path = f"{path}.keywords[{j}]"
+            keyword = _object(keyword, keyword_path, {"label", "ref_ids"})
             _text(keyword["label"])
-            _references(keyword["ref_ids"], refs, {key})
-        for j, feature in enumerate(_list(paper["features"])):
+            check_refs(keyword, keyword_path, {key})
+        for j, feature in enumerate(_list(paper["features"], f"{path}.features")):
+            feature_path = f"{path}.features[{j}]"
             # Only the model may omit the null placeholder required on the wire.
             if model_output and isinstance(feature, dict) and feature.get("basis") != "unknown":
                 feature.setdefault("missing_reason", None)
             feature = _object(
-                feature, f"{path}.features[{j}]",
+                feature, feature_path,
                 {"name", "value", "basis", "ref_ids", "missing_reason"},
             )
             _text(feature["name"])
             if feature["basis"] == "unknown":
-                if feature["value"] is not None or feature["ref_ids"] != []:
-                    raise KnowledgeError("Unknown knowledge features cannot assert a value.")
+                ids = _list(feature["ref_ids"], f"{feature_path}.ref_ids")
+                if feature["value"] is not None or ids:
+                    raise KnowledgeError(
+                        f"Knowledge {feature_path}: unknown feature asserts facts."
+                    )
                 _text(feature["missing_reason"])
             else:
                 _basis(feature["basis"])
                 _text(feature["value"])
                 if feature["missing_reason"] is not None:
                     raise KnowledgeError("Known knowledge features cannot carry a missing reason.")
-                _references(feature["ref_ids"], refs, {key})
+                check_refs(feature, feature_path, {key})
     if included != paper_keys:
         raise KnowledgeError("Knowledge output must cover exactly the supplied papers.")
     groups = set()
-    for i, group in enumerate(_list(data["groups"])):
+    for i, group in enumerate(_list(data["groups"], "groups")):
         path = f"groups[{i}]"
         group = _object(group, path, {"facet_id", "label", "members"})
         fid, label = _text(group["facet_id"]), _text(group["label"])
@@ -284,18 +301,20 @@ def validate_organization_value(
             raise KnowledgeError("Knowledge group has an unknown facet or duplicate label.")
         groups.add((fid, label))
         members = set()
-        for j, member in enumerate(_list(group["members"], nonempty=True)):
-            member = _object(member, f"{path}.members[{j}]", {"paper_key", "reason", "ref_ids"})
+        for j, member in enumerate(_list(group["members"], f"{path}.members", nonempty=True)):
+            member_path = f"{path}.members[{j}]"
+            member = _object(member, member_path, {"paper_key", "reason", "ref_ids"})
             key = _paper_key(member["paper_key"], paper_keys)
             if key in members:
                 raise KnowledgeError("Knowledge group member appears more than once.")
             members.add(key)
             _text(member["reason"])
-            _references(member["ref_ids"], refs, {key})
+            check_refs(member, member_path, {key})
     relations = set()
-    for i, relation in enumerate(_list(data["relations"])):
+    for i, relation in enumerate(_list(data["relations"], "relations")):
+        path = f"relations[{i}]"
         relation = _object(
-            relation, f"relations[{i}]", {"source", "target", "kind", "basis", "reason", "ref_ids"}
+            relation, path, {"source", "target", "kind", "basis", "reason", "ref_ids"}
         )
         a, b = [_paper_key(relation[k], paper_keys) for k in ("source", "target")]
         kind = _text(relation["kind"])
@@ -312,7 +331,7 @@ def validate_organization_value(
             raise KnowledgeError("Knowledge relation has invalid endpoints or kind.")
         _basis(relation["basis"])
         _text(relation["reason"])
-        _references(relation["ref_ids"], refs, {a, b}, require_all=True)
+        check_refs(relation, path, {a, b}, require_all=True)
         key = relation_key(relation)
         if key in relations:
             raise KnowledgeError("Duplicate knowledge relation.")
@@ -320,8 +339,9 @@ def validate_organization_value(
     for section in ("synthesis", "open_questions"):
         keys = {"text", "basis", "ref_ids"} if section == "synthesis" else {"text", "ref_ids"}
         optional = {"detail", "role"} if section == "synthesis" else {"detail"}
-        for i, item in enumerate(_list(data[section])):
-            item = _object(item, f"{section}[{i}]", keys, optional=optional)
+        for i, item in enumerate(_list(data[section], section)):
+            path = f"{section}[{i}]"
+            item = _object(item, path, keys, optional=optional)
             _text(item["text"])
             if "detail" in item:
                 _text(item["detail"])
@@ -331,28 +351,8 @@ def validate_organization_value(
                     "answer", "finding", "example", "test", "limit"
                 ):
                     raise KnowledgeError("Unknown synthesis role.")
-            _references(item["ref_ids"], refs, paper_keys)
+            check_refs(item, path, paper_keys)
     return data
-
-
-def _references(
-    value: object,
-    references: dict[str, str],
-    allowed: set[str],
-    *,
-    require_all: bool = False,
-) -> None:
-    ids = _list(value, nonempty=True)
-    owners = set()
-    seen = set()
-    for ref in ids:
-        ref = _text(ref)
-        if ref not in references or references[ref] not in allowed or ref in seen:
-            raise KnowledgeError("Knowledge reference is unknown, duplicated or cross-paper.")
-        seen.add(ref)
-        owners.add(references[ref])
-    if require_all and owners != allowed:
-        raise KnowledgeError("Knowledge relation needs references from both endpoints.")
 
 
 def _object(
@@ -370,15 +370,17 @@ def _object(
     return value
 
 
-def _list(value: object, *, nonempty: bool = False) -> list[Any]:
-    if not isinstance(value, list) or (nonempty and not value):
-        raise KnowledgeError("Knowledge field must be a list with the required coverage.")
+def _list(value: object, path: str, *, nonempty: bool = False) -> list[Any]:
+    if not isinstance(value, list):
+        raise KnowledgeError(f"Knowledge {path}: expected a list, got {type(value).__name__}.")
+    if nonempty and not value:
+        raise KnowledgeError(f"Knowledge {path}: empty list.")
     return value
 
 
-def _text(value: object) -> str:
+def _text(value: object, path: str = "text") -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > 10_000:
-        raise KnowledgeError("Knowledge text must be a bounded non-empty string.")
+        raise KnowledgeError(f"Knowledge {path} must be a bounded non-empty string.")
     return value
 
 
