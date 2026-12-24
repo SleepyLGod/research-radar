@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from research_radar.analysis.research_outcome import parse_research_outcome
 from research_radar.exceptions import PublishError
 from research_radar.models import (
     ArticleDraft,
@@ -18,10 +19,19 @@ from research_radar.storage.files import read_json
 
 
 def load_publication_draft(run_dir: Path) -> ArticleDraft:
-    """Load a draft for an external channel, excluding local paper readings."""
+    """Admit ordinary publication drafts, including legacy drafts without an outcome."""
     draft = load_article_draft(run_dir / "article_draft.json")
     if draft.metadata.get("draft_type") == "paper":
         raise PublishError("Single-paper reports are local only.")
+    if draft.metadata.get("partial"):
+        raise PublishError("Partial reports require explicit email confirmation.")
+    if "research_outcome" in draft.metadata:
+        try:
+            outcome = parse_research_outcome(draft.metadata["research_outcome"])
+        except ValueError as exc:
+            raise PublishError("Invalid research outcome.") from exc
+        if outcome["status"] != "ready":
+            raise PublishError("Daily report is not ready for publication.")
     return draft
 
 

@@ -182,6 +182,17 @@ def test_app_unknown_email_confirmation_reuses_publisher_guard(
         assert transport.messages == []
 
 
+@pytest.mark.parametrize("status", ["incomplete", "no_new_content"])
+def test_non_ready_daily_is_not_a_publication_draft(tmp_path: Path, status: str) -> None:
+    run = _write_email_run(tmp_path)
+    path = run / "article_draft.json"
+    draft = read_json(path)
+    draft["metadata"]["research_outcome"] = {"status": status, "reasons": []}
+    write_json(path, draft)
+    with pytest.raises(PublishError, match="not ready"):
+        publish_email_run(run, _settings(), _secret_manager(), dry_run=True)
+
+
 def test_partial_daily_requires_email_confirmation_and_keeps_gaps(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:

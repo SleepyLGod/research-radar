@@ -41,14 +41,17 @@ def test_archive_pdf_page_fallback_recognizes_legacy_page_assets() -> None:
     )
 
 
-def test_local_paper_is_readable_but_not_exported_to_archive(tmp_path: Path) -> None:
+@pytest.mark.parametrize("metadata", [{"draft_type": "paper"}, {"partial": True}])
+def test_local_draft_is_readable_but_not_exported_to_archive(
+    tmp_path: Path, metadata: dict,
+) -> None:
     run = _write_archive_draft(tmp_path)
     path = run / "article_draft.json"
     data = read_json(path)
-    data["metadata"]["draft_type"] = "paper"
+    data["metadata"].update(metadata)
     write_json(path, data)
     assert load_article_draft(path).title == data["title"]
-    with pytest.raises(PublishError, match="local only"):
+    with pytest.raises(PublishError, match="local only|explicit email confirmation"):
         export_archive_run(run, tmp_path / "archive", base_url="https://example.com/research")
     assert not (tmp_path / "archive").exists()
 

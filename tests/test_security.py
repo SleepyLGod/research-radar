@@ -1,6 +1,7 @@
 import pytest
 
-from research_radar.security.crypto import EnvelopeEncryptor, InMemoryMasterKeyProvider
+from research_radar.exceptions import SecretAccessError
+from research_radar.security.crypto import EnvelopeEncryptor, SecretMasterKeyProvider
 from research_radar.security.redaction import redact_text
 from research_radar.security.secrets import EnvSecretBackend, InMemorySecretBackend, SecretManager
 
@@ -34,11 +35,26 @@ def test_env_secret_backend_reads_generic_named_secret(monkeypatch) -> None:
 
 
 def test_envelope_encryption_round_trip() -> None:
-    encryptor = EnvelopeEncryptor(InMemoryMasterKeyProvider(b"0" * 32))
+    encryptor = EnvelopeEncryptor(SecretMasterKeyProvider(InMemorySecretBackend()))
     payload = encryptor.encrypt_json({"access_token": "fake-token"}, aad=b"test")
 
     assert "fake-token" not in str(payload)
     assert encryptor.decrypt_json(payload, aad=b"test") == {"access_token": "fake-token"}
+
+
+def test_access_failure_does_not_replace_the_master_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = InMemorySecretBackend()
+    provider = SecretMasterKeyProvider(backend)
+    original = provider.get_or_create_master_key()
+
+    def locked(name: str) -> str:
+        raise SecretAccessError("Locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "get_secret", locked)
+        with pytest.raises(SecretAccessError):
+            provider.get_or_create_master_key()
+    assert provider.get_or_create_master_key() == original
 
 
 def test_redact_text_removes_sensitive_values() -> None:

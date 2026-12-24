@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 from typing import Protocol
 
-from research_radar.exceptions import CryptoError, SecretError
+from research_radar.exceptions import CryptoError, SecretNotFoundError
 from research_radar.security.secrets import SecretBackend
 
 MASTER_KEY_NAME = "storage.master_key"
@@ -46,7 +46,7 @@ class SecretMasterKeyProvider:
 
         try:
             encoded = self.backend.get_secret(MASTER_KEY_NAME)
-        except SecretError:
+        except SecretNotFoundError:
             key = os.urandom(32)
             self.backend.set_secret(MASTER_KEY_NAME, _b64encode(key))
             return key
