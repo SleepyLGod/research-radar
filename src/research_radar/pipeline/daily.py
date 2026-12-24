@@ -91,7 +91,7 @@ from research_radar.pipeline.reporting import failure_route, render_review_repor
 from research_radar.pipeline.runtime import build_runtime_summary
 from research_radar.security.redaction import redact_text
 from research_radar.storage.files import write_json, write_jsonl, write_text
-from research_radar.storage.paper_ledger import paper_identity
+from research_radar.storage.paper_ledger import candidate_paper_identity
 from research_radar.storage.runs import create_run_dir, update_manifest
 from research_radar.storage.source_history import (
     annotate_source_history,
@@ -268,7 +268,7 @@ def run_daily(
             candidate for candidate in relevant_candidates
             if _passes_daily_report_gate(candidate)
             and is_deep_read_eligible(candidate)
-            and (not read_versions or paper_identity(candidate.url) not in read_versions)
+            and (not read_versions or candidate_paper_identity(candidate) not in read_versions)
         ],
         source_intent=topic.source_intent,
     )

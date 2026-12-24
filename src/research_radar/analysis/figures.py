@@ -12,12 +12,20 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.request import Request, urlopen
+from zlib import error as ZlibError
 
 from PIL import Image, UnidentifiedImageError
 
-from research_radar.discovery.dedupe import canonicalize_url
+from research_radar.discovery.dedupe import (
+    arxiv_reference_id,
+    canonicalize_url,
+    openreview_id,
+    source_arxiv_id,
+    source_openreview_id,
+)
 from research_radar.evidence.policy import publishable_claims
+from research_radar.exceptions import IngestionError
+from research_radar.ingestion.download import MAX_BYTES, download_public, read_limited
 from research_radar.models import Artifact, Claim, SourceCandidate
 from research_radar.storage.files import ensure_dir
 
@@ -160,7 +168,7 @@ def extract_paper_figures(
 ) -> list[PaperFigure]:
     """Download arXiv source and extract selected figure assets."""
 
-    arxiv_id = _arxiv_id(artifact.source)
+    arxiv_id = source_arxiv_id(artifact.source)
     if not arxiv_id:
         figure_root = output_dir / _safe_name(
             artifact.source.canonical_id or artifact.source.title
@@ -315,34 +323,35 @@ def extract_latex_figures(
 
 def _download_arxiv_source(arxiv_id: str, source_dir: Path) -> None:
     url = f"https://arxiv.org/e-print/{arxiv_id}"
-    request = Request(url, headers={"User-Agent": "ResearchRadar/0.0.0"})
     try:
-        with urlopen(request, timeout=60) as response:
-            payload = response.read()
-    except OSError as exc:
-        raise FigureExtractionError(f"Failed to download arXiv source: {arxiv_id}") from exc
-    _unpack_source_payload(payload, source_dir)
+        _unpack_source_payload(download_public(url), source_dir)
+    except (IngestionError, OSError, EOFError, ZlibError, tarfile.TarError) as exc:
+        raise FigureExtractionError("Could not obtain arXiv figure sources.") from exc
 
 
 def _unpack_source_payload(payload: bytes, source_dir: Path) -> None:
+    if payload.startswith(b"\x1f\x8b"):
+        with gzip.GzipFile(fileobj=io.BytesIO(payload)) as stream:
+            payload = read_limited(stream)
     try:
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
-            _safe_extract_tar(archive, source_dir)
-            return
-    except tarfile.TarError:
-        pass
-    try:
-        payload = gzip.decompress(payload)
-    except OSError:
-        pass
-    (source_dir / "source.tex").write_bytes(payload)
+        archive = tarfile.open(fileobj=io.BytesIO(payload), mode="r:*")
+    except tarfile.ReadError:
+        # arXiv can also return a single TeX file.
+        (source_dir / "source.tex").write_bytes(payload)
+        return
+    with archive:
+        _safe_extract_tar(archive, source_dir)
 
 
 def _safe_extract_tar(archive: tarfile.TarFile, source_dir: Path) -> None:
     root = source_dir.resolve()
-    for member in archive.getmembers():
+    remaining = MAX_BYTES
+    for member in archive:
         if not member.isfile():
             continue
+        remaining -= member.size
+        if remaining < 0:
+            raise FigureExtractionError("Expanded figure sources exceed size limit.")
         target = (source_dir / member.name).resolve()
         if root not in target.parents and target != root:
             continue
@@ -1075,20 +1084,19 @@ def _best_matching_claim(
 
 def _claim_matches_source(claim: Claim, source: SourceCandidate) -> bool:
     source_url = canonicalize_url(source.url)
-    source_arxiv = _arxiv_id(source)
-    source_openreview = _openreview_id(source)
+    source_arxiv = source_arxiv_id(source)
+    source_openreview = source_openreview_id(source)
     for anchor in claim.evidence:
-        anchor_openreview = _openreview_id_from_text(anchor.source_url)
+        anchor_openreview = openreview_id(anchor.source_url)
         if source_openreview or anchor_openreview:
-            if source_openreview and anchor_openreview:
-                return source_openreview == anchor_openreview
+            if source_openreview == anchor_openreview:
+                return True
             continue
         anchor_url = canonicalize_url(anchor.source_url)
         if source_url and anchor_url == source_url:
             return True
-        anchor_arxiv = _arxiv_id_from_text(anchor.source_url)
-        if source_arxiv and anchor_arxiv:
-            return _arxiv_family(source_arxiv) == _arxiv_family(anchor_arxiv)
+        if source_arxiv and source_arxiv == arxiv_reference_id(anchor.source_url):
+            return True
     return False
 
 
@@ -1108,46 +1116,6 @@ def _relative_figure_path(path: Path) -> str:
     return path.name
 
 
-def _arxiv_id(source: SourceCandidate) -> str | None:
-    external_ids = source.metadata.get("external_ids")
-    if isinstance(external_ids, dict):
-        value = external_ids.get("ArXiv") or external_ids.get("arxiv")
-        if isinstance(value, str) and value:
-            return value.removeprefix("arXiv:")
-    if source.canonical_id:
-        canonical = source.canonical_id
-        if canonical.startswith("ArXiv:"):
-            return canonical.removeprefix("ArXiv:")
-        if canonical.startswith("DOI:10.48550/arXiv."):
-            return canonical.removeprefix("DOI:10.48550/arXiv.")
-        if re.match(r"^\d{4}\.\d{4,5}(v\d+)?$", canonical):
-            return canonical
-    return _arxiv_id_from_text(source.url)
-
-
-def _openreview_id(source: SourceCandidate) -> str | None:
-    if source.canonical_id and source.canonical_id.startswith("OpenReview:"):
-        return source.canonical_id.removeprefix("OpenReview:")
-    return _openreview_id_from_text(source.url)
-
-
-def _openreview_id_from_text(value: str) -> str | None:
-    match = re.search(r"openreview\.net/(?:forum|pdf)\?id=([^&#\s]+)", value)
-    return match.group(1) if match else None
-
-
-def _arxiv_id_from_text(value: str) -> str | None:
-    match = re.search(
-        r"(?:arxiv[:./\s]|10\.48550/arxiv\.|arxiv\.org/(?:abs|pdf|html)/)"
-        r"(?P<id>\d{4}\.\d{4,5}(?:v\d+)?)",
-        value,
-        re.IGNORECASE,
-    )
-    return match.group("id") if match else None
-
-
-def _arxiv_family(arxiv_id: str) -> str:
-    return re.sub(r"v\d+$", "", arxiv_id, flags=re.IGNORECASE)
 
 
 def _source_license(source: SourceCandidate) -> str:

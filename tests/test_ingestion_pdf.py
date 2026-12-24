@@ -1,8 +1,25 @@
 from pathlib import Path
 
+from research_radar.discovery.dedupe import dedupe_candidates
 from research_radar.ingestion import router
 from research_radar.ingestion.pdf import _pdf_url, has_pdf_signal
 from research_radar.models import Artifact, SourceCandidate, SourceType
+
+
+def test_discovery_and_download_follow_the_same_arxiv_revision() -> None:
+    def paper(version: str, canonical: str) -> SourceCandidate:
+        return SourceCandidate(
+            title="Paper", url=f"https://arxiv.org/abs/2604.01707{version}",
+            source_type=SourceType.PAPER, source_name="arxiv", canonical_id=canonical,
+        )
+
+    first = paper("v1", "ArXiv:2604.01707v2")
+    second = paper("v2", "ArXiv:2604.01707v2")
+    alias = paper("", "2604.01707v2")
+    assert dedupe_candidates([first, second, alias]) == [first, second]
+    assert _pdf_url(first) == "https://arxiv.org/pdf/2604.01707v1.pdf"
+    assert _pdf_url(alias) == _pdf_url(second) == "https://arxiv.org/pdf/2604.01707v2.pdf"
+    assert _pdf_url(paper("", "ArXiv:2604.01999v2")) == "https://arxiv.org/pdf/2604.01707.pdf"
 
 
 def test_pdf_url_prefers_metadata_pdf_url() -> None:

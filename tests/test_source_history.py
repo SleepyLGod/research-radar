@@ -3,8 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from research_radar.discovery.dedupe import dedupe_candidates
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.files import read_jsonl
+from research_radar.storage.paper_ledger import candidate_paper_identity, paper_identity
 from research_radar.storage.source_history import (
     annotate_source_history,
     append_source_history_outcome_records,
@@ -569,7 +571,7 @@ def _append_deep_outcome(tmp_path: Path, source: SourceCandidate, outcome: dict)
     )
 
 
-def test_deep_success_blocks_version_update_after_delayed_older_outcome(tmp_path: Path) -> None:
+def test_delayed_older_outcome_does_not_readvertise_the_latest_version(tmp_path: Path) -> None:
     v1 = _paper("https://arxiv.org/abs/2604.01707v1", "2604.01707v1")
     v2 = _paper("https://arxiv.org/abs/2604.01707v2", "2604.01707v2")
     _append_deep_outcome(
@@ -581,11 +583,45 @@ def test_deep_success_blocks_version_update_after_delayed_older_outcome(tmp_path
 
     annotated = _annotated_deep_source(tmp_path, v2)
     history = annotated.metadata["source_history"]
-    assert history["status"] == "version_update"
-    assert history["previous_version"] == "v1"
+    assert history["status"] == "seen"
+    assert history["previous_version"] == "v2"
     assert history["deep_read_succeeded"] is True
-    assert is_reportable_source(annotated)
+    assert not is_reportable_source(annotated)
     assert not is_deep_read_eligible(annotated)
+    assert is_deep_read_eligible(_annotated_deep_source(
+        tmp_path, _paper("https://arxiv.org/abs/2604.01707v3", "2604.01707v3")
+    ))
+
+
+def test_openreview_id_survives_discovery_and_legacy_history(tmp_path: Path) -> None:
+    first = _paper("https://openreview.net/forum?id=AbC", "OpenReview:AbC")
+    pdf = _paper("https://openreview.net/pdf?id=AbC", "")
+    other = _paper("https://openreview.net/forum?id=abc", "")
+    assert dedupe_candidates([first, pdf, other]) == [first, other]
+    assert paper_identity(first.url) == paper_identity(pdf.url) != paper_identity(other.url)
+    history = tmp_path / "data/source_history/agent-memory.jsonl"
+    history.parent.mkdir(parents=True)
+    history.write_text(json.dumps({
+        "event": "daily_outcome", "family_key": "openreview:abc", "url": first.url,
+        "outcome": {"daily_included": True, "deep_reading_status": "succeeded",
+                    "publishable_claim_count": 1},
+    }))
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, pdf))
+    assert is_reportable_source(_annotated_deep_source(tmp_path, other))
+
+
+@pytest.mark.parametrize(("suffix", "canonical", "version"), [
+    ("", "2604.01707v2", "v2"), ("v2", "ArXiv:2604.01707", "v2"),
+    ("v1", "ArXiv:2604.01707v2", "v1"), ("", "ArXiv:2604.01999v2", None),
+    ("", "2604.01707", None),
+])
+def test_history_and_ledger_agree_on_discovered_version(
+    tmp_path: Path, suffix: str, canonical: str, version: str | None,
+) -> None:
+    url = "https://arxiv.org/abs/2604.01707"
+    candidate = _annotated_deep_source(tmp_path, _paper(url + suffix, canonical))
+    assert candidate.metadata["source_history"]["version"] == version
+    assert candidate_paper_identity(candidate) == (paper_identity(url)[0], version)
 
 
 def _annotated_deep_source(tmp_path: Path, source: SourceCandidate) -> SourceCandidate:

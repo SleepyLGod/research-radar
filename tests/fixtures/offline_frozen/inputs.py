@@ -79,11 +79,15 @@ class FrozenDiscovery:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
-        """Return a public citation plus local acquisition URI without any network."""
-        path = self.root / "offline-inputs" / "paper.pdf"
+    def paper_bytes(self, url: str) -> bytes:
+        """Return the synthetic PDF instead of downloading the fixture URL."""
+        path = self.root / "offline-inputs" / "single.pdf"
         if not path.exists():
             create_paper(path)
+        return path.read_bytes()
+
+    def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+        """Return a public citation and a synthetic PDF link."""
         return [
             SourceCandidate(
                 title=TITLE,
@@ -94,7 +98,7 @@ class FrozenDiscovery:
                 summary=(
                     "An agent memory benchmark evaluates grounded retrieval with cited evidence."
                 ),
-                metadata={"pdf_url": path.as_uri(), "license": "CC0"},
+                metadata={"pdf_url": SOURCE_URL + ".pdf", "license": "CC0"},
             )
         ]
 

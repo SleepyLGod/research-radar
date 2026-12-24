@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 
 from research_radar.config import TopicConfig
 from research_radar.discovery.relevance import score_source
 from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.models import SourceCandidate, SourceType
-from research_radar.storage.source_history import source_family_key
+from research_radar.storage.source_history import source_family_keys
 
 RESEARCH_BRIEF = "research_brief"
 IMPLEMENTATION_SCAN = "implementation_scan"
@@ -168,7 +167,7 @@ def source_selection_key(
 def deep_selection_family_key(candidate: SourceCandidate) -> str | None:
     """Return the paper-family key used to avoid duplicate deep reads."""
 
-    keys = _deep_selection_family_keys(candidate)
+    keys = source_family_keys(candidate)
     return keys[0] if keys else None
 
 
@@ -195,7 +194,7 @@ def _dedupe_ranked_candidates(candidates: list[SourceCandidate]) -> list[SourceC
     selected: list[SourceCandidate] = []
     seen_families: set[str] = set()
     for candidate in candidates:
-        family_keys = _deep_selection_family_keys(candidate)
+        family_keys = source_family_keys(candidate)
         if family_keys and any(key in seen_families for key in family_keys):
             continue
         selected.append(candidate)
@@ -209,7 +208,7 @@ def _dedupe_metadata_by_url(
     primary_by_family: dict[str, SourceCandidate] = {}
     metadata_by_url: dict[str, dict[str, object]] = {}
     for candidate in ranked_candidates:
-        family_keys = _deep_selection_family_keys(candidate)
+        family_keys = source_family_keys(candidate)
         family_key = family_keys[0] if family_keys else None
         if not family_keys:
             metadata_by_url[candidate.url] = {
@@ -243,31 +242,6 @@ def _dedupe_metadata_by_url(
             "skip_reason": "duplicate paper family already ranked higher for deep reading",
         }
     return metadata_by_url
-
-
-def _weak_paper_family_key(key: str) -> bool:
-    return key.startswith(("url:", "corpusid:", "openalex:"))
-
-
-def _deep_selection_family_keys(candidate: SourceCandidate) -> list[str]:
-    key = source_family_key(candidate)
-    if candidate.source_type != SourceType.PAPER:
-        return [key] if key else []
-    title_key = _title_family_key(candidate.title)
-    title_family = f"title:{title_key}" if title_key else None
-    keys: list[str] = []
-    if key and not _weak_paper_family_key(key):
-        keys.append(key)
-    if title_family:
-        keys.append(title_family)
-    if key and _weak_paper_family_key(key):
-        keys.append(key)
-    return keys
-
-
-def _title_family_key(title: str) -> str:
-    normalized = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")
-    return normalized
 
 
 def _role(candidate: SourceCandidate) -> str | None:

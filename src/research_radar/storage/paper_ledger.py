@@ -49,8 +49,7 @@ def build_paper_ledger(
     cancelled: Callable[[], bool] = lambda: False,
 ) -> dict[str, Any]:
     """Read saved report content only; never resolve secrets or infer paper relations."""
-    # A first lookup has no saved reports and may precede workspace creation.
-    root = workspace.resolve(strict=bool(reports))
+    root = workspace.resolve()
     references: dict[str, LedgerReport] = {}
     for report in reports:
         previous = references.get(report.report_id)
@@ -251,23 +250,27 @@ def paper_id_for_url(url: str) -> str:
     return paper_identity(url)[0]
 
 
+def candidate_paper_identity(source: SourceCandidate) -> tuple[str, str | None]:
+    """Match the saved paper, using the discovery ID when the URL omits its version."""
+    paper_id, version = paper_identity(source.url)
+    return paper_id, version or source_version(source)
+
+
 def paper_identity(url: str) -> tuple[str, str | None]:
     """Keep paper versions separate from the broader discovery source family."""
-    if review_id := openreview_id(url):
-        url = f"https://openreview.net/forum?id={review_id}"
     parts = urlsplit(url)
     version = None
     if identifier := arxiv_paper_id(parts.hostname, parts.path):
         suffix = re.search(r"v\d+$", identifier)
         version = suffix[0] if suffix else None
         key = "arxiv:" + identifier.removesuffix(version or "")
-    elif parts.path.lower().endswith(".pdf"):
+    elif openreview_id(url) or parts.path.lower().endswith(".pdf"):
         key = f"url:{canonicalize_url(url)}"
     else:
         candidate = SourceCandidate(url=url, title="", source_name="saved_report",
                                     source_type=SourceType.PAPER)
         key = source_family_key(candidate)
         version = source_version(candidate)
-    if key and key.startswith("url:") and parts.query:
+    if key and key.startswith("url:") and parts.query and "?" not in key:
         key += "?" + parts.query
     return hashlib.sha256(f"paper-ledger:1:{key}".encode()).hexdigest(), version

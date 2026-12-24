@@ -4,10 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.request import Request, urlopen
 
-from research_radar.discovery.dedupe import openreview_id
+from research_radar.discovery.dedupe import (
+    arxiv_reference_id,
+    openreview_id,
+    source_arxiv_id,
+    source_openreview_id,
+)
 from research_radar.exceptions import IngestionError
+from research_radar.ingestion.download import download_public
 from research_radar.models import Artifact, SourceCandidate
 from research_radar.storage.files import ensure_dir
 
@@ -15,19 +20,25 @@ if TYPE_CHECKING:
     from pypdf import PageObject
 
 
+def download_pdf(url: str) -> bytes:
+    """Verify the response before persisting it as a paper."""
+    data = download_public(url)
+    if not data.startswith(b"%PDF-"):
+        raise IngestionError("HTTP 200 but not a PDF")
+    return data
+
+
 def ingest_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact:
     """Download and extract text from a PDF source."""
 
     ensure_dir(artifact_dir)
-    pdf_url = _pdf_url(source)
+    data = download_pdf(_pdf_url(source))
     filename = (source.canonical_id or source.title).replace("/", "-").replace(" ", "_")[:120]
     path = artifact_dir / f"{filename}.pdf"
-    request = Request(pdf_url, headers={"User-Agent": "ResearchRadar/0.0.0"})
     try:
-        with urlopen(request, timeout=60) as response:
-            path.write_bytes(response.read())
+        path.write_bytes(data)
     except OSError as exc:
-        raise IngestionError(f"Failed to download PDF source: {source.url}") from exc
+        raise IngestionError("PDF could not be saved.") from exc
     return extract_pdf(source, path)
 
 
@@ -94,51 +105,22 @@ def extract_pdf(source: SourceCandidate, path: Path) -> Artifact:
 
 def _pdf_url(source: SourceCandidate) -> str:
     pdf_url = source.metadata.get("pdf_url")
-    if isinstance(pdf_url, str) and pdf_url:
+    if (isinstance(pdf_url, str) and pdf_url
+            and not (arxiv_reference_id(source.url) or openreview_id(source.url))):
         return pdf_url
-    arxiv_id = _external_arxiv_id(source)
-    if arxiv_id is not None:
+    if review_id := source_openreview_id(source):
+        return f"https://openreview.net/pdf?id={review_id}"
+    if arxiv_id := source_arxiv_id(source):
         return f"https://arxiv.org/pdf/{arxiv_id}.pdf"
-    url = source.url
-    if "arxiv.org/abs/" in url:
-        return url.replace("/abs/", "/pdf/") + ".pdf"
-    openreview_id = _openreview_pdf_id(source)
-    if openreview_id is not None:
-        return f"https://openreview.net/pdf?id={openreview_id}"
-    return url
+    return source.url
 
 
 def has_pdf_signal(source: SourceCandidate) -> bool:
     """Return whether a paper source has enough information for PDF ingestion."""
-
     pdf_url = source.metadata.get("pdf_url")
-    if isinstance(pdf_url, str) and pdf_url:
-        return True
-    if _external_arxiv_id(source) is not None:
-        return True
-    if _openreview_pdf_id(source) is not None:
-        return True
-    url = source.url.lower()
-    return url.endswith(".pdf") or "arxiv.org/pdf/" in url or "arxiv.org/abs/" in url
-
-
-def _external_arxiv_id(source: SourceCandidate) -> str | None:
-    external_ids = source.metadata.get("external_ids", {})
-    if isinstance(external_ids, dict):
-        value = external_ids.get("ArXiv") or external_ids.get("arxiv")
-        if isinstance(value, str) and value:
-            return value
-    canonical_id = source.canonical_id or ""
-    if canonical_id.startswith("ArXiv:"):
-        return canonical_id.removeprefix("ArXiv:")
-    doi_prefix = "DOI:10.48550/arXiv."
-    if canonical_id.startswith(doi_prefix):
-        return canonical_id.removeprefix(doi_prefix)
-    return None
-
-
-def _openreview_pdf_id(source: SourceCandidate) -> str | None:
-    canonical_id = source.canonical_id or ""
-    if canonical_id.startswith("OpenReview:"):
-        return canonical_id.removeprefix("OpenReview:")
-    return openreview_id(source.url)
+    return bool(
+        (isinstance(pdf_url, str) and pdf_url)
+        or source.url.lower().endswith(".pdf")
+        or source_openreview_id(source)
+        or source_arxiv_id(source)
+    )
