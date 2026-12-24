@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:13"
+PROMPT_VERSION = "topic-knowledge:15"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -116,10 +116,9 @@ Schema (examples describe shapes, not required content or array lengths):
 }
 """
 
-_TOPIC_READING = """- Only text is visible until expanded. Prioritize findings that change
-  how to interpret a result or design an experiment. Show how papers complement,
-  limit or challenge each other rather than summarizing each in turn. Keep a single
-  paper's finding if it changes the answer. Say what the evidence cannot settle."""
+_TOPIC_READING = """- State the conclusion, even if partial, in text. Keep numbers there when
+  they answer the question. Put supporting comparisons in detail. Connect papers only
+  when one clarifies or qualifies another."""
 
 _STUDY_READING = """\
 - Compare papers when one clarifies or qualifies another. A useful standalone result
@@ -215,7 +214,7 @@ def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, 
         value = json.loads(content, object_pairs_hook=model_object, parse_constant=_bad_constant)
     except (ValueError, RecursionError) as exc:
         raise KnowledgeError("Knowledge response must be a strict JSON object.") from exc
-    return validate_organization_value(value, materials)
+    return validate_organization_value(value, materials, model_output=True)
 
 
 def relation_key(relation: dict[str, Any]) -> tuple[str, str, str, str]:
@@ -224,16 +223,19 @@ def relation_key(relation: dict[str, Any]) -> tuple[str, str, str, str]:
     return a, b, relation["kind"], relation["reason"]
 
 
-def validate_organization_value(value: object, materials: KnowledgeInput) -> dict[str, Any]:
+def validate_organization_value(
+    value: object, materials: KnowledgeInput, *, model_output: bool = False
+) -> dict[str, Any]:
     """Validate either a decoded model response or a saved snapshot organization."""
     data = _object(
-        value, {"facets", "papers", "groups", "relations", "synthesis", "open_questions"}
+        value, "organization",
+        {"facets", "papers", "groups", "relations", "synthesis", "open_questions"},
     )
     paper_keys = {p["paper_key"] for p in materials.papers}
     refs = {r["ref_id"]: r["paper_key"] for r in materials.references}
     facets = set()
-    for facet in _list(data["facets"]):
-        facet = _object(facet, {"id", "label", "description"})
+    for i, facet in enumerate(_list(data["facets"])):
+        facet = _object(facet, f"facets[{i}]", {"id", "label", "description"})
         fid = _text(facet["id"])
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", fid) or fid in facets:
             raise KnowledgeError("Knowledge facet IDs must be unique local identifiers.")
@@ -241,18 +243,25 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
         _text(facet["label"])
         _text(facet["description"])
     included = set()
-    for paper in _list(data["papers"]):
-        paper = _object(paper, {"paper_key", "keywords", "features"})
+    for i, paper in enumerate(_list(data["papers"])):
+        path = f"papers[{i}]"
+        paper = _object(paper, path, {"paper_key", "keywords", "features"})
         key = _paper_key(paper["paper_key"], paper_keys)
         if key in included:
             raise KnowledgeError("Knowledge paper appears more than once.")
         included.add(key)
-        for keyword in _list(paper["keywords"]):
-            keyword = _object(keyword, {"label", "ref_ids"})
+        for j, keyword in enumerate(_list(paper["keywords"])):
+            keyword = _object(keyword, f"{path}.keywords[{j}]", {"label", "ref_ids"})
             _text(keyword["label"])
             _references(keyword["ref_ids"], refs, {key})
-        for feature in _list(paper["features"]):
-            feature = _object(feature, {"name", "value", "basis", "ref_ids", "missing_reason"})
+        for j, feature in enumerate(_list(paper["features"])):
+            # Only the model may omit the null placeholder required on the wire.
+            if model_output and isinstance(feature, dict) and feature.get("basis") != "unknown":
+                feature.setdefault("missing_reason", None)
+            feature = _object(
+                feature, f"{path}.features[{j}]",
+                {"name", "value", "basis", "ref_ids", "missing_reason"},
+            )
             _text(feature["name"])
             if feature["basis"] == "unknown":
                 if feature["value"] is not None or feature["ref_ids"] != []:
@@ -267,15 +276,16 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
     if included != paper_keys:
         raise KnowledgeError("Knowledge output must cover exactly the supplied papers.")
     groups = set()
-    for group in _list(data["groups"]):
-        group = _object(group, {"facet_id", "label", "members"})
+    for i, group in enumerate(_list(data["groups"])):
+        path = f"groups[{i}]"
+        group = _object(group, path, {"facet_id", "label", "members"})
         fid, label = _text(group["facet_id"]), _text(group["label"])
         if fid not in facets or (fid, label) in groups:
             raise KnowledgeError("Knowledge group has an unknown facet or duplicate label.")
         groups.add((fid, label))
         members = set()
-        for member in _list(group["members"], nonempty=True):
-            member = _object(member, {"paper_key", "reason", "ref_ids"})
+        for j, member in enumerate(_list(group["members"], nonempty=True)):
+            member = _object(member, f"{path}.members[{j}]", {"paper_key", "reason", "ref_ids"})
             key = _paper_key(member["paper_key"], paper_keys)
             if key in members:
                 raise KnowledgeError("Knowledge group member appears more than once.")
@@ -283,8 +293,10 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
             _text(member["reason"])
             _references(member["ref_ids"], refs, {key})
     relations = set()
-    for relation in _list(data["relations"]):
-        relation = _object(relation, {"source", "target", "kind", "basis", "reason", "ref_ids"})
+    for i, relation in enumerate(_list(data["relations"])):
+        relation = _object(
+            relation, f"relations[{i}]", {"source", "target", "kind", "basis", "reason", "ref_ids"}
+        )
         a, b = [_paper_key(relation[k], paper_keys) for k in ("source", "target")]
         kind = _text(relation["kind"])
         if (
@@ -308,8 +320,8 @@ def validate_organization_value(value: object, materials: KnowledgeInput) -> dic
     for section in ("synthesis", "open_questions"):
         keys = {"text", "basis", "ref_ids"} if section == "synthesis" else {"text", "ref_ids"}
         optional = {"detail", "role"} if section == "synthesis" else {"detail"}
-        for item in _list(data[section]):
-            item = _object(item, keys, optional=optional)
+        for i, item in enumerate(_list(data[section])):
+            item = _object(item, f"{section}[{i}]", keys, optional=optional)
             _text(item["text"])
             if "detail" in item:
                 _text(item["detail"])
@@ -344,10 +356,17 @@ def _references(
 
 
 def _object(
-    value: object, keys: set[str], *, optional: set[str] | frozenset[str] = frozenset()
+    value: object, path: str, keys: set[str], *, optional: set[str] | frozenset[str] = frozenset()
 ) -> dict[str, Any]:
-    if not isinstance(value, dict) or value.keys() - optional != keys:
-        raise KnowledgeError("Knowledge object has missing or unknown fields.")
+    if not isinstance(value, dict):
+        raise KnowledgeError(f"Knowledge {path}: expected an object.")
+    missing = keys - value.keys()
+    unexpected = value.keys() - keys - optional
+    if missing or unexpected:
+        # Extra key names can themselves contain private model output.
+        raise KnowledgeError(
+            f"Knowledge {path}: missing={sorted(missing)}, unexpected={len(unexpected)}."
+        )
     return value
 
 

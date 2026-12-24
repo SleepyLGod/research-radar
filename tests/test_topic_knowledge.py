@@ -310,6 +310,26 @@ def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: 
     result = validate_organization(json.dumps(data), materials)
     assert len(result["groups"]) == 2
     assert result["papers"][0]["features"][1]["value"] is None
+    del data["papers"][0]["features"][1]["missing_reason"]
+    with pytest.raises(KnowledgeError, match="missing_reason"):
+        validate_organization(json.dumps(data), materials)
+
+
+def test_field_error_identifies_location_without_echoing_model_data(tmp_path: Path) -> None:
+    item = report(tmp_path, "one")
+    prior = run(tmp_path, [item])
+
+    def malformed(data: dict) -> None:
+        member = data["groups"][0]["members"][0]
+        del member["ref_ids"]
+        member["private model key"] = "private model text"
+
+    with pytest.raises(KnowledgeError) as error:
+        run(tmp_path, [item], OfflineProvider(malformed))
+    message = str(error.value)
+    assert "groups[0].members[0]" in message and "ref_ids" in message
+    assert "unexpected=1" in message and "private" not in message
+    assert load_current_knowledge(tmp_path, "memory") == prior.snapshot
 
 
 @pytest.mark.parametrize(
