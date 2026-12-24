@@ -223,6 +223,11 @@ forum/PDF link with just its `?id=...`, or a public HTTP(S) direct link ending i
 Do not include login details or extra parameters. A PDF download may follow a public
 redirect with a temporary query; the saved source does not include that redirect.
 
+Daily and individual downloads use the configured HTTP proxy and bypass rules, including on
+redirects. Direct connections require a public IP. With a proxy, ResearchRadar sends the hostname,
+not a synthetic DNS address, and relies on the proxy for final resolution. It cannot verify the
+proxy's final IP independently. If the proxy fails, the app does not retry directly.
+
 Alternatively, choose **Choose PDF** and select a readable PDF (up to 64 MiB).
 Selection alone does not start a model. Starting a local reading saves a private workspace
 copy under `imports/` so a background job does not depend on the original path. The

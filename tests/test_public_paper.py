@@ -2,6 +2,7 @@
 
 import hashlib
 import socket
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -19,6 +20,15 @@ from research_radar.storage.paper_ledger import (
 )
 
 
+@pytest.fixture(autouse=True)
+def proxies(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Keep the developer's network settings out of these tests."""
+    settings: dict[str, str] = {}
+    monkeypatch.setattr(download, "getproxies", lambda: settings)
+    monkeypatch.setattr(download, "proxy_bypass", lambda host: False)
+    return settings
+
+
 @pytest.mark.parametrize("path", ["abs/2401.12345v2", "pdf/2401.12345v2.pdf#page=4"])
 def test_versioned_arxiv_links_share_pdf(path: str) -> None:
     assert public_pdf.public_paper_url(f"https://arxiv.org/{path}") == (
@@ -32,6 +42,8 @@ def test_versioned_arxiv_links_share_pdf(path: str) -> None:
     "https://notopenreview.net/pdf?id=A",
     "file:///paper.pdf", "https://example.org/abstract",
     "http://localhost/a.pdf", "https://[::1]/a.pdf", "http://192.168.1.1/a.pdf",
+    "https://198.18.0.33/a.pdf", "http://127.1/a.pdf",
+    "https://localhost\u3002/a.pdf", "https://\uff11\uff12\uff17.0.0.1/a.pdf",
     "https://secret@example.org/a.pdf", "https://example.org/a.pdf?key=secret",
 ])
 def test_invalid_paper_url_is_redacted(url: str) -> None:
@@ -92,23 +104,126 @@ def test_signed_redirect_is_used_only_for_download(
     assert source.url == url and "secret" not in str(error.value)
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "198.18.0.1"])
+@pytest.mark.parametrize(("bypass", "address"), [
+    (None, "127.0.0.1"), (None, "198.18.0.33"), (None, "::1"),
+    ("example.org", "10.0.0.4"), ("example.org:8443", "198.18.0.33"),
+])
 def test_dns_cannot_switch_to_private_network(
-    monkeypatch: pytest.MonkeyPatch, address: str, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, proxies: dict[str, str], tmp_path: Path,
+    bypass: str | None, address: str,
 ) -> None:
+    if bypass:
+        proxies["https"] = "http://127.0.0.1:8080"
+        monkeypatch.setattr(download, "proxy_bypass", lambda host: host == bypass)
+    make_socket = MagicMock()
+    monkeypatch.setattr(socket, "socket", make_socket)
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443))
+        (family, socket.SOCK_STREAM, 6, "", (address, 8443))
     ])
-    source = build_direct_paper_source("https://openreview.net/pdf?id=Abc")
+    source = build_direct_paper_source("https://EXAMPLE.ORG:8443/a.pdf")
     with pytest.raises(IngestionError, match="non-public address") as error:
         public_pdf.ingest_public_pdf(source, tmp_path)
+    make_socket.assert_not_called()
     assert address not in str(error.value)
+
+
+@pytest.mark.parametrize(("redirect_ip", "blocked"), [
+    ("93.184.216.35", False), ("198.18.0.166", True),
+])
+def test_download_pins_public_address_and_rechecks_redirect(
+    monkeypatch: pytest.MonkeyPatch, redirect_ip: str, blocked: bool,
+) -> None:
+    dns = MagicMock(side_effect=[
+        [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 80))]
+        for ip in ("93.184.216.34", redirect_ip)
+    ])
+    monkeypatch.setattr(socket, "getaddrinfo", dns)
+    origin, cdn = MagicMock(), MagicMock()
+    origin.makefile.return_value = BytesIO(
+        b"HTTP/1.1 302 Found\r\nLocation: http://cdn.example.org/a.pdf?sig=secret\r\n\r\n"
+    )
+    cdn.makefile.return_value = BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n%PDF-1.4")
+    monkeypatch.setattr(socket, "socket", MagicMock(side_effect=[origin, cdn]))
+    url = "http://example.org/a.pdf"
+    if blocked:
+        with pytest.raises(IngestionError, match="non-public address") as error:
+            pdf.download_pdf(url)
+        assert "secret" not in str(error.value)
+        cdn.connect.assert_not_called()
+    else:
+        assert pdf.download_pdf(url) == b"%PDF-1.4"
+        cdn.connect.assert_called_once_with((redirect_ip, 80))
+    origin.connect.assert_called_once_with(("93.184.216.34", 80))
+    assert [call.args[0] for call in dns.call_args_list] == ["example.org", "cdn.example.org"]
+
+
+def test_proxy_keeps_origin_and_reselects_route_on_redirect(
+    monkeypatch: pytest.MonkeyPatch, proxies: dict[str, str],
+) -> None:
+    proxies.update(http="http://127.0.0.1:8080", https="http://127.0.0.1:8081")
+    dns = MagicMock(side_effect=socket.gaierror())
+    monkeypatch.setattr(socket, "getaddrinfo", dns)
+    first, second = MagicMock(), MagicMock()
+    monkeypatch.setattr(download, "HTTPConnection", first)
+    monkeypatch.setattr(download, "HTTPSConnection", second)
+    redirect = first.return_value.getresponse.return_value.__enter__.return_value
+    redirect.status = 302
+    redirect.getheader.return_value = "https://files.example.org/a.pdf?sig=a%2Bb#page=1"
+    document = second.return_value.getresponse.return_value.__enter__.return_value
+    document.status, document.length = 200, 8
+    document.read.return_value = b"%PDF-1.4"
+    url = "http://example.org/a.pdf"
+    assert pdf.download_pdf(url) == b"%PDF-1.4"
+    dns.assert_not_called()
+    first.assert_called_once_with("127.0.0.1", 8080, timeout=60)
+    assert first.return_value.request.call_args.args[1] == url
+    second.assert_called_once_with("127.0.0.1", 8081, timeout=60)
+    assert second.return_value.set_tunnel.call_args.args == ("files.example.org", 443)
+    assert second.return_value.request.call_args.args[1] == "/a.pdf?sig=a%2Bb"
+
+
+@pytest.mark.parametrize(("host", "authority"), [
+    ("b\u00fccher.example", "xn--bcher-kva.example:443"),
+    ("[2606:4700:4700::1111]:8443", "[2606:4700:4700::1111]:8443"),
+])
+def test_proxy_tunnel_uses_checked_authority(
+    monkeypatch: pytest.MonkeyPatch, proxies: dict[str, str], host: str, authority: str,
+) -> None:
+    proxies["https"] = "http://127.0.0.1:8080"
+    bypass = MagicMock(return_value=False)
+    monkeypatch.setattr(download, "proxy_bypass", bypass)
+    proxy = MagicMock()
+    proxy.makefile.return_value = BytesIO(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+    monkeypatch.setattr(socket, "create_connection", lambda *args: proxy)
+    with pytest.raises(IngestionError, match="transport failure"):
+        pdf.download_pdf(f"https://{host}/a.pdf")
+    bypass.assert_any_call(authority.removesuffix(":443"))
+    request = proxy.sendall.call_args.args[0].decode("ascii").splitlines()
+    assert request[0].split()[:2] == ["CONNECT", authority]
+    assert f"Host: {authority}" in request
+
+
+def test_proxy_failure_never_falls_back_to_direct(
+    monkeypatch: pytest.MonkeyPatch, proxies: dict[str, str],
+) -> None:
+    proxies["https"] = "http://127.0.0.1:8080"
+    connect = MagicMock(side_effect=ConnectionRefusedError("secret"))
+    monkeypatch.setattr(socket, "create_connection", connect)
+    direct = MagicMock()
+    monkeypatch.setattr(download, "_public_socket", direct)
+    with pytest.raises(IngestionError, match="transport failure") as error:
+        pdf.download_pdf("https://example.org/a.pdf?sig=secret")
+    assert "secret" not in str(error.value)
+    assert connect.call_args.args[0] == ("127.0.0.1", 8080)
+    direct.assert_not_called()
 
 
 @pytest.mark.parametrize("status", [200, 302])
 def test_html_and_private_redirect_never_reach_reader(
-    status: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    status: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, proxies: dict[str, str],
 ) -> None:
+    proxies["https"] = "http://127.0.0.1:8080"
     client = MagicMock()
     monkeypatch.setattr(download, "HTTPSConnection", client)
     response = client.return_value.getresponse.return_value.__enter__.return_value
