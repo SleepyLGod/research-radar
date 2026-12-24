@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from research_radar.storage.paper_ledger import LedgerReport, build_paper_ledger
+from research_radar.storage.paper_ledger import (
+    LedgerReport,
+    build_paper_ledger,
+    read_paper_versions,
+)
 
 
 def saved_report(
@@ -198,11 +202,12 @@ def test_seen_occurrences_reuse_recorded_paper_type_across_reports(tmp_path: Pat
 
 def test_unreadable_and_other_topic_reports_do_not_erase_valid_records(tmp_path: Path) -> None:
     valid = saved_report(tmp_path, "valid", "2026-10-26")
-    other = saved_report(tmp_path, "other", "2026-10-27", topic="different")
+    other = saved_report(tmp_path, "other", "2026-10-27", topic="different", deep=True)
     missing = LedgerReport("missing", "2026-10-28", tmp_path / "runs/missing")
     ledger = build_paper_ledger(tmp_path, "memory", [valid, other, missing])
     assert len(ledger["papers"]) == 1
     assert ledger["unavailable_reports"] == ["missing", "other"]
+    assert read_paper_versions(ledger) == frozenset()
 
 
 @pytest.mark.parametrize("kind", ["outside", "symlink"])

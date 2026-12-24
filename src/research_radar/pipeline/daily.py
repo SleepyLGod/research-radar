@@ -91,6 +91,7 @@ from research_radar.pipeline.reporting import failure_route, render_review_repor
 from research_radar.pipeline.runtime import build_runtime_summary
 from research_radar.security.redaction import redact_text
 from research_radar.storage.files import write_json, write_jsonl, write_text
+from research_radar.storage.paper_ledger import paper_identity
 from research_radar.storage.runs import create_run_dir, update_manifest
 from research_radar.storage.source_history import (
     annotate_source_history,
@@ -126,6 +127,7 @@ def run_daily(
     figure_extractor: FigureExtractor | None = None,
     page_reader: PdfPageBboxReader | None = None,
     allow_local_partial: bool = False,
+    read_versions: frozenset[tuple[str, str | None]] = frozenset(),
 ) -> Path:
     """Run the daily monitoring pipeline and return the run directory."""
 
@@ -260,12 +262,13 @@ def run_daily(
         for candidate in candidates
         if candidate.metadata.get("relevance", {}).get("status") == "relevant"
     ]
-    # Listing history must not prevent the first successful deep read of a paper.
+    # A readable paper can exist even when its daily report was never publishable.
     selection_candidates = annotate_deep_selection_dedupe(
         [
             candidate for candidate in relevant_candidates
             if _passes_daily_report_gate(candidate)
-            and (is_reportable_source(candidate) or is_deep_read_eligible(candidate))
+            and is_deep_read_eligible(candidate)
+            and (not read_versions or paper_identity(candidate.url) not in read_versions)
         ],
         source_intent=topic.source_intent,
     )
@@ -303,8 +306,7 @@ def run_daily(
             deep_limit=deep_limit,
         )
         deep_candidate_pool = ranked_deep_candidates(
-            [source for source in selection_candidates
-             if is_deep_read_eligible(source) and paper_on_topic(source, topic)],
+            [source for source in selection_candidates if paper_on_topic(source, topic)],
             source_intent=topic.source_intent,
         )
         # Stable sort preserves the existing quality ranking within each group.

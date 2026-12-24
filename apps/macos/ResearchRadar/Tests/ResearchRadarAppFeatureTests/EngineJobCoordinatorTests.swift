@@ -38,6 +38,32 @@ private actor FakeEngineRunner: EngineProcessRunning {
 }
 
 @Suite struct EngineJobCoordinatorTests {
+    @Test func dailyIncludesPartialReadingsOnlyFromItsTopic() async throws {
+        let fixture = try ReliabilityFixture()
+        defer { try? trashCoordinatorRoot(fixture.root) }
+        for topic in ["memory", "other"] {
+            let run = fixture.root.appending(path: "workspace/runs/\(topic)")
+            try await fixture.reports.upsert(ReportRecordV1(
+                topicID: topic, reportDate: "2026-08-29", runDirectory: run.path,
+                articleDraftPath: run.appending(path: "local_review_preview.json").path,
+                reportHTMLPath: run.appending(path: "local_review_preview.html").path,
+                title: topic, summary: "Partial", sourceCount: 1, deepReadCount: 1,
+                publishableClaimCount: 1, deliveries: [], createdAt: Date(), partial: true
+            ))
+        }
+        let id = try enqueuedID(try await fixture.queue.enqueueResearch(
+            topicID: "memory", reportDate: "2026-08-30", trigger: .runNow))
+        let runner = FakeEngineRunner(result: fixture.result(id: id))
+        _ = try await fixture.coordinator(runner: runner).executeNext(configuration: testConfiguration(root: fixture.root))
+        let path = fixture.root.appending(path: "jobs/\(id.uuidString.lowercased())/request.json")
+        let request = try EngineProtocolCodec.decodeRequest(Data(contentsOf: path))
+        guard case let .runDaily(payload) = request.payload else {
+            Issue.record("Expected daily request")
+            return
+        }
+        #expect(payload.reports?.map(\.runDirectory) == [fixture.root.appending(path: "workspace/runs/memory").path])
+    }
+
     @Test func allPaperEventsReachTheAppEvenWhenTheGlobalStageDoesNotChange() async throws {
         let fixture = try ReliabilityFixture()
         defer { try? trashCoordinatorRoot(fixture.root) }

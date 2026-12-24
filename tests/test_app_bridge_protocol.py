@@ -196,6 +196,16 @@ def test_load_request_accepts_production_commands(
 
     assert isinstance(request.payload, payload_type)
     assert request.command == command
+    if command == "run_daily":
+        reference = {
+            "report_id": str(uuid4()), "report_date": "2026-08-29", "run_dir": str(run_dir),
+        }
+        scoped = load_request(
+            _write_request(job_dir, command=command, config_path=str(config),
+                           payload={**payload, "reports": [reference]}),
+            job_dir=job_dir,
+        )
+        assert scoped.payload.reports[0].run_dir == run_dir
 
 
 def test_load_request_requires_config_for_live_and_production_commands(tmp_path: Path) -> None:

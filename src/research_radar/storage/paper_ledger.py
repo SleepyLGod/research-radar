@@ -142,6 +142,16 @@ def build_paper_ledger(
     }
 
 
+def read_paper_versions(ledger: dict[str, Any]) -> frozenset[tuple[str, str | None]]:
+    """Only a public reading, not a listing, satisfies automatic deep reading."""
+    return frozenset(
+        (paper["paper_id"], occurrence["version"])
+        for paper in ledger["papers"]
+        for occurrence in paper["occurrences"]
+        if occurrence["paper_index"] is not None
+    )
+
+
 def read_saved_draft(root: Path, run: Path) -> tuple[dict[str, Any], str]:
     """Read a contained public draft and hash the exact bytes that were parsed."""
     resolved = run.resolve(strict=True)

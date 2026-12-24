@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
     FakeConnector,
@@ -12,10 +13,71 @@ from reader_fixtures import (
 )
 
 from research_radar.config import parse_config
+from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import DiscoveryError, IngestionError
 from research_radar.models import Artifact, SourceCandidate, SourceType
 from research_radar.pipeline import daily
 from research_radar.storage.files import read_json
+from research_radar.storage.paper_ledger import (
+    LedgerReport,
+    build_paper_ledger,
+    read_paper_versions,
+)
+
+
+class VersionsConnector:
+    """Return versions of one paper, with the oldest ranked first."""
+
+    name = "fake"
+
+    def __init__(self, *versions: int) -> None:
+        self.versions = versions
+
+    def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+        return [SourceCandidate(
+            title="Agent memory benchmark paper",
+            url=f"https://arxiv.org/abs/2604.01707v{version}",
+            canonical_id=f"2604.01707v{version}",
+            source_type=SourceType.PAPER, source_name="arxiv",
+            summary="An agent memory benchmark paper with evidence evaluation.",
+            score=3.0 - version,
+        ) for version in self.versions]
+
+
+def test_partial_reading_skips_only_the_read_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    old = tmp_path / "runs" / "partial"
+    old.mkdir(parents=True)
+    title = "Agent memory benchmark paper"
+    v1 = {"title": title, "url": "http://arxiv.org/pdf/2604.01707v1.pdf"}
+    v2 = {"title": title, "url": "https://arxiv.org/abs/2604.01707v2"}
+    (old / "local_review_preview.json").write_text(json.dumps({
+        "topic_id": "memory", "metadata": {"partial": True},
+        "sections": [
+            {"metadata": {"kind": "deep_reads", "deep_reads": [
+                {"source": v1, "claims": [{"text": "Public finding"}]},
+            ]}},
+            {"metadata": {"kind": "references", "sources": [v2]}},
+        ],
+    }))
+    ledger = build_paper_ledger(tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)])
+
+    attempted = []
+
+    def ingest(source: SourceCandidate, directory: Path) -> Artifact:
+        attempted.append(source.url)
+        return Artifact(source=source, text=DEEP_READING_FIXTURE_TEXT)
+
+    monkeypatch.setattr(daily, "ingest_source", ingest)
+    daily.run_daily(
+        tmp_path, config, "memory", [VersionsConnector(1, 2)],
+        read_versions=read_paper_versions(ledger),
+        deep_reader=SequenceProvider([_deep_reading_json()]), deep_limit=1,
+        verifier=supporting_verifier(),
+    )
+    assert attempted == [v2["url"]]
 
 
 def test_seen_retry_candidate_does_not_hide_new_version(tmp_path: Path) -> None:
@@ -23,24 +85,8 @@ def test_seen_retry_candidate_does_not_hide_new_version(tmp_path: Path) -> None:
         "id": "memory", "queries": ["agent memory"], "source_intent": "research_brief",
     }]})
 
-    class VersionsConnector:
-        name = "fake"
-        versions = [1]
-
-        def discover(self, context) -> list[SourceCandidate]:
-            return [SourceCandidate(
-                title="Agent memory benchmark paper",
-                url=f"https://arxiv.org/abs/2604.01707v{version}",
-                canonical_id=f"2604.01707v{version}",
-                source_type=SourceType.PAPER, source_name="arxiv",
-                summary="An agent memory benchmark paper with evidence evaluation.",
-                score=3.0 - version,
-            ) for version in self.versions]
-
-    connector = VersionsConnector()
-    daily.run_daily(tmp_path, config, "memory", [connector])
-    connector.versions = [1, 2]
-    run = daily.run_daily(tmp_path, config, "memory", [connector])
+    daily.run_daily(tmp_path, config, "memory", [VersionsConnector(1)])
+    run = daily.run_daily(tmp_path, config, "memory", [VersionsConnector(1, 2)])
     assert read_json(run / "summary.json")["public_reportable_source_count"] == 1
     assert "https://arxiv.org/abs/2604.01707v2" in (run / "daily.md").read_text()
 

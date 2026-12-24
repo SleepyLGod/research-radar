@@ -100,6 +100,7 @@ public struct RunDailyPayloadV1: Codable, Equatable, Sendable {
     public let language: ReportLanguageV1
     public let modelCache: Bool
     public let modelCacheLimitBytes: Int?
+    public let reports: [LedgerReportReferenceV1]?
 
     public init(
         topicID: String,
@@ -108,7 +109,8 @@ public struct RunDailyPayloadV1: Codable, Equatable, Sendable {
         deepLimit: Int,
         language: ReportLanguageV1,
         modelCache: Bool,
-        modelCacheLimitBytes: Int?
+        modelCacheLimitBytes: Int?,
+        reports: [LedgerReportReferenceV1]? = nil
     ) {
         self.topicID = topicID
         self.reportDate = reportDate
@@ -117,6 +119,7 @@ public struct RunDailyPayloadV1: Codable, Equatable, Sendable {
         self.language = language
         self.modelCache = modelCache
         self.modelCacheLimitBytes = modelCacheLimitBytes
+        self.reports = reports
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -124,6 +127,7 @@ public struct RunDailyPayloadV1: Codable, Equatable, Sendable {
         case reportDate = "report_date"
         case limit
         case deepLimit = "deep_limit"
+        case reports
         case language
         case modelCache = "model_cache"
         case modelCacheLimitBytes = "model_cache_limit_bytes"
@@ -135,6 +139,7 @@ public struct RunDailyPayloadV1: Codable, Equatable, Sendable {
         try container.encode(reportDate, forKey: .reportDate)
         try container.encode(limit, forKey: .limit)
         try container.encode(deepLimit, forKey: .deepLimit)
+        try container.encodeIfPresent(reports, forKey: .reports)
         try container.encode(language, forKey: .language)
         try container.encode(modelCache, forKey: .modelCache)
         try container.encode(modelCacheLimitBytes, forKey: .modelCacheLimitBytes)

@@ -66,7 +66,11 @@ from research_radar.pipeline.progress import ProgressListener
 from research_radar.publishers.wechat.client import WeChatDraftClient
 from research_radar.security.secrets import SecretBackend, SecretManager
 from research_radar.storage.files import read_json
-from research_radar.storage.paper_ledger import build_paper_ledger, paper_identity
+from research_radar.storage.paper_ledger import (
+    build_paper_ledger,
+    paper_identity,
+    read_paper_versions,
+)
 from research_radar.storage.runs import reading_draft_path
 from research_radar.topic_bootstrap import bootstrap_topic_draft, lint_topic_draft
 
@@ -367,9 +371,17 @@ def handle_run_daily(
     ):
         raise ValueError("run_daily requires an executable PDF helper.")
     helper = PDFHelperClient(pdf_helper_path)
+    read_versions = frozenset()
+    if payload.reports and payload.deep_limit:
+        ledger = build_paper_ledger(
+            config.workspace_root, payload.topic_id, payload.reports,
+            cancelled=cancellation_event.is_set if cancellation_event else lambda: False,
+        )
+        read_versions = read_paper_versions(ledger)
     run_dir = daily_runner(
         DailyRunOptions(
             root=config.workspace_root,
+            read_versions=read_versions,
             allow_local_partial=True,
             topic_id=payload.topic_id,
             limit=payload.limit,

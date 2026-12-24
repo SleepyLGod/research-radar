@@ -116,6 +116,7 @@ class RunDailyPayloadV1:
     language: str
     model_cache: bool
     model_cache_limit_bytes: int | None
+    reports: list[LedgerReport] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +291,8 @@ def _parse_payload(
             raise ProtocolError("Invalid study ID.")
     if command is EngineCommand.ORGANIZE_TOPIC and "study" in value:
         expected = expected | {"study"}
+    if command is EngineCommand.RUN_DAILY and "reports" in value:
+        expected = expected | {"reports"}
     if command is EngineCommand.READ_PAPER_LEDGER and "paper_url" in value:
         expected = expected | {"paper_url"}
     if set(value) != expected:
@@ -304,12 +307,11 @@ def _parse_payload(
         return PreflightPayloadV1(live_probe=_require_bool(value, "live_probe"))
     if command is EngineCommand.READ_TOPIC_KNOWLEDGE and "reports" not in value:
         return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), study_id=study_id)
-    if command in {EngineCommand.READ_PAPER_LEDGER, EngineCommand.ORGANIZE_TOPIC,
-                   EngineCommand.READ_TOPIC_KNOWLEDGE}:
+    reports: list[LedgerReport] = []
+    if "reports" in value:
         references = value["reports"]
         if not isinstance(references, list):
             raise ProtocolError("reports must be an array.")
-        reports = []
         for reference in references:
             if not isinstance(reference, dict) or set(reference) != {
                 "report_id", "report_date", "run_dir",
@@ -333,6 +335,7 @@ def _parse_payload(
             )
         if command is EngineCommand.READ_TOPIC_KNOWLEDGE:
             return ReadTopicKnowledgePayloadV1(_require_str(value, "topic_id"), reports, study_id)
+    if command is EngineCommand.ORGANIZE_TOPIC:
         if not reports or len({UUID(report.report_id) for report in reports}) != len(reports):
             raise ProtocolError("Organization requires saved report references.")
         question = _require_str(value, "research_question")
@@ -397,6 +400,7 @@ def _parse_payload(
             limit=limit,
             deep_limit=deep_limit,
             language=_require_language(value, "language"),
+            reports=reports or None,
             model_cache=_require_bool(value, "model_cache"),
             model_cache_limit_bytes=cache_limit,
         )
