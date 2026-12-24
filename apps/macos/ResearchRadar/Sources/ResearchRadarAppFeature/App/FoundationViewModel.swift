@@ -37,7 +37,7 @@ public final class FoundationViewModel {
             guard let self else { return }
             do {
                 let paths = try FoundationJobBuilder.create(
-                    appSupportRoot: FoundationJobBuilder.developmentRoot()
+                    appSupportRoot: AppDataLocation.root()
                 )
                 let outcome = try await supervisor.run(
                     executable: engineURL,

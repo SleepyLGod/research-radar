@@ -52,16 +52,6 @@ public enum FoundationJobBuilder {
         return paths
     }
 
-    public static func developmentRoot() throws -> URL {
-        let base = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        return base.appending(path: "ResearchRadar-Dev", directoryHint: .isDirectory)
-    }
-
     private static func createPrivateDirectory(_ url: URL, fileManager: FileManager) throws {
         try fileManager.createDirectory(
             at: url,

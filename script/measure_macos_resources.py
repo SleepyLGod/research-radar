@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import platform
+import plistlib
 import signal
 import subprocess
 import sys
@@ -42,6 +43,9 @@ def main() -> int:
     parser.add_argument("--cycles", type=int, default=20)
     args = parser.parse_args()
     app = args.app.resolve(strict=True)
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    if info.get("ResearchRadarDevelopmentBuild") is not True:
+        parser.error("Resource measurement needs a development build for workspace isolation.")
     engine = args.engine.resolve(strict=True)
     root = Path(".build/macos-resource-measurement").resolve(strict=False)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)

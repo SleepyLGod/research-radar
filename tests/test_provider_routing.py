@@ -544,19 +544,23 @@ def test_task_effort_checks_the_effective_model_and_allows_explicit_override() -
 
 def test_claude_code_cli_provider_reads_stdout(tmp_path: Path) -> None:
     command = _fake_claude_command(tmp_path)
-    provider = ClaudeCodeCliProvider(name="von_claude", command=str(command))
+    config = parse_config({
+        "topics": [],
+        "model_providers": {"custom_claude": {"kind": "claude_code_cli", "command": str(command)}},
+    }, require_topics=False)
+    provider = build_provider(config, SecretManager(InMemorySecretBackend()), "custom_claude")
 
     response = provider.complete([Message(role="user", content="hello")], model="sonnet")
 
     assert response.content == "claude response"
-    assert response.metadata["provider"] == "von_claude"
+    assert response.metadata["provider"] == "custom_claude"
 
 
 def test_cli_provider_failure_reports_stdout_when_stderr_is_empty(tmp_path: Path) -> None:
     command = tmp_path / "fake-failing-claude"
     command.write_text("#!/bin/sh\nprintf 'API error from stdout\\n'\nexit 1\n", encoding="utf-8")
     command.chmod(0o755)
-    provider = ClaudeCodeCliProvider(name="von_claude", command=str(command))
+    provider = ClaudeCodeCliProvider(name="claude", command=str(command))
 
     try:
         provider.complete([Message(role="user", content="hello")], model="sonnet")

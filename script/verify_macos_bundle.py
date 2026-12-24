@@ -57,7 +57,7 @@ def verify_engine_copy(source: Path, staged: Path) -> None:
         _verify_frozen_python(engine)
 
 
-def verify_bundle(source_engine: Path, app: Path) -> None:
+def verify_bundle(source_engine: Path, app: Path, *, development: bool) -> None:
     """Run all static foundation bundle checks."""
 
     app = app.resolve(strict=True)
@@ -73,20 +73,21 @@ def verify_bundle(source_engine: Path, app: Path) -> None:
     verify_engine_copy(source_engine, staged_engine)
     if not pdf_helper.is_file() or not os.access(pdf_helper, os.X_OK):
         raise BundleVerificationError("The PDF helper is missing or not executable.")
-    _verify_info_plist(app)
+    _verify_info_plist(app, development=development)
     _verify_macho_dependencies(app)
     _reject_private_build_paths(app)
     if any(path.name == "process_fixture.py" for path in app.rglob("*")):
         raise BundleVerificationError("Test fixture executable must not enter the App bundle.")
 
 
-def _verify_info_plist(app: Path) -> None:
+def _verify_info_plist(app: Path, *, development: bool) -> None:
     path = app / "Contents/Info.plist"
     try:
         value = plistlib.loads(path.read_bytes())
     except (OSError, plistlib.InvalidFileException) as exc:
         raise BundleVerificationError("Info.plist is missing or invalid.") from exc
     required: dict[str, Any] = {
+        "CFBundleIdentifier": "ai.research-radar.macos.dev",
         "CFBundleExecutable": "ResearchRadar",
         "CFBundlePackageType": "APPL",
         "LSMinimumSystemVersion": "26.0",
@@ -95,10 +96,8 @@ def _verify_info_plist(app: Path) -> None:
     for key, expected in required.items():
         if value.get(key) != expected:
             raise BundleVerificationError(f"Info.plist has an invalid {key} value.")
-    development = value.get("ResearchRadarDevelopmentBuild")
-    expected_id = "ai.research-radar.macos.dev" if development else "ai.research-radar.macos"
-    if not isinstance(development, bool) or value.get("CFBundleIdentifier") != expected_id:
-        raise BundleVerificationError("Bundle identity does not match its storage mode.")
+    if value.get("ResearchRadarDevelopmentBuild") is not development:
+        raise BundleVerificationError("Development flag does not match the requested build mode.")
 
 
 def _reject_private_build_paths(root: Path) -> None:
@@ -286,8 +285,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-engine", type=Path, required=True)
     parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--mode", choices=("development", "production"), default="development")
     args = parser.parse_args()
-    verify_bundle(args.source_engine, args.app)
+    verify_bundle(args.source_engine, args.app, development=args.mode == "development")
     print("macOS bundle verification passed")
     return 0
 

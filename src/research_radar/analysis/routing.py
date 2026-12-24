@@ -237,7 +237,6 @@ def _default_model(provider_name: str) -> str | None:
         "anthropic": "claude-sonnet-4-5",
         "codex": "gpt-6-luna",
         "claude": "sonnet",
-        "von_claude": "sonnet",
         "local": "local",
     }
     return defaults.get(provider_name)
