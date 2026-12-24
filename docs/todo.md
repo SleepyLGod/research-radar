@@ -6,7 +6,11 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### v1.0 readiness · C1 and D (unreleased)
+### [v1.0.0 · build 9](releases/v1.0.0.md) · [C1 and D](https://github.com/SleepyLGod/research-radar/pull/16)
+
+The locally signed App passed strict signature checks but the local Gatekeeper
+assessment rejected it. Apple notarization remains deferred. See the release
+notes for the verification limits.
 
 - **C1 · Upgrades:** both build modes keep the existing App ID and
   `ResearchRadar-Dev` folder. Only development builds honor
@@ -27,7 +31,7 @@ offline job now records cancellation instead of interruption after restart.
 opt-in checks. Ruff, privacy scan, local signature verification and isolated
 restart passed. The daily App was updated in place. No live research or delivery.
 
-### v1.0 readiness · [A and B](https://github.com/SleepyLGod/research-radar/pull/15) (merged, unreleased)
+### v1.0.0 · [A and B](https://github.com/SleepyLGod/research-radar/pull/15)
 
 - **A · Downloads and delivery:** public material downloads check each redirect
   and connection address, reject incomplete responses and limit size to 64 MiB.
@@ -47,7 +51,7 @@ restart passed. The daily App was updated in place. No live research or delivery
 opt-in Swift checks. The frozen engine ran with simulated services. The locally
 signed daily App was updated and launched. No live research or delivery was run.
 
-### [Daily reading history and topic synthesis](https://github.com/SleepyLGod/research-radar/pull/14) · merged after v0.9.0 (unreleased)
+### v1.0.0 · [Daily reading history and topic synthesis](https://github.com/SleepyLGod/research-radar/pull/14)
 
 - **Daily selection:** the App now uses the topic ledger to skip versions with
   a saved deep reading, even from a partial report. A listing alone does not
@@ -68,7 +72,7 @@ signed daily App was updated and launched. No live research or delivery was run.
 with conditional checks, plus five opt-in frozen-engine checks. An isolated
 App with simulated services preserved the report index across a restart.
 
-### [P0 / P1](https://github.com/SleepyLGod/research-radar/pull/13) · merged after v0.9.0 (unreleased)
+### v1.0.0 · [P0 / P1](https://github.com/SleepyLGod/research-radar/pull/13)
 
 - **Codex:** use a temporary working directory and count CLI events on failure.
   Default to 30 minutes per call without overriding saved timeouts. Provider failures
@@ -314,9 +318,8 @@ the [v0.4.0b1 limited beta](releases/v0.4.0b1.md), not in the v0.3.0b1 download.
 1. **Manual acceptance:** check physical keyboard and mouse input, clipboard
    shortcuts, focus return, VoiceOver and accessibility settings. Verify access
    to existing credentials on upgrade separately from the isolated data check.
-2. **Release candidate:** update version metadata, both READMEs and release
-   notes. Keep local signing and disclose that Apple notarization is deferred.
-   Verify the downloaded DMG, Gatekeeper behavior and first launch before release.
+2. **Distribution:** check first launch after a browser download on a separate
+   Mac. Local signature verification does not establish Gatekeeper acceptance.
 3. **Next normal use:** check whether a new paper changes a conclusion or only
    its wording. Follow the citation back to the original comparison and check
    the conditions under which it pays off. Live partial email remains untested.

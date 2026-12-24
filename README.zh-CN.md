@@ -11,9 +11,9 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v0.9.0](https://github.com/SleepyLGod/research-radar/releases/tag/v0.9.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v0.9.0.md)
+**[下载 v1.0.0](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.0)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.0.md)
 
-仅本地签名，未经 Apple 公证，macOS 可能阻止打开。
+**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.0.md#verification-limits)。
 升级前请退出旧版，备份 App 和工作区。
 
 ## 在正文旁边核对原文
@@ -21,8 +21,9 @@
 **和谁比，改进了什么，代价是什么？** 单篇报告有核心判断时，打开就能看到。
 先看实验对照和局限，再点引文，回到方法里核对作者是怎么做的。
 
-**[v0.9.0 更新](docs/releases/v0.9.0.md)**：新生成的中文日报把关键对照放在前面，
-来源列表合并同一论文的重复版本。研究综述更关注不同论文的发现在哪里相互印证、又在哪里彼此矛盾。
+**[v1.0.0 更新](docs/releases/v1.0.0.md)**
+日报会跳过当前主题下已有精读的论文版本，即使当时的日报只完成了一部分。
+只收录过、还没精读的论文，以及新版本，仍可入选。想看新证据是否改变了原先的判断，再手动更新主题综述。
 
 **召回率提高了，为什么任务还是会做错？** 找到一条记忆，不等于回答时用对了它。
 把 *MemGuide* 和 *MINTEval* 放在一起读就能看出：只看 Recall@5 或任务总分，无法断定某道题错在哪一步。
@@ -58,7 +59,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v0.9.0/ResearchRadar-v0.9.0-macos26-arm64.dmg) | v0.9.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v0.9.0.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.0/ResearchRadar-v1.0.0-macos26-arm64.dmg) | v1.0.0，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.0.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
@@ -85,11 +86,11 @@ uv run research-radar run daily \
 包括从本地 PDF 提取的文本。调用可能产生费用。[模型选择](docs/providers.md) · [隐私说明](docs/security.md)
 
 单篇精读只供本地阅读。
-在 v0.9.0 中，符合条件的部分完成日报可以在你明确确认后发邮件。
+符合条件的部分完成日报可以在你明确确认后发邮件。
 邮件标题标明「部分完成」，正文开头说明缺口。这类日报不会自动发送，也不会生成公众号草稿。
 
 **从 v0.7 起，App 手动运行或重试只保存报告，不自动投递。** 可以从符合条件的报告页确认投递，或为定时任务选择渠道。
-微信只生成**公众号草稿**，邮件会**实际发信**。使用 v0.6 只想本地阅读时，手动运行前请关闭两个渠道。
+微信只生成**公众号草稿**，邮件会**实际发信**。
 
 CLI 还可以[导出静态网站和 RSS](docs/usage.md#public-archive-and-rss)，或生成[供手动导入知乎的 Markdown](docs/usage.md#zhihu-manual-export)。
 
