@@ -504,11 +504,6 @@ def _default_model_providers() -> dict[str, ModelProviderConfig]:
             command="claude",
             timeout_seconds=900,
         ),
-        "von_claude": ModelProviderConfig(
-            kind="claude_code_cli",
-            command="von-claude",
-            timeout_seconds=900,
-        ),
     }
 
 

@@ -36,9 +36,8 @@ fi
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 /usr/bin/ditto "$ROOT/packaging/macos/Info.plist" "$APP/Contents/Info.plist"
-if [[ "$BUILD_MODE" == "--production" ]]; then
-  /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier ai.research-radar.macos' "$APP/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set :ResearchRadarDevelopmentBuild false' "$APP/Contents/Info.plist"
+if [[ "$BUILD_MODE" == "--development" ]]; then
+  /usr/libexec/PlistBuddy -c 'Set :ResearchRadarDevelopmentBuild true' "$APP/Contents/Info.plist"
 fi
 /usr/bin/ditto "$SWIFT_BINARY" "$APP/Contents/MacOS/ResearchRadar"
 /usr/bin/ditto "$PDF_HELPER" "$APP/Contents/Helpers/ResearchRadarPDFHelper"
@@ -51,6 +50,7 @@ chmod 755 "$APP/Contents/Helpers/ResearchRadarPDFHelper"
 /usr/bin/strip -S "$APP/Contents/Helpers/ResearchRadarPDFHelper"
 
 "$ROOT/.venv/bin/python" "$ROOT/script/verify_macos_bundle.py" \
+  --mode "${BUILD_MODE#--}" \
   --source-engine "$SOURCE_ENGINE" \
   --app "$APP"
 "$ROOT/.venv/bin/python" "$ROOT/script/sign_macos_bundle.py" "$APP"

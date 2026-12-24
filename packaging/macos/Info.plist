@@ -9,7 +9,7 @@
     <key>CFBundleIdentifier</key>
     <string>ai.research-radar.macos.dev</string>
     <key>ResearchRadarDevelopmentBuild</key>
-    <true/>
+    <false/>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>

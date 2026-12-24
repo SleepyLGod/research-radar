@@ -387,7 +387,8 @@ def test_default_command_providers_have_longer_timeout() -> None:
     assert config.model_providers["codex"].timeout_seconds == 1800
     assert config.model_providers["codex"].reasoning_effort == "xhigh"
     assert config.model_providers["claude"].timeout_seconds == 900
-    assert config.model_providers["von_claude"].timeout_seconds == 900
+    assert [name for name, provider in config.model_providers.items()
+            if provider.kind == "claude_code_cli"] == ["claude"]
 
 
 def test_command_provider_timeout_can_be_overridden() -> None:
