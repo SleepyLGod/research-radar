@@ -8,7 +8,7 @@ from research_radar.config import TopicConfig
 from research_radar.discovery.relevance import score_source
 from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.models import SourceCandidate, SourceType
-from research_radar.storage.source_history import source_family_keys
+from research_radar.storage.source_history import SourceFamilies, source_family_keys
 
 RESEARCH_BRIEF = "research_brief"
 IMPLEMENTATION_SCAN = "implementation_scan"
@@ -65,9 +65,13 @@ def select_deep_candidates(
 ) -> list[SourceCandidate]:
     """Select sources for deep reading according to topic intent."""
 
-    return _dedupe_ranked_candidates(
-        ranked_deep_candidates(candidates, source_intent=source_intent)
-    )[:limit]
+    ranked = ranked_deep_candidates(candidates, source_intent=source_intent)
+    families = SourceFamilies()
+    selected = []
+    for item in ranked:
+        if families.register(item, source_family_keys(item)) is None:
+            selected.append(item)
+    return selected[:limit]
 
 
 def ranked_deep_candidates(
@@ -190,24 +194,14 @@ def _candidate_pool(
     return non_list_candidates or candidates
 
 
-def _dedupe_ranked_candidates(candidates: list[SourceCandidate]) -> list[SourceCandidate]:
-    selected: list[SourceCandidate] = []
-    seen_families: set[str] = set()
-    for candidate in candidates:
-        family_keys = source_family_keys(candidate)
-        if family_keys and any(key in seen_families for key in family_keys):
-            continue
-        selected.append(candidate)
-        seen_families.update(family_keys)
-    return selected
-
-
 def _dedupe_metadata_by_url(
     ranked_candidates: list[SourceCandidate],
 ) -> dict[str, dict[str, object]]:
-    primary_by_family: dict[str, SourceCandidate] = {}
+    families = SourceFamilies()
     metadata_by_url: dict[str, dict[str, object]] = {}
     for candidate in ranked_candidates:
+        if candidate.url in metadata_by_url:
+            continue
         family_keys = source_family_keys(candidate)
         family_key = family_keys[0] if family_keys else None
         if not family_keys:
@@ -216,17 +210,8 @@ def _dedupe_metadata_by_url(
                 "family_key": None,
             }
             continue
-        primary = next(
-            (
-                primary_by_family[key]
-                for key in family_keys
-                if key in primary_by_family
-            ),
-            None,
-        )
+        primary = families.register(candidate, family_keys)
         if primary is None:
-            for key in family_keys:
-                primary_by_family[key] = candidate
             metadata_by_url[candidate.url] = {
                 "status": "primary",
                 "family_key": family_key,

@@ -262,6 +262,24 @@ def test_deep_selection_dedupes_arxiv_semantic_and_doi_family() -> None:
     assert dedupe_by_url[doi.url]["status"] == "duplicate"
 
 
+def test_title_bridge_cannot_collapse_two_distinct_preprints() -> None:
+    mirror = _candidate(
+        "Memory in the LLM Era", SourceType.PAPER, "An agent memory benchmark.",
+        relevance=0.9, url="https://doi.org/10.1234/example",
+    )
+    first = replace(mirror, url="https://arxiv.org/abs/2604.01707v1")
+    other = replace(mirror, url="https://arxiv.org/abs/2604.01708v1")
+    pdf = replace(other, url="https://arxiv.org/pdf/2604.01708v1.pdf")
+    catalog = replace(mirror, url="https://example.org/paper/abc", canonical_id="CorpusId:abc")
+    copy = replace(catalog, url="https://example.org/pdf/abc")
+    sources = [mirror, first, catalog, other, pdf, copy]
+    assert select_deep_candidates([*sources, mirror], 4) == [mirror, other]
+    annotated = annotate_deep_selection_dedupe(sources)
+    assert annotated[1].metadata["deep_selection_dedupe"]["deduped_as_url"] == mirror.url
+    assert annotated[4].metadata["deep_selection_dedupe"]["deduped_as_url"] == other.url
+    assert annotated[5].metadata["deep_selection_dedupe"]["deduped_as_url"] == mirror.url
+
+
 def test_research_brief_penalizes_language_specific_rag_benchmark() -> None:
     topic = TopicConfig(
         id="rag-systems",

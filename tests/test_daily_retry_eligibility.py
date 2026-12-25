@@ -1,6 +1,7 @@
 """Offline regression for sources listed before their first successful deep read."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,37 @@ def test_partial_reading_skips_only_the_read_version(
         verifier=supporting_verifier(),
     )
     assert attempted == [v2["url"]]
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_daily_reads_distinct_same_title_papers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: bool,
+) -> None:
+    class SameTitle(VersionsConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            first = super().discover(context)[0]
+            return [first, replace(
+                first, url="https://arxiv.org/abs/2604.01708v1", canonical_id="2604.01708v1",
+            )]
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    if listed:
+        daily.run_daily(tmp_path, config, "memory", [VersionsConnector(1)])
+    monkeypatch.setattr(
+        daily, "ingest_source", lambda source, _: Artifact(source, DEEP_READING_FIXTURE_TEXT),
+    )
+    limit = 1 if listed else 2
+    run = daily.run_daily(
+        tmp_path, config, "memory", [SameTitle(1)],
+        deep_reader=SequenceProvider([_deep_reading_json()] * limit), deep_limit=limit,
+    )
+    selected = read_json(run / "source_selection.json")["selected_sources"]
+    assert len(selected) == limit
+    if listed:
+        assert selected[0]["url"] == "https://arxiv.org/abs/2604.01708v1"
+        sections = read_json(run / "article_draft.json")["sections"]
+        seen = next(s["metadata"] for s in sections if s["metadata"]["kind"] == "seen_before")
+        assert [s["url"] for s in seen["sources"]] == ["https://arxiv.org/abs/2604.01707v1"]
 
 
 def test_seen_retry_candidate_does_not_hide_new_version(tmp_path: Path) -> None:
@@ -267,8 +299,6 @@ def test_unanchored_evidence_does_not_invoke_or_blame_verifier(monkeypatch, tmp_
 
 
 def test_new_paper_is_ranked_before_previously_listed_paper(monkeypatch, tmp_path: Path) -> None:
-    from dataclasses import replace
-
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
     daily.run_daily(tmp_path, config, "memory", [FakeConnector()])
 

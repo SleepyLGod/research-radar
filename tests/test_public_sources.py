@@ -99,6 +99,10 @@ def test_public_sources_omit_duplicate_paper_family_from_reader_facing_list() ->
     sources = [primary, version]
     assert select_public_report_sources(sources, [], topic=topic) == [primary]
     assert select_public_report_sources(sources, [version], topic=topic) == [version]
+    other = replace(primary, url="https://arxiv.org/abs/2603.11623")
+    assert select_public_report_sources([*sources, other], [primary], topic=topic) == [
+        primary, other,
+    ]
 
 
 def test_other_papers_need_more_than_scattered_words_in_an_abstract() -> None:

@@ -10,7 +10,7 @@ from research_radar.discovery.source_selection import (
     source_selection_key,
 )
 from research_radar.models import SourceCandidate, SourceType
-from research_radar.storage.source_history import source_family_keys
+from research_radar.storage.source_history import SourceFamilies, source_family_keys
 
 PUBLIC_SOURCE_CAPS = {
     "research_papers": 8,
@@ -34,7 +34,7 @@ def select_public_report_sources(
 
     selected_urls = {source.url for source in selected_sources}
     selected: list[SourceCandidate] = []
-    paper_keys: set[str] = set()
+    papers = SourceFamilies()
     group_counts: dict[str, int] = {}
     for source in sorted(
         sources,
@@ -50,12 +50,10 @@ def select_public_report_sources(
             continue
         if source.source_type == SourceType.PAPER:
             # Selection metadata only covers papers eligible for deep reading.
-            keys = source_family_keys(source)
-            if not is_selected and (
-                paper_keys.intersection(keys) or not paper_on_topic(source, topic)
-            ):
+            if not is_selected and not paper_on_topic(source, topic):
                 continue
-            paper_keys.update(keys)
+            if papers.register(source, source_family_keys(source)) and not is_selected:
+                continue
         selected.append(source)
         group_counts[group] = group_counts.get(group, 0) + 1
     return selected
