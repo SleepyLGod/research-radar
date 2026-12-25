@@ -94,6 +94,7 @@ from research_radar.storage.files import write_json, write_jsonl, write_text
 from research_radar.storage.paper_ledger import candidate_paper_identity
 from research_radar.storage.runs import create_run_dir, update_manifest
 from research_radar.storage.source_history import (
+    SourceFamilies,
     annotate_source_history,
     append_source_history_outcomes,
     is_deep_read_eligible,
@@ -316,17 +317,12 @@ def run_daily(
             "ranked",
             candidate_count=len(deep_candidate_pool),
         )
-        selected_family_keys: set[str] = set()
+        selected_families = SourceFamilies()
         for candidate in deep_candidate_pool:
             if len(selected_deep_candidates) >= deep_limit:
                 break
-            dedupe = candidate.metadata.get("deep_selection_dedupe", {})
-            family_keys = {
-                str(key)
-                for key in dedupe.get("family_keys", [])
-                if isinstance(key, str) and key
-            }
-            if family_keys and selected_family_keys.intersection(family_keys):
+            family_keys = source_family_keys(candidate)
+            if selected_families.match(family_keys):
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 continue
             progress.record(
@@ -494,7 +490,7 @@ def run_daily(
             )
             selected_deep_candidates.append(candidate)
             deep_reading_status_by_url[candidate.url] = "succeeded"
-            selected_family_keys.update(family_keys)
+            selected_families.add(candidate, family_keys)
             readings.append(deep_result.reading)
             if deep_result.artifact is not None:
                 deep_artifacts = [deep_result.artifact if a is artifact else a
@@ -506,7 +502,7 @@ def run_daily(
             reader_attempts.extend(deep_result.reader_attempts)
         _mark_successful_duplicate_statuses(
             selection_candidates,
-            selected_deep_candidates,
+            selected_families,
             deep_reading_status_by_url,
         )
         findings.extend(
@@ -824,12 +820,12 @@ def run_daily(
         duplicate_count=discovery.duplicate_count,
         diagnostics=discovery.connector_diagnostics.get("web_search"),
     )
-    public_deep_families = {
-        key for source in public_deep_sources for key in source_family_keys(source)
-    }
+    public_deep_families = SourceFamilies()
+    for source in public_deep_sources:
+        public_deep_families.add(source, source_family_keys(source))
     seen_sources = [
         source for source in history_report["omitted_seen_sources"]
-        if not public_deep_families.intersection(source.get("family_keys", []))
+        if not public_deep_families.match(source["family_keys"])
     ]
 
     manifest = replace(
@@ -1429,28 +1425,14 @@ def _deep_selection_findings(
 
 def _mark_successful_duplicate_statuses(
     candidates: list[SourceCandidate],
-    selected: list[SourceCandidate],
+    selected: SourceFamilies,
     statuses: dict[str, str],
 ) -> None:
-    selected_family_keys: set[str] = set()
-    selected_urls = {candidate.url for candidate in selected}
-    for candidate in selected:
-        dedupe = candidate.metadata.get("deep_selection_dedupe", {})
-        selected_family_keys.update(
-            str(key)
-            for key in dedupe.get("family_keys", [])
-            if isinstance(key, str) and key
-        )
     for candidate in candidates:
-        if candidate.url in selected_urls or candidate.url in statuses:
+        if candidate.url in statuses:
             continue
         dedupe = candidate.metadata.get("deep_selection_dedupe", {})
-        family_keys = {
-            str(key)
-            for key in dedupe.get("family_keys", [])
-            if isinstance(key, str) and key
-        }
-        if dedupe.get("status") == "duplicate" and family_keys.intersection(selected_family_keys):
+        if dedupe.get("status") == "duplicate" and selected.match(source_family_keys(candidate)):
             statuses[candidate.url] = "deduped_duplicate"
 
 

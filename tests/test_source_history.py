@@ -5,7 +5,7 @@ import pytest
 
 from research_radar.discovery.dedupe import dedupe_candidates
 from research_radar.models import SourceCandidate, SourceType
-from research_radar.storage.files import read_jsonl
+from research_radar.storage.files import read_jsonl, write_jsonl
 from research_radar.storage.paper_ledger import candidate_paper_identity, paper_identity
 from research_radar.storage.source_history import (
     annotate_source_history,
@@ -16,6 +16,68 @@ from research_radar.storage.source_history import (
     source_family_key,
     source_family_keys,
 )
+
+
+def test_jsonl_keeps_unicode_separators_but_rejects_truncated_records(tmp_path: Path) -> None:
+    path = tmp_path / "history.jsonl"
+    rows = [{"title": "a\u2028b\u2029c\u0085d"}, {"title": "next"}]
+    write_jsonl(path, rows)
+    assert read_jsonl(path) == rows
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write('{"title":')
+    with pytest.raises(json.JSONDecodeError):
+        read_jsonl(path)
+
+
+@pytest.mark.parametrize(("first_url", "other_url"), [
+    ("https://arxiv.org/abs/2604.01707v1", "https://arxiv.org/abs/2604.01708v1"),
+    ("https://doi.org/10.1234/a", "https://doi.org/10.1234/b"),
+])
+def test_same_title_does_not_share_deep_success(
+    tmp_path: Path, first_url: str, other_url: str,
+) -> None:
+    first, other = _paper(first_url, ""), _paper(other_url, "")
+    _append_deep_outcome(
+        tmp_path, first, {"deep_reading_status": "succeeded", "publishable_claim_count": 1}
+    )
+    assert is_reportable_source(_annotated_deep_source(tmp_path, other))
+    _append_deep_outcome(tmp_path, other, {})
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, other))
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, first))
+
+
+def test_known_mirror_keeps_its_history_after_a_title_collision(tmp_path: Path) -> None:
+    first = _paper("https://arxiv.org/abs/2604.01707v1", "")
+    mirror = _paper("https://example.org/mirror", "CorpusId:abc")
+    other = _paper("https://arxiv.org/abs/2604.01708v2", "")
+    _append_deep_outcome(
+        tmp_path, first, {"deep_reading_status": "succeeded", "publishable_claim_count": 1}
+    )
+    _append_deep_outcome(tmp_path, mirror, {})
+    _append_deep_outcome(tmp_path, other, {})
+    matched = _annotated_deep_source(tmp_path, mirror)
+    assert matched.metadata["source_history"]["previous_version"] == "v1"
+    assert not is_deep_read_eligible(matched)
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, other))
+
+
+def test_legacy_title_collision_cannot_transfer_version_or_deep_success(tmp_path: Path) -> None:
+    first = _paper("https://arxiv.org/abs/2604.01707v2", "")
+    other = _paper("https://arxiv.org/abs/2604.01708v1", "")
+    _append_deep_outcome(
+        tmp_path, first, {"deep_reading_status": "succeeded", "publishable_claim_count": 1}
+    )
+    _append_deep_outcome(tmp_path, other, {})
+    path = tmp_path / "data/source_history/agent-memory.jsonl"
+    rows = read_jsonl(path)
+    # Older writers appended the previous paper's aliases after the current ID.
+    rows[1]["family_keys"].append(rows[0]["family_key"])
+    write_jsonl(path, rows)
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, first))
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, other))
+    update = _paper("https://arxiv.org/abs/2604.01708v2", "")
+    history = _annotated_deep_source(tmp_path, update).metadata["source_history"]
+    assert history["status"] == "version_update"
 
 
 def test_source_history_tracks_new_seen_and_version_update(tmp_path: Path) -> None:

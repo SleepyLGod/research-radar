@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -137,6 +138,53 @@ def source_family_keys(source: SourceCandidate) -> list[str]:
     return keys
 
 
+def _lookup_order(keys: list[str]) -> list[str]:
+    # Keep persisted family keys stable, but prefer a known mirror to a shared title.
+    return sorted(keys, key=lambda key: key.startswith("title:"))
+
+
+def _compatible_ids(keys: Collection[str], aliases: Collection[str]) -> bool:
+    # A title can bridge different catalogues, not different IDs in the same one.
+    for key in keys:
+        if key.startswith(("arxiv:", "doi:", "openreview:")) and key not in aliases:
+            prefix = key.partition(":")[0] + ":"
+            if any(alias.startswith(prefix) for alias in aliases):
+                return False
+    return True
+
+
+class SourceFamilies:
+    """Track the first selected source and its aliases without flattening identities."""
+
+    def __init__(self) -> None:
+        self._index: dict[str, tuple[SourceCandidate, set[str]]] = {}
+
+    def match(self, keys: list[str]) -> SourceCandidate | None:
+        """Resolve a mirror and remember its IDs for subsequent title matches."""
+        for key in _lookup_order(keys):
+            entry = self._index.get(key)
+            if entry and _compatible_ids(keys, entry[1]):
+                primary, aliases = entry
+                aliases.update(keys)
+                for alias in keys:
+                    self._index[alias] = entry
+                return primary
+        return None
+
+    def add(self, source: SourceCandidate, keys: list[str]) -> None:
+        """Register a new family only after its representative is accepted."""
+        entry = source, set(keys)
+        for key in keys:
+            self._index[key] = entry
+
+    def register(self, source: SourceCandidate, keys: list[str]) -> SourceCandidate | None:
+        """Keep the first source, returning it for later mirrors."""
+        primary = self.match(keys)
+        if primary is None:
+            self.add(source, keys)
+        return primary
+
+
 def _primary_source_family_key(source: SourceCandidate) -> str | None:
     """Return the strongest single source-family key for compatibility."""
 
@@ -181,7 +229,7 @@ def _annotate_candidate(
         )
     if family_key is None:
         return _with_history(candidate, "not_tracked", None, [], version, None), None
-    previous = _previous_record(records, family_keys)
+    previous = next(_matching_records(records, family_keys), None)
     previous_version = (
         str(previous.get("latest_version")) if previous and previous.get("latest_version") else None
     )
@@ -212,15 +260,20 @@ def _annotate_candidate(
     )
 
 
-def _previous_record(
+def _matching_records(
     records: dict[str, dict[str, Any]],
     family_keys: list[str],
-) -> dict[str, Any] | None:
-    for key in family_keys:
+) -> Iterator[dict[str, Any]]:
+    aliases = set(family_keys)
+    seen: set[int] = set()
+    for key in _lookup_order(family_keys):
         previous = records.get(key)
-        if previous is not None:
-            return previous
-    return None
+        if previous is None or id(previous) in seen:
+            continue
+        if _compatible_ids(aliases, previous["family_keys"]):
+            yield previous
+            seen.add(id(previous))
+            aliases.update(previous["family_keys"])
 
 
 def _with_history(
@@ -290,7 +343,7 @@ def _outcome_row(
     family_keys = source_family_keys(candidate)
     if not family_keys:
         return None
-    previous = _previous_record(records, family_keys)
+    previous = next(_matching_records(records, family_keys), None)
     previous_version = (
         str(previous.get("latest_version")) if previous and previous.get("latest_version") else None
     )
@@ -358,17 +411,9 @@ def _latest_records(path: Path) -> dict[str, dict[str, Any]]:
         if not _is_successful_outcome(row):
             continue
         family_keys = _row_family_keys(row)
-        previous_records: list[dict[str, Any]] = []
-        seen_records: set[int] = set()
-        for family_key in family_keys:
-            previous = records.get(family_key)
-            if previous is not None and id(previous) not in seen_records:
-                previous_records.append(previous)
-                seen_records.add(id(previous))
-
         resolved: dict[str, Any] | None = None
         for previous in sorted(
-            previous_records,
+            _matching_records(records, family_keys),
             key=lambda record: str(record.get("seen_at") or ""),
         ):
             resolved = _merge_outcome_record(resolved, previous)
@@ -448,14 +493,12 @@ def _row_family_keys(row: dict[str, Any]) -> list[str]:
     # Older rows folded case or omitted the query; the original URL is authoritative.
     if review_id := openreview_id(str(row.get("url") or "")):
         return [f"openreview:{review_id}"]
-    keys: list[str] = []
-    row_keys = row.get("family_keys")
-    if isinstance(row_keys, list):
-        keys.extend(str(key) for key in row_keys if isinstance(key, str) and key)
-    family_key = row.get("family_key")
-    if isinstance(family_key, str) and family_key:
-        keys.append(family_key)
-    return list(dict.fromkeys(keys))
+    keys = _record_family_keys(row)
+    # Legacy rows may have inherited a different same-title paper's ID.
+    primary = row.get("family_key")
+    if isinstance(primary, str):
+        return [key for key in keys if _compatible_ids([primary], [key])]
+    return keys
 
 
 def _merged_family_keys(previous: dict[str, Any], family_keys: list[str]) -> list[str]:
