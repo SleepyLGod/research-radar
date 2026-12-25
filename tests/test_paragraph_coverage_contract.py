@@ -276,6 +276,44 @@ def test_table_context_does_not_require_every_control(status: str, covered: list
     assert not mixed.missing_coverage and not mixed.unconfirmed_results
 
 
+@pytest.mark.parametrize("joined", [False, True])
+def test_only_separate_finding_survives_missing_profiling_setup(joined: bool) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {"base": "Both plans use the same engine.", "speed": "Total runtime halves.",
+             "sample": "Profiling uses 100 rows.", "cost": "Profiling takes longer."}
+    claims = [Claim(text, ClaimStatus.SUPPORTED, evidence=[EvidenceAnchor(url, text)],
+                    metadata={"paper_reading": {"claim_id": cid, "section": "experiment"}})
+              for cid, text in facts.items()]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        "\n".join(facts.values()))
+    results = [ExperimentalResult(cid, "Runtime?", [], cid, [], [], [], ids,
+               [EvidenceAnchor(url, facts[cid])], "text", "Results", 1, "text_bound")
+               for cid, ids in (("speed", ["base", "speed"]), ("cost", ["base", "sample", "cost"]))]
+    thesis = ["speed", "cost"] if joined else ["speed"]
+    details = [ReaderExplanationParagraph("100 rows were evaluated.", ["sample"])]
+    if not joined:
+        details.append(ReaderExplanationParagraph(facts["cost"], ["cost"]))
+    reading = replace(reading, experimental_results=results,
+        evaluation_context=EvaluationContext(claim_references={
+            "available_inputs": ["base", "sample"], "outcome_measurement": ["speed", "cost"],
+            "data_construction": []}),
+        reader_explanation=ReaderExplanation(
+            opening_context=[ReaderExplanationParagraph(facts["base"], ["base"])],
+            core_thesis=[ReaderExplanationParagraph(" ".join(facts[i] for i in thesis), thesis)],
+            experiment_interpretation=details))
+    reviewed = review_publication_facts(claims, SchemaReviewer(), model="offline",
+                                        readings=[reading], artifacts=[artifact])
+    final = model_review_publishable_claims(
+        reviewed.claims, CoverageReviewer("supported", thesis), model="offline",
+        readings=[reading], artifacts=[artifact], analysis_claims=reviewed.claims,
+        fact_review=reviewed, allow_partial_prose=True)
+    body = final.readings[0].reader_explanation
+    assert body.opening_context and not body.experiment_interpretation
+    assert [p.text for p in body.core_thesis] == ([] if joined else [facts["speed"]])
+    assert final.unconfirmed_results[url] == ({"speed", "cost"} if joined else {"cost"})
+
+
 @pytest.mark.parametrize("explicit", [False, True])
 def test_shared_control_after_another_table_is_withdrawn(explicit: bool) -> None:
     reading, _ = candidates()

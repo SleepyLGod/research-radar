@@ -46,19 +46,30 @@ def _page_text(page: PageObject) -> tuple[str, list[int]]:
     """Keep the original text and record forward PDF spacing before glued numbers."""
     runs: list[str] = []
     gaps: set[int] = set()
+    object_starts: list[int] = []
 
     def operand(op: bytes, args: list, *_: object) -> None:
+        if op == b"Do":
+            object_starts.append(len(runs))
         # A negative leading TJ adjustment advances the next run along the line.
         if op != b"TJ" or not args or not isinstance(args[0], list) or not args[0]:
             return
         if isinstance(args[0][0], (int, float)) and args[0][0] < 0:
             gaps.add(len(runs))
 
+    def after_operand(op: bytes, *_: object) -> None:
+        if op == b"Do":
+            # pypdf emits the individual runs of a Form XObject, then their text again.
+            start = object_starts.pop()
+            if start < len(runs) and "".join(runs[start:-1]).endswith(runs[-1]):
+                runs.pop()
+
     def visit(text: str, *_: object) -> None:
         if text:
             runs.append(text)
 
-    text = page.extract_text(visitor_operand_before=operand, visitor_text=visit) or ""
+    text = page.extract_text(visitor_operand_before=operand, visitor_operand_after=after_operand,
+                             visitor_text=visit) or ""
     if "".join(runs) != text:
         return text.strip(), []
     breaks = []

@@ -423,21 +423,20 @@ Rules:
   The program copies the exact substring from the full paper reading packet, including
   formula layout. Never return quote/location fields, reconstructed formulas or paraphrases
   as evidence. A valid selection does not itself establish that it supports an assertion.
-- Separate facts from interpretation and speculation.
-- This packet contains the complete available extracted text, including references and appendices.
-  Text extraction is not visual inspection: missing from extracted text is not absent from the PDF.
-  Report coverage gaps as input limitations, not as proof the authors omitted an experiment
-  or discussion. Keep evaluation units, aggregation, outcome stage and conditions explicit.
+- Use the full extracted text, including references and appendices. Extraction gaps are
+  input limitations, not findings about the paper. Mark unreadable comparisons unresolved
+  in experimental_results; keep independently supported observations in claim_units.
 - Table comparisons need the metric and model/group headers plus baseline and target rows.
   Cite both reported values in one comparison claim. Do not calculate a gain. If the paper
   states a difference, cite that passage in a separate claim, preserving the authors' units.
   When a caption or footnote qualifies a baseline or metric, name that
   qualification in the fact and select its source block too, even for a prose comparison.
   A number alone does not identify a method/metric pairing. Do not reconstruct unreadable cells.
-- Cross-check results against supplied tables, figures and prose. When they conflict,
-  preserve both cited observations as an unresolved discrepancy; do not choose a preferred number.
-  Attribution to the authors does not resolve a contradiction or justify an unconditional result.
-- claim_units is a required list of atomic claims for verification and publication.
+- Cross-check prose, tables and figures. Cite conflicting source statements separately
+  and mark source_conflict; neither is an unconditional result.
+- claim_units is a required list of independently verifiable assertions. Keep a result
+  with its essential conditions. Separate observations from interpretations and speculation;
+  preserve the source's scope and degree of certainty.
 - experimental_results is a list of source-bound experiment records, not another summary.
   Use [] for nonexperimental work or when no result can be extracted. Each record contains
   a unique result_id, question, conditions (list), metric, observations (objects with
@@ -449,9 +448,8 @@ Rules:
   or values. Bind the raw comparison to its own claims and required conditions, not a
   separate gain. State preprocessing/selection and pre/post-clarification or correction conditions.
   Do not infer a ranking from a single cell or flattened chart labels. A visual value not
-  independently bound to a method/legend remains unresolved. Cite conflicting source statements
-  separately and mark source_conflict; do not silently choose one. These records propose context;
-  only separately verified claims and exact final paragraphs can become public.
+  independently bound to a method/legend remains unresolved. Only separately verified
+  claims and exact final paragraphs can become public.
 - Each fact carries evaluation_roles: select data_construction (selection and exclusions),
   available_inputs (what the system and evaluator receive in the stated setup), or
   outcome_measurement (unit, aggregation and stage, including clarification/correction).
@@ -506,10 +504,8 @@ Rules:
   a connection from adjacency, section order or domain convention. Use gaps for unextracted or
   unresolved parts; no fixed step count or linear flow is required. Do not duplicate prose in
   this index or leave the only account of the process in problem_solution.mechanism.
-- claim_units must cover the factual, method, experiment, limitation, critique, and essence
-  statements you want downstream article generation to use.
-- claim_units may include facts, interpretation, novelty, limitation, critique, or essence,
-  but every publishable_default=true unit must have exact evidence anchors.
+- Put all support for the article in claim_units. Every publishable_default=true unit
+  must have exact evidence anchors.
 - If a section-level conclusion is broad, put only the precise supported subclaims in
   claim_units and move the broad wording to unsupported_or_rejected_claims.
 - Related work must extract concrete representative methods, baselines, datasets, or
@@ -529,12 +525,8 @@ Rules:
   phrased as author-reported claims unless independently verified by supplied evidence.
 - Broad essence statements must not bundle multiple contributions. Split them into
   separate atomic claim_units and keep only a narrow essence claim publishable by default.
-- Keep analytical section fields as concise research notes, not a second reader-facing
-  article. Avoid repeating the same prose across analytical fields. claim_units are the
-  factual verification layer; reader_explanation may explain those claims without adding
-  facts. Preserve experiment setup, metrics, comparison
-  conditions, results, caveats, and limitations in atomic claims; do not omit them or
-  merge independent assertions just to shorten the response.
+- Keep analytical fields concise and non-repetitive. Preserve experimental conditions,
+  metrics, aggregation, results and caveats in claim_units. reader_explanation adds no facts.
 - Every factual or critical claim needs evidence in the same section.
 - Every section evidence field must be a non-empty list of objects.
 - Every evidence object contains only source_id. Select the block
