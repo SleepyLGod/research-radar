@@ -81,6 +81,7 @@ def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, 
         ("The experiment used 12346 samples.", "The experiment used 12, 345 samples."),
         ("The experiment used 12, 345 samples.", "The experiment used 12 trials and 346 samples."),
         ("The limit was 16384.", "Model16384."),
+        ("The gain was 4.", "See Table4, Q4 and GPT4."),
         ("The change was -3.5.", "See Appendix a-3.5."),
         ("The score was 23.8%.", "The score was 23.8pp."),
         ("The simulation used 170 facts.", "The simulation used 1700 facts."),
@@ -140,17 +141,24 @@ def test_positioned_number_is_reviewable_but_identifier_and_wrong_score_are_not(
     font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
                              NameObject("/Subtype"): NameObject("/Type1"),
                              NameObject("/BaseFont"): NameObject("/Times-Roman")})
+    fonts = DictionaryObject({NameObject("/F1"): font})
+    figure = DecodedStreamObject()
+    figure[NameObject("/Subtype")] = NameObject("/Form")
+    figure[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+    figure.set_data(b"BT /F1 10 Tf (Axis) Tj ET")
     page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+        NameObject("/Font"): fonts,
+        NameObject("/XObject"): DictionaryObject({NameObject("/Fig"): writer._add_object(figure)})})
     stream = DecodedStreamObject()
     # pypdf skips a TJ without operands; collecting spacing must preserve the page.
-    stream.set_data(b"BT /F1 10 Tf 20 100 Td TJ [(confirm)] TJ /F1 10 Tf "
-                    b"[-201 (44.4%)] TJ /F1 10 Tf [( and Model123)] TJ ET")
+    stream.set_data(b"/Fig Do BT /F1 10 Tf 20 100 Td TJ [(confirm)] TJ /F1 10 Tf "
+                    b"[-201 (44 .4%)] TJ /F1 10 Tf [( and Model123)] TJ ET")
     page[NameObject("/Contents")] = writer._add_object(stream)
     path = tmp_path / "study.pdf"
     writer.write(path)
     source = extract_pdf(artifact("").source, path)
-    quote = "confirm44.4% and Model123"
+    assert source.text.count("Axis") == 1
+    quote = "confirm44 .4% and Model123"
     assert quote in source.text
     claims = [claim(f"The rate is {value}.", quote) for value in ("44.4%", "44.5%", "123")]
     claims[0].metadata["paper_reading"] = {"claim_id": "c1"}

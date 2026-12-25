@@ -381,11 +381,11 @@ def compose_reading(
 core_thesis 开门见山说清什么条件下发现了什么，用关键对照或反例说明差别有多大。
 solution_walkthrough 解释关键做法为何能解决难点，分清材料构造和实际运行，不罗列接口。
 experiment_interpretation 只补影响判断的对照：与谁比、改了什么、收益和代价。区分主实验与独立消融。
-limitations_discussion 指出证据还不能回答什么。
+limitations_discussion 指出研究证据的边界，不把提取困难当作论文局限。
 
-区分作者主张与实验发现，归属有争议时说明分歧，不替作者裁决。
-保留任务、输入限制、基线、评测阶段、统计范围（含排除项）和不确定性。
-方法与其精确数值写在一起。表格对照和排名须完整。共用条件只讲一次，交代 required_coverage。
+前提不同的发现分段写，各自交代特有条件，共用条件只说一次。
+说清任务、输入限制、样本来源和用途、评测阶段、统计范围（含排除项）及 required_coverage。
+方法与精确数值对应，表格对照和排名须完整。保留不确定性，独立局限和争议另述，不把作者主张当实证。
 
 An inline_column can appear beside an approved experiment_interpretation paragraph citing
 all its supporting_claim_ids. In that case explain the pattern with a telling pair rather
