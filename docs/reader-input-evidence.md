@@ -164,10 +164,22 @@ model retry, method whitelist or fallback service.
 
 ## Targeted Reader and Verifier Instructions
 
+**Unreleased (v1.0.2):** Some PDFs emit both the individual text runs of an
+embedded figure and their combined text during extraction. The spacing pass
+counts that text once and uses its numeric offsets only if the runs reproduce
+the original page exactly. A space before a number can help locate it; it
+cannot establish which model, metric or baseline it belongs to.
+
 The Reader must distinguish missing input from paper-wide absence, preserve experimental
 units/conditions and cite comparison headers plus both baseline and target rows. Supplied
 prose/table/figure discrepancies must remain unresolved rather than selecting a preferred
 number. Existing JSON structure and evidence requirements are unchanged.
+
+The Chinese Writer should state shared conditions once and separate findings
+that depend on different assumptions. For example, a sample used to profile
+candidate implementations is not the evaluation set. If a necessary condition
+is missing, the dependent finding is withheld. The final review assesses each
+paragraph as written; it does not salvage individual sentences from a rejected one.
 
 The Verifier checks the entire assertion, including method/model, baseline, metric,
 conditions, aggregation and outcome stage where relevant. Table extraction labels do
