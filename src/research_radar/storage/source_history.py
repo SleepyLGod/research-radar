@@ -120,8 +120,11 @@ def source_family_key(source: SourceCandidate) -> str | None:
 
 
 def source_family_keys(source: SourceCandidate) -> list[str]:
-    """Return stable source-family aliases for history dedupe."""
+    """Reuse the resolved family when a candidate has passed through selection."""
+    return _record_family_keys(source.metadata.get("source_history")) or _discovered_keys(source)
 
+
+def _discovered_keys(source: SourceCandidate) -> list[str]:
     key = _primary_source_family_key(source)
     if source.source_type != SourceType.PAPER or (key and key.startswith("openreview:")):
         return [key] if key else []
@@ -157,25 +160,34 @@ class SourceFamilies:
     """Track the first selected source and its aliases without flattening identities."""
 
     def __init__(self) -> None:
-        self._index: dict[str, tuple[SourceCandidate, set[str]]] = {}
+        self._index: dict[str, SourceCandidate] = {}
+        self._aliases: dict[str, list[str]] = {}
 
     def match(self, keys: list[str]) -> SourceCandidate | None:
         """Resolve a mirror and remember its IDs for subsequent title matches."""
         for key in _lookup_order(keys):
-            entry = self._index.get(key)
-            if entry and _compatible_ids(keys, entry[1]):
-                primary, aliases = entry
-                aliases.update(keys)
-                for alias in keys:
-                    self._index[alias] = entry
+            primary = self._index.get(key)
+            if primary and _compatible_ids(keys, self._aliases[primary.url]):
+                self.add(primary, keys)
                 return primary
         return None
 
     def add(self, source: SourceCandidate, keys: list[str]) -> None:
-        """Register a new family only after its representative is accepted."""
-        entry = source, set(keys)
+        """Associate aliases with the accepted representative, not its revision."""
+        aliases = self._aliases.setdefault(source.url, [])
         for key in keys:
-            self._index[key] = entry
+            if key not in aliases:
+                aliases.append(key)
+            self._index[key] = source
+
+    def resolved(self, source: SourceCandidate) -> SourceCandidate:
+        """Carry known aliases into reports and history without changing the discovery record."""
+        keys = self._aliases.get(source.url)
+        history = source.metadata.get("source_history")
+        if not history or not keys or keys == _record_family_keys(history):
+            return source
+        history = {**history, "family_keys": list(keys)}
+        return replace(source, metadata={**source.metadata, "source_history": history})
 
     def register(self, source: SourceCandidate, keys: list[str]) -> SourceCandidate | None:
         """Keep the first source, returning it for later mirrors."""
@@ -219,7 +231,7 @@ def _annotate_candidate(
     records: dict[str, dict[str, Any]],
     run_id: str,
 ) -> tuple[SourceCandidate, dict[str, Any] | None]:
-    family_keys = source_family_keys(candidate)
+    family_keys = _discovered_keys(candidate)
     family_key = family_keys[0] if family_keys else None
     version = source_version(candidate)
     if candidate.metadata.get("relevance", {}).get("status") != "relevant":
@@ -247,7 +259,7 @@ def _annotate_candidate(
             candidate,
             status,
             family_key,
-            family_keys,
+            _merged_family_keys(previous, family_keys) if previous else family_keys,
             version,
             previous_version,
             previous_outcome=previous_outcome,
