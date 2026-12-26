@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from typing import Any
 from urllib.parse import urlparse
 
 from research_radar.analysis.research_plan import (
@@ -52,6 +53,37 @@ class DiscoveryResult:
     provider_counts: dict[str, int]
     duplicate_count: int = 0
     connector_diagnostics: dict[str, object] = field(default_factory=dict)
+
+    def summary(self) -> dict[str, object]:
+        """Retain discovery failures without query text, URLs or exception messages."""
+        counts = (
+            "query_count", "successful_query_count", "failed_query_count",
+            "skipped_query_count", "candidate_count",
+        )
+        diagnostics: dict[str, dict[str, Any]] = {
+            provider: {key: data[key] for key in counts if type(data.get(key)) is int}
+            for provider, data in self.connector_diagnostics.items() if isinstance(data, dict)
+        }
+        for finding in self.findings:
+            info = finding.metadata
+            provider = info.get("discovery_provider")
+            if not provider:
+                continue
+            if info.get("kind") == "discovery_failed":
+                diagnostics.setdefault(provider, {})["failed"] = True
+            elif info.get("kind") == "web_search_query_failed":
+                failure = {"http_status": info["http_status"]}
+                if info.get("error_type") in (
+                    "HTTPError", "URLError", "TimeoutError", "ConnectionError", "OSError",
+                ):
+                    failure["error_type"] = info["error_type"]
+                diagnostics[provider].setdefault("queries", []).append(failure)
+        return {
+            "stage_counts": self.stage_counts,
+            "provider_counts": self.provider_counts,
+            "duplicate_count": self.duplicate_count,
+            "connector_diagnostics": diagnostics,
+        }
 
 
 class DiscoveryOrchestrator:

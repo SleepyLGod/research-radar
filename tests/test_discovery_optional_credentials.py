@@ -13,17 +13,21 @@ from keyring.errors import KeyringLocked
 from research_radar import exceptions
 from research_radar.analysis.providers import StaticProvider
 from research_radar.config import TopicConfig
-from research_radar.discovery import arxiv, github, semantic_scholar
+from research_radar.discovery import arxiv, github, openalex, semantic_scholar
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.discovery.orchestrator import DiscoveryOrchestrator
 from research_radar.evaluation.topic_smoke import DEFAULT_TOPIC_SMOKE_SPECS
 from research_radar.security.secrets import KeychainSecretBackend, SecretManager
 from research_radar.topic_bootstrap import bootstrap_topic_draft
 
-CONNECTORS = [
-    (arxiv, arxiv.ArxivConnector, b'<feed xmlns="http://www.w3.org/2005/Atom"/>'),
+OPTIONAL_CREDENTIAL_CONNECTORS = [
     (github, github.GitHubRepoConnector, b'{"items": []}'),
     (semantic_scholar, semantic_scholar.SemanticScholarConnector, b'{"data": []}'),
+]
+CONNECTORS = [
+    *OPTIONAL_CREDENTIAL_CONNECTORS,
+    (arxiv, arxiv.ArxivConnector, b'<feed xmlns="http://www.w3.org/2005/Atom"/>'),
+    (openalex, openalex.OpenAlexConnector, b'{"results": []}'),
 ]
 
 
@@ -36,7 +40,7 @@ def test_empty_success_is_not_total_failure(
     def open_response(*args: Any, **kwargs: Any) -> io.BytesIO:
         calls.append(1)
         if len(calls) == 1:
-            raise HTTPError("https://secret.invalid/token", 429, "private-body", {}, None)
+            raise HTTPError("https://secret.invalid/token", 503, "private-body", {}, None)
         return io.BytesIO(payload)
 
     monkeypatch.setattr(module, "urlopen", open_response)
@@ -50,14 +54,14 @@ def test_empty_success_is_not_total_failure(
     expected_count = 2 if module is github else 10
     assert diagnostics["successful_query_count"] == expected_count - 1
     assert diagnostics["failed_query_count"] == 1
-    assert diagnostics["queries"][0]["http_status"] == 429
+    assert diagnostics["queries"][0]["http_status"] == 503
     assert diagnostics["queries"][0]["error_type"] == "HTTPError"
     assert "private" not in json.dumps(diagnostics)
     assert "secret.invalid" not in json.dumps(diagnostics)
     assert len(calls) == expected_count
 
 
-@pytest.mark.parametrize("module,connector_type,payload", CONNECTORS[1:])
+@pytest.mark.parametrize("module,connector_type,payload", OPTIONAL_CREDENTIAL_CONNECTORS)
 @pytest.mark.parametrize("outcome", ["missing", "denied", "success"])
 def test_optional_resolution_once_per_connector_and_new_connector_fresh(
     monkeypatch: pytest.MonkeyPatch, module: ModuleType, connector_type: Any,
@@ -78,6 +82,9 @@ def test_optional_resolution_once_per_connector_and_new_connector_fresh(
 
     monkeypatch.setattr(keyring, "get_password", get_password)
     monkeypatch.setattr(module, "urlopen", open_response)
+    waits = []
+    monkeypatch.setattr(semantic_scholar, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(semantic_scholar, "sleep", waits.append)
     connector = connector_type(SecretManager(KeychainSecretBackend()))
     context = DiscoveryContext(TopicConfig(id="test", queries=["one", "two"]), limit=1)
     connector.discover(context)
@@ -93,6 +100,7 @@ def test_optional_resolution_once_per_connector_and_new_connector_fresh(
     assert all((auth_key in item) == (outcome == "success") for item in headers)
     connector_type(SecretManager(KeychainSecretBackend())).discover(context)
     assert len(reads) == 2
+    assert waits == ([1] * 3 if module is semantic_scholar and outcome == "success" else [])
 
 
 def test_secret_missing_and_access_errors_are_typed_and_backend_retryable(
@@ -175,7 +183,7 @@ def test_builtin_agent_memory_profile_has_vetted_aliases_only_in_agent_context()
 
 
 @pytest.mark.parametrize("all_failed", [False, True])
-@pytest.mark.parametrize("module,connector_type,payload", CONNECTORS[1:])
+@pytest.mark.parametrize("module,connector_type,payload", OPTIONAL_CREDENTIAL_CONNECTORS)
 def test_orchestrator_promotes_credentials_and_http_failures(
     monkeypatch: pytest.MonkeyPatch, all_failed: bool, module: ModuleType,
     connector_type: Any, payload: bytes,
@@ -189,7 +197,7 @@ def test_orchestrator_promotes_credentials_and_http_failures(
 
     def response(*args: Any, **kwargs: Any) -> io.BytesIO:
         requests.append(1)
-        if all_failed or len(requests) == 1:
+        if all_failed or len(requests) == 2:
             raise HTTPError("https://private.invalid", 429, "private-body", {}, None)
         return io.BytesIO(payload)
 
@@ -206,12 +214,44 @@ def test_orchestrator_promotes_credentials_and_http_failures(
     assert credential_findings[0].severity == "warning"
     assert credential_findings[0].metadata["discovery_provider"] == module.__name__.split(".")[-1]
     failures = [f for f in result.findings if f.metadata.get("http_status") == 429]
-    expected_requests = 2 if module is github else 10
+    expected_requests = 1 if module is semantic_scholar and all_failed else 2
     assert len(failures) == (expected_requests if all_failed else 1)
     assert len(requests) == expected_requests
     assert len(reads) == 1
     assert any(f.metadata.get("kind") == "discovery_failed" for f in result.findings) == all_failed
     assert "private" not in repr(result.findings)
+    if module is semantic_scholar:
+        summary = result.summary()["connector_diagnostics"][connector_type.name]
+        assert summary["skipped_query_count"] == 10 - expected_requests
+
+
+@pytest.mark.parametrize("retry_after,waits", [
+    ("2", [2]), ("Thu, 01 Jan 1970 00:00:02 GMT", [2]), ("3600", []), ("invalid", []),
+])
+def test_semantic_scholar_keeps_results_and_honors_short_cooldown_once(
+    monkeypatch: pytest.MonkeyPatch, retry_after: str, waits: list[int],
+) -> None:
+    calls, slept = [], []
+
+    def response(request: Any, **kwargs: Any) -> io.BytesIO:
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            return io.BytesIO(b'{"data":[{"title":"First","url":"https://example.org/1"}]}')
+        raise HTTPError(request.full_url, 429, "private", {"Retry-After": retry_after}, None)
+
+    monkeypatch.setattr(semantic_scholar, "urlopen", response)
+    monkeypatch.setattr(semantic_scholar, "time", lambda: 0)
+    monkeypatch.setattr(semantic_scholar, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(semantic_scholar, "sleep", slept.append)
+    connector = semantic_scholar.SemanticScholarConnector()
+    papers = connector.discover(DiscoveryContext(
+        TopicConfig(id="test", queries=["one", "two", "three", "four"]), limit=1,
+    ))
+    assert [paper.title for paper in papers] == ["First"]
+    assert slept == waits
+    assert len(calls) == len(set(calls)) == 2 + len(waits)
+    assert connector.diagnostics["failed_query_count"] == len(calls) - 1
+    assert "private" not in json.dumps(connector.diagnostics)
 
 
 @pytest.mark.parametrize("status,expected", [(503, 503), (99, None), (600, None),
