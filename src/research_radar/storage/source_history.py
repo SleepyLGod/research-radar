@@ -22,7 +22,9 @@ from research_radar.storage.files import ensure_dir, read_jsonl
 
 REPORTABLE_HISTORY_STATUSES = {"new", "version_update", "not_tracked"}
 OUTCOME_EVENTS = {"daily_outcome", "wechat_draft"}
+FAILED_READ_STATUSES = {"ingestion_failed", "insufficient_full_text", "reading_failed"}
 _LookupKey = str | tuple[str, str]
+_Retries = dict[tuple[str, str | None], dict[str, Any] | None]
 
 
 def annotate_source_history(
@@ -32,14 +34,11 @@ def annotate_source_history(
     *,
     run_id: str,
 ) -> tuple[list[SourceCandidate], dict[str, Any]]:
-    """Annotate sources from successful history outcomes without mutating history."""
+    """Annotate report history and outstanding read attempts without mutating either."""
 
     path = root / "data" / "source_history" / f"{_safe_topic(topic_id)}.jsonl"
-    records = _latest_records(path)
-    annotated: list[SourceCandidate] = []
-    for candidate in candidates:
-        annotated_candidate, _ = _annotate_candidate(candidate, records, run_id)
-        annotated.append(annotated_candidate)
+    records, retries = _latest_records(path)
+    annotated = [_annotate_candidate(candidate, records, retries) for candidate in candidates]
     report = _history_report(path, annotated, [])
     return annotated, report
 
@@ -58,7 +57,7 @@ def append_source_history_outcomes(
     if event not in OUTCOME_EVENTS:
         raise ValueError(f"Unsupported source history outcome event: {event}")
     path = root / "data" / "source_history" / f"{_safe_topic(topic_id)}.jsonl"
-    records = _latest_records(path)
+    records, _ = _latest_records(path)
     rows = [
         _outcome_row(candidate, records, run_id, event, outcome)
         for candidate in candidates
@@ -240,18 +239,15 @@ def source_version(source: SourceCandidate) -> str | None:
 def _annotate_candidate(
     candidate: SourceCandidate,
     records: dict[_LookupKey, dict[str, Any]],
-    run_id: str,
-) -> tuple[SourceCandidate, dict[str, Any] | None]:
+    retries: _Retries,
+) -> SourceCandidate:
     family_keys = _discovered_keys(candidate)
     family_key = family_keys[0] if family_keys else None
     version = source_version(candidate)
     if candidate.metadata.get("relevance", {}).get("status") != "relevant":
-        return (
-            _with_history(candidate, "not_reported", family_key, family_keys, version, None),
-            None,
-        )
+        return _with_history(candidate, "not_reported", family_key, family_keys, version, None)
     if family_key is None:
-        return _with_history(candidate, "not_tracked", None, [], version, None), None
+        return _with_history(candidate, "not_tracked", None, [], version, None)
     previous = next(_matching_records(records, family_keys), None)
     previous_version = (
         str(previous.get("latest_version")) if previous and previous.get("latest_version") else None
@@ -262,24 +258,20 @@ def _annotate_candidate(
         status = "version_update"
     else:
         status = "seen"
-    previous_outcome = previous.get("outcome") if isinstance(previous, dict) else None
-    if not isinstance(previous_outcome, dict):
-        previous_outcome = None
-    return (
-        _with_history(
-            candidate,
-            status,
-            family_key,
-            _merged_family_keys(previous, family_keys) if previous else family_keys,
-            version,
-            previous_version,
-            previous_outcome=previous_outcome,
-            deep_read_succeeded=(
-                previous is not None
-                and (version or previous_version) in previous["_deep_success_versions"]
-            ),
+    revision = version or previous_version
+    failure = retries.get((_attempt_id(family_keys), revision))
+    return _with_history(
+        candidate,
+        status,
+        family_key,
+        _merged_family_keys(previous, family_keys) if previous else family_keys,
+        version,
+        previous_version,
+        previous_outcome=failure or (previous["outcome"] if previous else None),
+        deep_read_succeeded=(
+            failure is None and previous is not None
+            and revision in previous["_deep_success_versions"]
         ),
-        None,
     )
 
 
@@ -428,12 +420,28 @@ def _record_family_keys(history: object) -> list[str]:
     return list(dict.fromkeys(values))
 
 
-def _latest_records(path: Path) -> dict[_LookupKey, dict[str, Any]]:
+def _attempt_id(keys: list[str]) -> str:
+    return next((key for key in keys if not key.startswith("title:")), "")
+
+
+def _latest_records(path: Path) -> tuple[dict[_LookupKey, dict[str, Any]], _Retries]:
     records: dict[_LookupKey, dict[str, Any]] = {}
+    retries: _Retries = {}
     for row in read_jsonl(path):
-        if not _is_successful_outcome(row):
-            continue
         family_keys = _row_family_keys(row)
+        included = _is_successful_outcome(row)
+        # A verified read of this ID and revision wins over any failed link,
+        # regardless of row order. A title match alone cannot clear a retry.
+        identity = _attempt_id(family_keys)
+        outcome = row.get("outcome")
+        if identity and row.get("event") == "daily_outcome" and isinstance(outcome, dict):
+            key = (identity, row.get("latest_version"))
+            if included and _deep_success_versions(row):
+                retries[key] = None
+            elif outcome.get("deep_reading_status") in FAILED_READ_STATUSES:
+                retries.setdefault(key, outcome)
+        if not included:
+            continue
         lookups = set(_lookup_keys(family_keys))
         resolved: dict[str, Any] | None = None
         for previous in sorted(
@@ -446,7 +454,7 @@ def _latest_records(path: Path) -> dict[_LookupKey, dict[str, Any]]:
         resolved["_lookups"] = lookups
         for lookup in lookups:
             records[lookup] = resolved
-    return records
+    return records, retries
 
 
 def _is_successful_outcome(row: dict[str, Any]) -> bool:

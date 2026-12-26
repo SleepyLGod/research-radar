@@ -552,9 +552,12 @@ def test_deep_success_survives_later_outcomes_and_version_bump(tmp_path: Path) -
         v1,
         {"deep_reading_status": "succeeded", "publishable_claim_count": 2},
     )
+    mirror_v1 = _paper("https://arxiv.org/pdf/2604.01707v1.pdf", "")
     for outcome in [{}, {"deep_reading_status": "failed", "publishable_claim_count": 0}]:
         _append_deep_outcome(tmp_path, v1, outcome)
         assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, v1))
+    _append_deep_outcome(tmp_path, mirror_v1, {"deep_reading_status": "ingestion_failed"})
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, mirror_v1))
     append_source_history_outcomes(
         tmp_path,
         "agent-memory",
