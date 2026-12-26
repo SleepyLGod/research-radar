@@ -372,9 +372,15 @@ def handle_run_daily(
         raise ValueError("run_daily requires an executable PDF helper.")
     helper = PDFHelperClient(pdf_helper_path)
     read_versions = frozenset()
-    if payload.reports and payload.deep_limit:
+    listed_versions: set[tuple[str, str | None]] = set()
+    listed_titles: set[str] = set()
+    pdf_digests: set[str] = set()
+    if payload.reports:
         ledger = build_paper_ledger(
             config.workspace_root, payload.topic_id, payload.reports,
+            listed_versions=listed_versions,
+            listed_titles=listed_titles,
+            pdf_digests=pdf_digests if payload.deep_limit else None,
             cancelled=cancellation_event.is_set if cancellation_event else lambda: False,
         )
         read_versions = read_paper_versions(ledger)
@@ -382,6 +388,9 @@ def handle_run_daily(
         DailyRunOptions(
             root=config.workspace_root,
             read_versions=read_versions,
+            listed_versions=frozenset(listed_versions),
+            listed_titles=frozenset(listed_titles),
+            read_pdf_digests=frozenset(pdf_digests),
             allow_local_partial=True,
             topic_id=payload.topic_id,
             limit=payload.limit,

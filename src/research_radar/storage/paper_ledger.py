@@ -14,11 +14,13 @@ from urllib.parse import urlsplit
 
 from research_radar.discovery.dedupe import (
     arxiv_paper_id,
+    arxiv_reference_id,
     canonicalize_url,
     local_pdf_digest,
     openreview_id,
 )
 from research_radar.exceptions import OperationCancelled
+from research_radar.ingestion.pdf import pdf_digest, pdf_filename
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.redaction import redact_text
 from research_radar.storage.runs import reading_draft_path
@@ -47,6 +49,9 @@ def build_paper_ledger(
     reports: list[LedgerReport],
     *,
     cancelled: Callable[[], bool] = lambda: False,
+    pdf_digests: set[str] | None = None,
+    listed_versions: set[tuple[str, str | None]] | None = None,
+    listed_titles: set[str] | None = None,
 ) -> dict[str, Any]:
     """Read saved report content only; never resolve secrets or infer paper relations."""
     root = workspace.resolve()
@@ -95,13 +100,20 @@ def build_paper_ledger(
                             for claim in claims
                         )
                     )
-                    _include(
+                    url = _include(
                         papers,
                         report,
                         entry["source"],
                         index if public else None,
                         title=entry.get("title"),
                     )
+                    if public and url and pdf_digests is not None:
+                        if digest := _saved_pdf_digest(report, draft, url):
+                            pdf_digests.add(digest)
+                    if public and url and listed_titles is not None:
+                        title = entry.get("title") or entry["source"].get("title")
+                        if isinstance(title, str) and title.strip():
+                            listed_titles.add(title.strip().casefold())
             elif kind in {"new_updated_sources", "seen_before", "references"}:
                 sources = metadata.get("sources", [])
                 if isinstance(sources, list):
@@ -115,7 +127,16 @@ def build_paper_ledger(
             known_papers.add(paper_id_for_url(url))
     for report, source in source_records:
         url = paper_source_reference(source.get("url"))
-        if url and paper_id_for_url(url) in known_papers:
+        if not url:
+            continue
+        # Reports also list web sources that do not belong in the paper ledger.
+        identity = _saved_identity(url, source)
+        if listed_versions is not None:
+            listed_versions.add(identity)
+        title = source.get("title")
+        if listed_titles is not None and isinstance(title, str) and title.strip():
+            listed_titles.add(title.strip().casefold())
+        if identity[0] in known_papers:
             _include(papers, report, source, None)
     result = []
     for paper in papers.values():
@@ -139,6 +160,19 @@ def build_paper_ledger(
         "papers": result,
         "unavailable_reports": sorted(unavailable),
     }
+
+
+def _saved_pdf_digest(report: LedgerReport, draft: dict[str, Any], url: str) -> str | None:
+    if digest := local_pdf_digest(url):
+        return digest
+    # A daily run can also contain PDFs from failed attempts. Never scan the directory.
+    artifacts = report.run_dir / "artifacts"
+    metadata = draft.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("draft_type") == "paper":
+        return pdf_digest(artifacts / "paper.pdf")
+    if identifier := arxiv_reference_id(url):
+        return pdf_digest(artifacts / pdf_filename(identifier))
+    return None
 
 
 def read_paper_versions(ledger: dict[str, Any]) -> frozenset[tuple[str, str | None]]:
@@ -207,6 +241,12 @@ def _is_paper(source: dict[str, Any]) -> bool:
     return bool(key and key.startswith(("arxiv:", "doi:")))
 
 
+def _saved_identity(url: str, source: dict[str, Any]) -> tuple[str, str | None]:
+    paper_id, inferred = paper_identity(url)
+    explicit = source.get("version")
+    return paper_id, explicit if isinstance(explicit, str) and explicit.strip() else inferred
+
+
 def _include(
     papers: dict[str, dict[str, Any]],
     report: LedgerReport,
@@ -214,16 +254,12 @@ def _include(
     paper_index: int | None,
     *,
     title: object = None,
-) -> None:
+) -> str | None:
     url = paper_source_reference(source.get("url"))
     raw_title = title or source.get("title")
     if url is None or not isinstance(raw_title, str) or not raw_title.strip():
-        return
-    paper_id, inferred = paper_identity(url)
-    explicit = source.get("version")
-    version = (
-        explicit if isinstance(explicit, str) and explicit.strip() else inferred
-    )
+        return None
+    paper_id, version = _saved_identity(url, source)
     title_text = redact_text(re.sub(r"https?://[^\s<>\"]+", "[SOURCE_URL]", raw_title))[
         :500
     ].strip()
@@ -243,6 +279,7 @@ def _include(
     previous = paper["occurrences"].get(occurrence_id)
     if previous is None or (previous["paper_index"] is None and paper_index is not None):
         paper["occurrences"][occurrence_id] = occurrence
+    return url
 
 
 def paper_id_for_url(url: str) -> str:

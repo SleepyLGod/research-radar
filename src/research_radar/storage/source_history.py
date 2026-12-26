@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,12 +33,17 @@ def annotate_source_history(
     candidates: list[SourceCandidate],
     *,
     run_id: str,
+    report_history: dict[str, tuple[str | None, bool]] | None = None,
 ) -> tuple[list[SourceCandidate], dict[str, Any]]:
     """Annotate report history and outstanding read attempts without mutating either."""
 
     path = root / "data" / "source_history" / f"{_safe_topic(topic_id)}.jsonl"
     records, retries = _latest_records(path)
-    annotated = [_annotate_candidate(candidate, records, retries) for candidate in candidates]
+    saved = report_history or {}
+    annotated = [
+        _annotate_candidate(candidate, records, retries, saved=saved.get(candidate.url))
+        for candidate in candidates
+    ]
     report = _history_report(path, annotated, [])
     return annotated, report
 
@@ -105,7 +110,7 @@ def is_deep_read_eligible(source: SourceCandidate) -> bool:
     """Return history eligibility for deep reading; relevance is gated separately."""
 
     history = source.metadata.get("source_history", {})
-    if history.get("deep_read_succeeded") is True:
+    if history.get("deep_read_succeeded") or history.get("superseded"):
         return False
     status = str(history.get("status", "not_tracked"))
     if status in REPORTABLE_HISTORY_STATUSES:
@@ -236,10 +241,21 @@ def source_version(source: SourceCandidate) -> str | None:
     return f"v{match.group(1)}" if match else None
 
 
+def latest_versions(identities: Iterable[tuple[str, str | None]]) -> dict[str, str | None]:
+    """Keep the highest explicit revision per identity, never comparing titles."""
+    latest: dict[str, str | None] = {}
+    for key, version in identities:
+        if not latest.get(key) or _is_newer_version(version, latest[key]):
+            latest[key] = version
+    return latest
+
+
 def _annotate_candidate(
     candidate: SourceCandidate,
     records: dict[_LookupKey, dict[str, Any]],
     retries: _Retries,
+    *,
+    saved: tuple[str | None, bool] | None,
 ) -> SourceCandidate:
     family_keys = _discovered_keys(candidate)
     family_key = family_keys[0] if family_keys else None
@@ -252,13 +268,16 @@ def _annotate_candidate(
     previous_version = (
         str(previous.get("latest_version")) if previous and previous.get("latest_version") else None
     )
-    if previous is None:
+    # A report can advance the known version without proving a read of that version.
+    revision = version or previous_version
+    if saved and (not previous_version or _is_newer_version(saved[0], previous_version)):
+        previous_version = saved[0]
+    if previous is None and saved is None:
         status = "new"
     elif _is_newer_version(version, previous_version):
         status = "version_update"
     else:
         status = "seen"
-    revision = version or previous_version
     failure = retries.get((_attempt_id(family_keys), revision))
     return _with_history(
         candidate,
@@ -268,7 +287,10 @@ def _annotate_candidate(
         version,
         previous_version,
         previous_outcome=failure or (previous["outcome"] if previous else None),
-        deep_read_succeeded=(
+        superseded=(
+            version is not None and failure is None and _is_newer_version(previous_version, version)
+        ),
+        deep_read_succeeded=(saved is not None and saved[1]) or (
             failure is None and previous is not None
             and revision in previous["_deep_success_versions"]
         ),
@@ -300,6 +322,7 @@ def _with_history(
     previous_version: str | None,
     *,
     previous_outcome: dict[str, Any] | None = None,
+    superseded: bool = False,
     deep_read_succeeded: bool = False,
 ) -> SourceCandidate:
     history = {
@@ -311,6 +334,8 @@ def _with_history(
     }
     if previous_outcome is not None:
         history["previous_outcome"] = previous_outcome
+    if superseded:
+        history["superseded"] = True
     if deep_read_succeeded:
         history["deep_read_succeeded"] = True
     return replace(

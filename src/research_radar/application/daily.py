@@ -59,6 +59,9 @@ class DailyRunOptions:
     routes: ProviderOverrides = ProviderOverrides()
     allow_local_partial: bool = False
     read_versions: frozenset[tuple[str, str | None]] = frozenset()
+    listed_versions: frozenset[tuple[str, str | None]] = frozenset()
+    listed_titles: frozenset[str] = frozenset()
+    read_pdf_digests: frozenset[str] = frozenset()
 
 
 def run_daily_application(
@@ -141,6 +144,12 @@ def run_daily_application(
         pipeline_options["allow_local_partial"] = True
     if options.read_versions:
         pipeline_options["read_versions"] = options.read_versions
+    if options.listed_versions:
+        pipeline_options["listed_versions"] = options.listed_versions
+    if options.listed_titles:
+        pipeline_options["listed_titles"] = options.listed_titles
+    if options.read_pdf_digests:
+        pipeline_options["read_pdf_digests"] = options.read_pdf_digests
     if page_reader is not None:
         pipeline_options["page_reader"] = page_reader
     return pipeline_runner(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,7 @@ from research_radar.discovery.dedupe import (
     source_openreview_id,
 )
 from research_radar.exceptions import IngestionError
-from research_radar.ingestion.download import download_public
+from research_radar.ingestion.download import MAX_BYTES, download_public
 from research_radar.models import Artifact, SourceCandidate
 from research_radar.storage.files import ensure_dir
 
@@ -28,13 +29,31 @@ def download_pdf(url: str) -> bytes:
     return data
 
 
+def pdf_filename(identifier: str) -> str:
+    """Return the stored daily PDF name for a discovery identifier."""
+    return identifier.replace("/", "-").replace(" ", "_")[:120] + ".pdf"
+
+
+def pdf_digest(path: Path) -> str | None:
+    """Match exact PDF bytes only; a missing or unsafe artifact proves nothing."""
+    try:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            if path.stat().st_size > MAX_BYTES or stream.read(5) != b"%PDF-":
+                return None
+            stream.seek(0)
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError:
+        return None
+
+
 def ingest_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact:
     """Download and extract text from a PDF source."""
 
     ensure_dir(artifact_dir)
     data = download_pdf(_pdf_url(source))
-    filename = (source.canonical_id or source.title).replace("/", "-").replace(" ", "_")[:120]
-    path = artifact_dir / f"{filename}.pdf"
+    path = artifact_dir / pdf_filename(source.canonical_id or source.title)
     try:
         path.write_bytes(data)
     except OSError as exc:

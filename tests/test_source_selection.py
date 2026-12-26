@@ -8,6 +8,7 @@ from research_radar.discovery.source_selection import (
     RESEARCH_BRIEF,
     annotate_deep_selection_dedupe,
     deep_selection_family_key,
+    ranked_deep_candidates,
     select_deep_candidates,
 )
 from research_radar.discovery.wide_scan import build_source_selection_report
@@ -58,6 +59,7 @@ def test_research_brief_does_not_fallback_to_repo_without_viable_paper() -> None
         SourceType.PAPER,
         "A paper about test-time scaling.",
         relevance=0.47,
+        status="needs_review",
     )
     repo = _candidate(
         "go-agent-memory",
@@ -178,6 +180,7 @@ def test_source_selection_report_order_matches_actual_selection_order() -> None:
     report = build_source_selection_report(
         [weaker, stronger],
         selected,
+        eligible=ranked_deep_candidates([weaker, stronger]),
         source_intent=RESEARCH_BRIEF,
     )
 
@@ -206,6 +209,7 @@ def test_source_selection_report_marks_non_eligible_reportable_sources() -> None
     report = build_source_selection_report(
         [repo, paper],
         selected,
+        eligible=ranked_deep_candidates([repo, paper]),
         source_intent=RESEARCH_BRIEF,
     )
 
@@ -247,8 +251,7 @@ def test_deep_selection_dedupes_arxiv_semantic_and_doi_family() -> None:
         source_intent=RESEARCH_BRIEF,
     )
     annotated = annotate_deep_selection_dedupe(
-        [semantic, doi, arxiv],
-        source_intent=RESEARCH_BRIEF,
+        ranked_deep_candidates([semantic, doi, arxiv]),
     )
 
     assert selected == [arxiv]
@@ -467,6 +470,7 @@ def _candidate(
     summary: str,
     *,
     relevance: float,
+    status: str = "relevant",
     centrality: float | None = None,
     url: str | None = None,
     canonical_id: str | None = None,
@@ -483,7 +487,7 @@ def _candidate(
     )
     metadata = {
         **candidate.metadata,
-        "relevance": {"status": "relevant", "score": relevance},
+        "relevance": {"status": status, "score": relevance},
     }
     if centrality is not None:
         metadata["source_centrality"] = {

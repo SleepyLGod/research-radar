@@ -57,6 +57,7 @@ def score_source_quality(candidate: SourceCandidate) -> SourceCandidate:
 def paper_coverage_diagnostics(
     candidates: list[SourceCandidate],
     *,
+    eligible: list[SourceCandidate],
     source_intent: str,
 ) -> dict[str, object]:
     """Return paper coverage diagnostics for a research run."""
@@ -72,11 +73,8 @@ def paper_coverage_diagnostics(
         for candidate in paper_candidates
         if candidate.metadata.get("relevance", {}).get("status") == "relevant"
     ]
-    viable_papers = [
-        candidate
-        for candidate in relevant_papers
-        if float(candidate.metadata.get("relevance", {}).get("score", 0.0)) >= 0.6
-    ]
+    eligible_urls = {source.url for source in eligible}
+    viable_papers = [source for source in relevant_papers if source.url in eligible_urls]
     status = "pass"
     reason = "viable paper found"
     if source_intent == "research_brief" and not relevant_papers:
@@ -84,7 +82,7 @@ def paper_coverage_diagnostics(
         reason = "no relevant paper found for research brief"
     elif source_intent == "research_brief" and not viable_papers:
         status = "degraded"
-        reason = "relevant papers found but none passed viability threshold"
+        reason = "no relevant papers eligible for deep reading"
     return {
         "status": status,
         "reason": reason,

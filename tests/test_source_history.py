@@ -667,6 +667,20 @@ def _append_deep_outcome(tmp_path: Path, source: SourceCandidate, outcome: dict)
     )
 
 
+def test_older_revision_is_skipped_unless_it_has_an_actual_failed_attempt(tmp_path: Path) -> None:
+    old = _paper("https://arxiv.org/abs/2604.01707v2", "")
+    newer = _paper("https://arxiv.org/abs/2604.01707v3", "")
+    _append_deep_outcome(tmp_path, newer, {"deep_reading_status": "ingestion_failed"})
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, old))
+    _append_deep_outcome(tmp_path, old, {"deep_reading_status": "reading_failed"})
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, old))
+    _append_deep_outcome(tmp_path, old, {
+        "deep_reading_status": "succeeded", "publishable_claim_count": 1,
+    })
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, old))
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, newer))
+
+
 def test_delayed_older_outcome_does_not_readvertise_the_latest_version(tmp_path: Path) -> None:
     v1 = _paper("https://arxiv.org/abs/2604.01707v1", "2604.01707v1")
     v2 = _paper("https://arxiv.org/abs/2604.01707v2", "2604.01707v2")

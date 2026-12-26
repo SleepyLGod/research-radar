@@ -8,12 +8,17 @@ from research_radar.config import TopicConfig
 from research_radar.discovery.relevance import score_source
 from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.models import SourceCandidate, SourceType
-from research_radar.storage.source_history import SourceFamilies, source_family_keys
+from research_radar.storage.source_history import (
+    SourceFamilies,
+    latest_versions,
+    source_family_key,
+    source_family_keys,
+    source_version,
+)
 
 RESEARCH_BRIEF = "research_brief"
 IMPLEMENTATION_SCAN = "implementation_scan"
 PAPER_ROLES = {"primary_paper", "benchmark_paper"}
-RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR = 0.6
 RESEARCH_BRIEF_CENTRALITY_BONUS_MAX = 0.22
 RESEARCH_BRIEF_LOW_CENTRALITY_PENALTY = 0.12
 RESEARCH_BRIEF_LOW_CENTRALITY_FLOOR = 0.55
@@ -82,22 +87,28 @@ def ranked_deep_candidates(
     """Return eligible deep-read candidates in canonical ranking order."""
 
     return sorted(
-        _candidate_pool(candidates, source_intent),
+        current_revisions(_candidate_pool(candidates, source_intent)),
         key=lambda candidate: source_selection_key(candidate, source_intent=source_intent),
         reverse=True,
     )
 
 
+def current_revisions(candidates: list[SourceCandidate]) -> list[SourceCandidate]:
+    """Prefer the latest eligible revision, keeping mirrors and unversioned links."""
+    versions = [(source_family_key(item), source_version(item), item) for item in candidates]
+    latest = latest_versions((key, version) for key, version, _ in versions if key and version)
+    return [
+        item for key, version, item in versions
+        if not version or not key or latest[key] == version
+    ]
+
+
 def annotate_deep_selection_dedupe(
     candidates: list[SourceCandidate],
-    *,
-    source_intent: str = RESEARCH_BRIEF,
 ) -> list[SourceCandidate]:
-    """Annotate eligible candidates with deep-selection paper-family dedupe metadata."""
+    """Annotate the eligible pool in its actual attempt order."""
 
-    dedupe_by_url = _dedupe_metadata_by_url(
-        ranked_deep_candidates(candidates, source_intent=source_intent)
-    )
+    dedupe_by_url = _dedupe_metadata_by_url(candidates)
     return [
         replace(
             candidate,
@@ -106,8 +117,6 @@ def annotate_deep_selection_dedupe(
                 "deep_selection_dedupe": dedupe_by_url[candidate.url],
             },
         )
-        if candidate.url in dedupe_by_url
-        else candidate
         for candidate in candidates
     ]
 
@@ -187,7 +196,7 @@ def _candidate_pool(
             candidate
             for candidate in candidates
             if _role(candidate) in PAPER_ROLES
-            and _relevance_score(candidate) >= RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR
+            and candidate.metadata.get("relevance", {}).get("status") == "relevant"
         ]
     if source_intent == IMPLEMENTATION_SCAN:
         return non_list_candidates or candidates

@@ -160,7 +160,7 @@ def test_topic_smoke_does_not_treat_missing_centrality_as_low_centrality(
     )
 
 
-def test_topic_smoke_ignores_below_threshold_best_skipped_paper(tmp_path: Path) -> None:
+def test_topic_smoke_ignores_ineligible_best_skipped_paper(tmp_path: Path) -> None:
     run_dir = _write_run(
         tmp_path,
         DEFAULT_TOPIC_SMOKE_SPECS[2],
@@ -180,6 +180,7 @@ def test_topic_smoke_ignores_below_threshold_best_skipped_paper(tmp_path: Path) 
                 "benchmark_paper",
                 "A weak retrieval augmented generation match.",
                 relevance=0.45,
+                eligible=False,
                 centrality=0.88,
             ),
         ],
@@ -262,7 +263,7 @@ def test_topic_smoke_markdown_includes_fit_and_history_status(tmp_path: Path) ->
     assert "| new (arxiv:2604.01707) | succeeded |" in markdown
 
 
-def test_topic_smoke_distinguishes_missing_paper_from_below_threshold(tmp_path: Path) -> None:
+def test_topic_smoke_distinguishes_missing_paper_from_ineligible(tmp_path: Path) -> None:
     no_paper_run = _write_run(
         tmp_path / "missing",
         DEFAULT_TOPIC_SMOKE_SPECS[0],
@@ -298,6 +299,7 @@ def test_topic_smoke_distinguishes_missing_paper_from_below_threshold(tmp_path: 
                 "benchmark_paper",
                 "A paper about test-time scaling.",
                 relevance=0.47,
+                eligible=False,
             ),
         ],
     )
@@ -308,7 +310,7 @@ def test_topic_smoke_distinguishes_missing_paper_from_below_threshold(tmp_path: 
     assert no_paper.paper_selection_reason == "no paper found"
     assert not no_paper.passed
     assert "research brief degraded because no relevant paper was selected" in no_paper.failures
-    assert low_paper.paper_selection_reason == "paper below threshold"
+    assert low_paper.paper_selection_reason == "no eligible paper"
     assert low_paper.rejected_paper_candidates[0]["title"] == (
         "Agentic Discovery for Test-Time Scaling"
     )
@@ -755,6 +757,7 @@ def _source(
     source_type: str = "paper",
     source_name: str = "arxiv",
     relevance: float = 1.0,
+    eligible: bool = True,
     centrality: float | None = None,
     history_status: str | None = None,
     history_family_key: str | None = None,
@@ -767,6 +770,8 @@ def _source(
             "deep_read_priority": 450 if role != "survey_or_list" else 50,
         },
     }
+    if eligible:
+        metadata["deep_selection_dedupe"] = {"status": "primary"}
     if centrality is not None:
         metadata["source_centrality"] = {
             "score": centrality,
