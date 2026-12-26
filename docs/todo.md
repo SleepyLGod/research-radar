@@ -10,21 +10,24 @@ describe their own revisions, not today's backlog.
 
 - **A · [Reading and evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):**
   recover numeric spacing on PDF pages with embedded figures without changing the
-  source text. Keep independent findings separate from disputed interpretations.
+  source text. Discard the spacing marker of a removed duplicate run so it cannot
+  split the next identifier. Keep independent findings separate from disputed interpretations.
   A located value still needs evidence for its meaning and experimental conditions.
 - **B · [Daily paper selection](macos-app.md):** keep distinct papers with the same
-  title separate when identifiers in the same catalogue disagree. Look up known
-  mirrors before falling back to titles. Preserve new revision eligibility and
+  title separate when identifiers in the same catalogue disagree. Carry known
+  aliases from selection into reports and history. A failed download remains
+  retryable even when a namesake was read successfully. Preserve new revision eligibility and
   read existing history without rewriting it. Unicode separators inside JSONL
   strings no longer split records; malformed JSON still fails.
 - **Evidence check:** a Stretto rewrite using the same verified facts restored
   both main findings and retained all 12 experiment paragraphs. One limitations
   paragraph still needed review, and three earlier experiment gaps remained.
   The report stayed partial. This is a single comparison, not a general quality claim.
-- **Offline checks:** 2,815 Python and 456 Swift tests passed, including the
-  frozen-engine workflows with simulated services. Both saved PDFs reproduced
-  the same extracted text and numeric offsets. Ruff, privacy scan and the
-  signed daily App preflight passed. The daily build still displays v1.0.1 (10).
+- **Offline checks:** 2,818 Python tests and the 456-test Swift suite passed,
+  including frozen-engine workflows with simulated services. The two opt-in
+  Swift checks for a saved Chinese report and configuration export passed separately.
+  Ruff and the privacy scan passed. The earlier two-PDF replay and signed App
+  preflight predate these follow-up fixes. The daily build still displays v1.0.1 (10).
 
 ### [v1.0.1 · build 10](releases/v1.0.1.md) · [Proxy downloads and knowledge validation](https://github.com/SleepyLGod/research-radar/pull/17)
 
