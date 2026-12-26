@@ -8,6 +8,7 @@ from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.files import read_jsonl, write_jsonl
 from research_radar.storage.paper_ledger import candidate_paper_identity, paper_identity
 from research_radar.storage.source_history import (
+    SourceFamilies,
     annotate_source_history,
     append_source_history_outcome_records,
     append_source_history_outcomes,
@@ -44,6 +45,36 @@ def test_same_title_does_not_share_deep_success(
     _append_deep_outcome(tmp_path, other, {})
     assert is_deep_read_eligible(_annotated_deep_source(tmp_path, other))
     assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, first))
+
+
+def test_title_only_mirror_does_not_inherit_a_read_after_renaming(tmp_path: Path) -> None:
+    doi = _paper("https://doi.org/10.1234/example", "")
+    arxiv = "https://arxiv.org/abs/2604.01707"
+    mirror = _paper(arxiv, "")
+    selected = _annotated_deep_source(tmp_path, doi)
+    families = SourceFamilies()
+    families.add(selected, source_family_keys(selected))
+    assert families.match(source_family_keys(mirror)) == selected
+    _append_deep_outcome(
+        tmp_path, families.resolved(selected),
+        {"deep_reading_status": "succeeded", "publishable_claim_count": 1},
+    )
+
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, mirror))
+    for version in ("v1", "v2"):
+        assert is_deep_read_eligible(_annotated_deep_source(tmp_path, _paper(arxiv + version, "")))
+
+    corrected = _paper(arxiv, "", title="A different paper")
+    candidate = _annotated_deep_source(tmp_path, corrected)
+    assert is_reportable_source(candidate) and is_deep_read_eligible(candidate)
+    original = _annotated_deep_source(tmp_path, doi)
+    next_run = SourceFamilies()
+    next_run.add(original, source_family_keys(original))
+    assert next_run.match(source_family_keys(candidate)) is None
+    _append_deep_outcome(tmp_path, candidate, {"deep_reading_status": "ingestion_failed"})
+    assert is_deep_read_eligible(_annotated_deep_source(tmp_path, corrected))
+    renamed = _paper(doi.url, "", title="Corrected title of the original")
+    assert not is_deep_read_eligible(_annotated_deep_source(tmp_path, renamed))
 
 
 def test_known_mirror_keeps_its_history_after_a_title_collision(tmp_path: Path) -> None:

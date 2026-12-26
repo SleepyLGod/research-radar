@@ -143,7 +143,7 @@ def test_daily_keeps_mirror_identity_through_reporting_and_retry(
         daily.run_daily(
             tmp_path, config, "memory", [SameTitle(1)], deep_limit=2,
             deep_reader=SequenceProvider([_deep_reading_json()] * 2),
-            verifier=supporting_verifier(),
+            verifier=supporting_verifier(count=7 if case == "retry" else 14),
         )
 
     if case == "listed":
@@ -153,6 +153,10 @@ def test_daily_keeps_mirror_identity_through_reporting_and_retry(
         assert attempted == [doi, other]
     rows = read_jsonl(tmp_path / "data/source_history/memory.jsonl")
     assert [row["url"] for row in rows] == [doi, other]
+    if case == "both":
+        for row in rows:
+            assert row["outcome"]["deep_reading_status"] == "succeeded"
+            assert row["outcome"]["publishable_claim_count"] > 0
     if case == "retry":
         run()
         assert attempted == [doi, other, other]

@@ -22,6 +22,7 @@ from research_radar.storage.files import ensure_dir, read_jsonl
 
 REPORTABLE_HISTORY_STATUSES = {"new", "version_update", "not_tracked"}
 OUTCOME_EVENTS = {"daily_outcome", "wechat_draft"}
+_LookupKey = str | tuple[str, str]
 
 
 def annotate_source_history(
@@ -141,9 +142,18 @@ def _discovered_keys(source: SourceCandidate) -> list[str]:
     return keys
 
 
-def _lookup_order(keys: list[str]) -> list[str]:
-    # Keep persisted family keys stable, but prefer a known mirror to a shared title.
-    return sorted(keys, key=lambda key: key.startswith("title:"))
+def _lookup_keys(keys: list[str]) -> Iterator[_LookupKey]:
+    # Discovery puts the source's own ID first among IDs. A mirror inferred
+    # from its title can disambiguate that title, not establish identity alone.
+    titles = [key for key in keys if key.startswith("title:")]
+    if not titles:
+        yield from keys
+        return
+    ids = [key for key in keys if not key.startswith("title:")]
+    yield from ids[:1]
+    for key in ids:
+        yield key, titles[0]
+    yield from titles
 
 
 def _compatible_ids(keys: Collection[str], aliases: Collection[str]) -> bool:
@@ -160,12 +170,12 @@ class SourceFamilies:
     """Track the first selected source and its aliases without flattening identities."""
 
     def __init__(self) -> None:
-        self._index: dict[str, SourceCandidate] = {}
+        self._index: dict[_LookupKey, SourceCandidate] = {}
         self._aliases: dict[str, list[str]] = {}
 
     def match(self, keys: list[str]) -> SourceCandidate | None:
         """Resolve a mirror and remember its IDs for subsequent title matches."""
-        for key in _lookup_order(keys):
+        for key in _lookup_keys(keys):
             primary = self._index.get(key)
             if primary and _compatible_ids(keys, self._aliases[primary.url]):
                 self.add(primary, keys)
@@ -178,7 +188,8 @@ class SourceFamilies:
         for key in keys:
             if key not in aliases:
                 aliases.append(key)
-            self._index[key] = source
+        for lookup in _lookup_keys(keys):
+            self._index[lookup] = source
 
     def resolved(self, source: SourceCandidate) -> SourceCandidate:
         """Carry known aliases into reports and history without changing the discovery record."""
@@ -228,7 +239,7 @@ def source_version(source: SourceCandidate) -> str | None:
 
 def _annotate_candidate(
     candidate: SourceCandidate,
-    records: dict[str, dict[str, Any]],
+    records: dict[_LookupKey, dict[str, Any]],
     run_id: str,
 ) -> tuple[SourceCandidate, dict[str, Any] | None]:
     family_keys = _discovered_keys(candidate)
@@ -273,12 +284,12 @@ def _annotate_candidate(
 
 
 def _matching_records(
-    records: dict[str, dict[str, Any]],
+    records: dict[_LookupKey, dict[str, Any]],
     family_keys: list[str],
 ) -> Iterator[dict[str, Any]]:
     aliases = set(family_keys)
     seen: set[int] = set()
-    for key in _lookup_order(family_keys):
+    for key in _lookup_keys(family_keys):
         previous = records.get(key)
         if previous is None or id(previous) in seen:
             continue
@@ -347,7 +358,7 @@ def _history_row(
 
 def _outcome_row(
     candidate: SourceCandidate,
-    records: dict[str, dict[str, Any]],
+    records: dict[_LookupKey, dict[str, Any]],
     run_id: str,
     event: str,
     outcome: dict[str, Any],
@@ -417,21 +428,24 @@ def _record_family_keys(history: object) -> list[str]:
     return list(dict.fromkeys(values))
 
 
-def _latest_records(path: Path) -> dict[str, dict[str, Any]]:
-    records: dict[str, dict[str, Any]] = {}
+def _latest_records(path: Path) -> dict[_LookupKey, dict[str, Any]]:
+    records: dict[_LookupKey, dict[str, Any]] = {}
     for row in read_jsonl(path):
         if not _is_successful_outcome(row):
             continue
         family_keys = _row_family_keys(row)
+        lookups = set(_lookup_keys(family_keys))
         resolved: dict[str, Any] | None = None
         for previous in sorted(
             _matching_records(records, family_keys),
             key=lambda record: str(record.get("seen_at") or ""),
         ):
+            lookups.update(previous["_lookups"])
             resolved = _merge_outcome_record(resolved, previous)
         resolved = _merge_outcome_record(resolved, row)
-        for family_key in _row_family_keys(resolved):
-            records[family_key] = resolved
+        resolved["_lookups"] = lookups
+        for lookup in lookups:
+            records[lookup] = resolved
     return records
 
 
