@@ -18,7 +18,7 @@ from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import DiscoveryError, IngestionError
 from research_radar.models import Artifact, SourceCandidate, SourceType
 from research_radar.pipeline import daily
-from research_radar.storage.files import read_json
+from research_radar.storage.files import read_json, read_jsonl
 from research_radar.storage.paper_ledger import (
     LedgerReport,
     build_paper_ledger,
@@ -110,6 +110,55 @@ def test_daily_reads_distinct_same_title_papers(
         sections = read_json(run / "article_draft.json")["sections"]
         seen = next(s["metadata"] for s in sections if s["metadata"]["kind"] == "seen_before")
         assert [s["url"] for s in seen["sources"]] == ["https://arxiv.org/abs/2604.01707v1"]
+
+
+@pytest.mark.parametrize("case", ["both", "retry", "listed"])
+def test_daily_keeps_mirror_identity_through_reporting_and_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str,
+) -> None:
+    doi = "https://doi.org/10.1234/example"
+    mirror = "https://arxiv.org/abs/2604.01707"
+    other = "https://arxiv.org/abs/2604.01708"
+
+    class SameTitle(VersionsConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            first = super().discover(context)[0]
+            return [
+                replace(first, url=url, canonical_id="", score=3.0 - i * 0.5)
+                for i, url in enumerate([doi, mirror, other])
+            ]
+
+    attempted = []
+
+    def ingest(source: SourceCandidate, directory: Path) -> Artifact:
+        attempted.append(source.url)
+        if source.url == other and case == "retry" and attempted.count(other) == 1:
+            raise IngestionError("Fixture unavailable")
+        return Artifact(source, DEEP_READING_FIXTURE_TEXT)
+
+    monkeypatch.setattr(daily, "ingest_source", ingest)
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+
+    def run() -> None:
+        daily.run_daily(
+            tmp_path, config, "memory", [SameTitle(1)], deep_limit=2,
+            deep_reader=SequenceProvider([_deep_reading_json()] * 2),
+            verifier=supporting_verifier(),
+        )
+
+    if case == "listed":
+        daily.run_daily(tmp_path, config, "memory", [SameTitle(1)])
+    else:
+        run()
+        assert attempted == [doi, other]
+    rows = read_jsonl(tmp_path / "data/source_history/memory.jsonl")
+    assert [row["url"] for row in rows] == [doi, other]
+    if case == "retry":
+        run()
+        assert attempted == [doi, other, other]
+    if case == "listed":
+        run()
+        assert attempted == [doi, other]
 
 
 def test_seen_retry_candidate_does_not_hide_new_version(tmp_path: Path) -> None:

@@ -32,31 +32,33 @@ def select_public_report_sources(
     if topic.source_intent != RESEARCH_BRIEF:
         return sources
 
-    selected_urls = {source.url for source in selected_sources}
+    selected_by_url = {source.url: source for source in selected_sources}
     selected: list[SourceCandidate] = []
     papers = SourceFamilies()
     group_counts: dict[str, int] = {}
     for source in sorted(
         sources,
         key=lambda item: (
-            item.url in selected_urls,
+            item.url in selected_by_url,
             source_selection_key(item, source_intent=topic.source_intent),
         ),
         reverse=True,
     ):
         group = source_group_for_candidate(source, _role(source))
-        is_selected = source.url in selected_urls
+        is_selected = source.url in selected_by_url
         if not is_selected and group_counts.get(group, 0) >= PUBLIC_SOURCE_CAPS[group]:
             continue
         if source.source_type == SourceType.PAPER:
-            # Selection metadata only covers papers eligible for deep reading.
-            if not is_selected and not paper_on_topic(source, topic):
-                continue
-            if papers.register(source, source_family_keys(source)) and not is_selected:
+            if is_selected:
+                # Keep the selected families even when a paper has no public claims.
+                papers.add(source, source_family_keys(selected_by_url[source.url]))
+            elif not paper_on_topic(source, topic) or papers.register(
+                source, source_family_keys(source)
+            ):
                 continue
         selected.append(source)
         group_counts[group] = group_counts.get(group, 0) + 1
-    return selected
+    return [papers.resolved(source) for source in selected]
 
 
 def _role(source: SourceCandidate) -> str:

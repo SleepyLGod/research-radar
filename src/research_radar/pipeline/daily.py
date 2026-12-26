@@ -505,6 +505,9 @@ def run_daily(
             selected_families,
             deep_reading_status_by_url,
         )
+        selected_deep_candidates = [
+            selected_families.resolved(source) for source in selected_deep_candidates
+        ]
         findings.extend(
             _deep_selection_findings(
                 selection_candidates,

@@ -280,10 +280,11 @@ uses identifiers in saved source URLs; similar titles alone are not merged. Unav
 are flagged rather than treated as empty history.
 
 **Daily selection (v1.0.2, unreleased):** Two papers with the same title but
-different arXiv IDs or different DOIs can both be selected. A known mirror
-keeps its own reading history. When matching across catalogues, a title can
-still connect a preprint to its published version. A new arXiv revision remains
-eligible for reading. Existing reports are not rewritten.
+different arXiv IDs or different DOIs can both be selected. A shared title can
+still connect a preprint to its published version across catalogues. Once
+identified, a mirror counts as the same paper in the report and reading history.
+If the other paper fails to download, it remains eligible for a later run.
+New arXiv revisions remain eligible. Existing reports are not rewritten.
 
 The ledger reads existing report metadata on demand without models, searches, credentials, or
 delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of
