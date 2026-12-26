@@ -94,6 +94,7 @@ from research_radar.storage.files import write_json, write_jsonl, write_text
 from research_radar.storage.paper_ledger import candidate_paper_identity
 from research_radar.storage.runs import create_run_dir, update_manifest
 from research_radar.storage.source_history import (
+    FAILED_READ_STATUSES,
     SourceFamilies,
     annotate_source_history,
     append_source_history_outcomes,
@@ -1039,17 +1040,25 @@ def run_daily(
                 reader_attempts=reader_attempts,
             ),
         )
+        # Curation can hide a failed attempt behind a same-title source.
+        included = {source.url for source in public_reportable_candidates}
+        history_sources = public_reportable_candidates + [
+            source for source in deep_candidate_pool
+            if source.url not in included
+            and deep_reading_status_by_url.get(source.url) in FAILED_READ_STATUSES
+        ]
         try:
             daily_outcome_report = append_source_history_outcomes(
                 root,
                 topic.id,
-                public_reportable_candidates,
+                history_sources,
                 run_id=manifest.run_id,
                 event="daily_outcome",
                 outcome_by_url=_daily_outcomes_by_url(
-                    public_reportable_candidates,
+                    history_sources,
                     selected_deep_candidates,
                     deep_reading_status_by_url,
+                    included=included,
                     publishable_claim_count_by_url=_publishable_claim_counts_by_url(claims),
                 ),
             )
@@ -1158,12 +1167,13 @@ def _daily_outcomes_by_url(
     selected_deep_candidates: list[SourceCandidate],
     deep_reading_status_by_url: dict[str, str],
     *,
+    included: set[str],
     publishable_claim_count_by_url: dict[str, int],
 ) -> dict[str, dict[str, object]]:
     selected_urls = {candidate.url for candidate in selected_deep_candidates}
     return {
         candidate.url: {
-            "daily_included": True,
+            "daily_included": candidate.url in included,
             "selected_for_deep_reading": candidate.url in selected_urls,
             "deep_reading_status": deep_reading_status_by_url.get(
                 candidate.url,

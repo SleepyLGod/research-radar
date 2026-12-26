@@ -112,27 +112,30 @@ def test_daily_reads_distinct_same_title_papers(
         assert [s["url"] for s in seen["sources"]] == ["https://arxiv.org/abs/2604.01707v1"]
 
 
-@pytest.mark.parametrize("case", ["both", "retry", "listed"])
+@pytest.mark.parametrize("case", ["both", "retry", "listed", "failed_first"])
 def test_daily_keeps_mirror_identity_through_reporting_and_retry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str,
 ) -> None:
     doi = "https://doi.org/10.1234/example"
     mirror = "https://arxiv.org/abs/2604.01707"
     other = "https://arxiv.org/abs/2604.01708"
+    urls = [other, doi, mirror] if case == "failed_first" else [doi, mirror, other]
+    limit = 1 if case == "failed_first" else 2
+    retry = case in {"retry", "failed_first"}
 
     class SameTitle(VersionsConnector):
         def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
             first = super().discover(context)[0]
             return [
                 replace(first, url=url, canonical_id="", score=3.0 - i * 0.5)
-                for i, url in enumerate([doi, mirror, other])
+                for i, url in enumerate(urls)
             ]
 
     attempted = []
 
     def ingest(source: SourceCandidate, directory: Path) -> Artifact:
         attempted.append(source.url)
-        if source.url == other and case == "retry" and attempted.count(other) == 1:
+        if source.url == other and retry and attempted.count(other) == 1:
             raise IngestionError("Fixture unavailable")
         return Artifact(source, DEEP_READING_FIXTURE_TEXT)
 
@@ -141,17 +144,30 @@ def test_daily_keeps_mirror_identity_through_reporting_and_retry(
 
     def run() -> None:
         daily.run_daily(
-            tmp_path, config, "memory", [SameTitle(1)], deep_limit=2,
+            tmp_path, config, "memory", [SameTitle(1)], deep_limit=limit,
             deep_reader=SequenceProvider([_deep_reading_json()] * 2),
-            verifier=supporting_verifier(count=7 if case == "retry" else 14),
+            verifier=supporting_verifier(count=7 if retry else 14),
         )
 
     if case == "listed":
         daily.run_daily(tmp_path, config, "memory", [SameTitle(1)])
     else:
         run()
-        assert attempted == [doi, other]
-    rows = read_jsonl(tmp_path / "data/source_history/memory.jsonl")
+        assert attempted == ([other, doi] if case == "failed_first" else [doi, other])
+    history = tmp_path / "data/source_history/memory.jsonl"
+    rows = read_jsonl(history)
+    if case == "failed_first":
+        failed = next(row for row in rows if row["url"] == other)
+        assert failed["outcome"]["deep_reading_status"] == "ingestion_failed"
+        assert failed["outcome"]["daily_included"] is False
+        run()
+        assert attempted == [other, doi, other]
+        retried = next(row for row in read_jsonl(history)[len(rows):] if row["url"] == other)
+        assert retried["outcome"]["deep_reading_status"] == "succeeded"
+        assert retried["outcome"]["publishable_claim_count"] > 0
+        run()
+        assert attempted == [other, doi, other, mirror]
+        return
     assert [row["url"] for row in rows] == [doi, other]
     if case == "both":
         for row in rows:
