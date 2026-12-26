@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### [v1.0.2 · build 11](releases/v1.0.2.md) · Frozen, not published
+### [v1.0.2 · build 11](releases/v1.0.2.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)
 
 - **A · [Reading and evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):**
   recover numeric spacing on PDF pages with embedded figures without changing the
@@ -33,8 +33,11 @@ describe their own revisions, not today's backlog.
   production engine preflight and both tokenizers passed. A separate copy with
   simulated services produced one scheduled report and kept the same index on
   restart. Gatekeeper rejected the locally signed, unnotarized App. See the
-  [remaining checks](releases/v1.0.2.md#verification-limits). The published
-  download and the installed daily App remain at v1.0.1 (10).
+  [remaining checks](releases/v1.0.2.md#verification-limits).
+- **Published package:** the draft and public downloads of the DMG and
+  `SHA256SUMS` matched the local files byte for byte. The public DMG passed
+  integrity checks. The mounted App matched staging and all three signatures
+  verified against the v1.0.1 certificate. Gatekeeper again rejected the App.
 
 ### [v1.0.1 · build 10](releases/v1.0.1.md) · [Proxy downloads and knowledge validation](https://github.com/SleepyLGod/research-radar/pull/17)
 

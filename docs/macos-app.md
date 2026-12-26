@@ -6,19 +6,19 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v1.0.1](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.1)**
+**[v1.0.2](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. The local Gatekeeper assessment rejected the App.** macOS
-may block it. See the [release notes](releases/v1.0.1.md) for verification limits.
+may block it. See the [release notes](releases/v1.0.2.md) for verification limits.
 
 ## 1. Open the App
 
-1. [Download the v1.0.1 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/ResearchRadar-v1.0.1-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/SHA256SUMS);
-   the [release notes](releases/v1.0.1.md) record the expected hash.
+1. [Download the v1.0.2 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/ResearchRadar-v1.0.2-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/SHA256SUMS);
+   the [release notes](releases/v1.0.2.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
-   do not run two copies together, as v1.0.1 shares the `ResearchRadar-Dev` data folder with v1.0.0 and earlier releases.
+   do not run two copies together, as v1.0.2 shares the `ResearchRadar-Dev` data folder with v1.0.1 and earlier releases.
    For rollback, restore the pre-upgrade backup. If a partial email was interrupted, check the recipient's inbox before resending.
 3. Open the copied App and look for its menu-bar icon. If macOS blocks it, verify its source and
    ask the maintainer to inspect signing. Do not disable Gatekeeper or remove quarantine to bypass it.
@@ -97,8 +97,8 @@ schedule research without these values. Estimates help group review requests; th
 shorten papers or block research. Provider limits and response validation still apply.
 This change does not update previously downloaded packages.
 
-The step numbers below follow the older v0.3.0b1 setup. In v1.0.1, use the setup
-flow above. The model defaults and migration notes below apply to v1.0.1.
+The step numbers below follow the older v0.3.0b1 setup. In v1.0.2, use the setup
+flow above. The model defaults and migration notes below apply to v1.0.2.
 Closing the panel does not quit the App. Saved settings survive a restart; unsaved API keys are
 not stored as form drafts.
 
@@ -141,7 +141,7 @@ Homebrew/local bin directories. It does not load your shell configuration, insta
 widen the engine's PATH. If Node cannot be found, the check reports that requirement.
 Native Codex executables keep their existing launch behavior.
 
-**v1.0.1 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
+**v1.0.2 defaults and migration.** The default reader is DeepSeek `deepseek-flash`, with thinking explicitly enabled and
 `reasoning_effort: high`. The default verifier is Codex `gpt-6-luna` with `xhigh` effort.
 On startup, the updated App migrates its former `gpt-5.6-luna` verifier route while preserving
 the chosen effort. Custom models and a selected DeepSeek verifier are left unchanged.
@@ -491,7 +491,7 @@ A notification failure does not change the research result.
 
 ## 8. Local Data and Current Limits
 
-The v1.0.1 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
+The v1.0.2 App stores data under `~/Library/Application Support/ResearchRadar-Dev/`:
 
 - `config/app-config.json`: App settings, topics, and delivery configuration, without secret values.
 - `state/`: queue, report index, schedules, and interface state.

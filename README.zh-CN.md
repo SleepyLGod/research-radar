@@ -11,14 +11,15 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v1.0.1](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.1)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.1.md)
+**[下载 v1.0.2](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.2.md)
 
-**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.1.md#verification-limits)。
+**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.2.md#verification-limits)。
 升级前请退出旧版，备份 App 和工作区。
 
-**[v1.0.1 · 构建 10](docs/releases/v1.0.1.md)**
-下载论文时遵循 HTTP 代理和绕过规则，遇到重定向会重新判断。
-更新主题综述时，如果引用校验未通过，仍可阅读上一版。
+**[v1.0.2 · 构建 11](docs/releases/v1.0.2.md)**
+同名论文的 arXiv 编号不同或 DOI 不同时，日报会分开处理。
+一篇下载失败，即使另一篇已精读成功，失败的那篇仍可重试。
+精读还会利用 PDF 内嵌图形附近的排版间距定位数字，不改写原文。
 
 ## 在正文旁边核对原文
 
@@ -63,7 +64,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.1/ResearchRadar-v1.0.1-macos26-arm64.dmg) | v1.0.1，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.1.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/ResearchRadar-v1.0.2-macos26-arm64.dmg) | v1.0.2，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.2.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
