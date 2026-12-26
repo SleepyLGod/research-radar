@@ -6,10 +6,10 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### [v1.0.3 · build 12](releases/v1.0.3.md) · Frozen, not published
+### [v1.0.3 · build 12](releases/v1.0.3.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)
 
 [PR #20](https://github.com/SleepyLGod/research-radar/pull/20) merged into main.
-The public download remains v1.0.2 until publication.
+The DMG and SHA256SUMS downloaded from the public release matched the local files byte for byte.
 
 - [Discovery](usage.md#daily-research-run): distinguish empty results from failed
   queries. Stop repeated Semantic Scholar requests on rate limits and retain

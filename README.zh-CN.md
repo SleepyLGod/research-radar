@@ -11,12 +11,12 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v1.0.2](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.2.md)
+**[下载 v1.0.3](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.3.md)
 
-**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.2.md#verification-limits)。
+**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.3.md#verification-limits)。
 升级前请退出旧版，备份 App 和工作区。
 
-**[v1.0.3 · 构建 12](docs/releases/v1.0.3.md) · 尚未发布**
+**[v1.0.3 · 构建 12](docs/releases/v1.0.3.md)**
 同一篇论文有多个符合条件的明确版本时，日报优先选最新版。
 即使链接变了，只要下载的 PDF 与已精读的文件逐字节相同，就不再占用精读名额。
 实验缺少必要条件时，报告仍可保留单独通过核验的方法说明和局限。
@@ -64,7 +64,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/ResearchRadar-v1.0.2-macos26-arm64.dmg) | v1.0.2，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.2.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/ResearchRadar-v1.0.3-macos26-arm64.dmg) | v1.0.3，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.3.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 
