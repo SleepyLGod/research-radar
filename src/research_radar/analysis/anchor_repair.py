@@ -785,13 +785,14 @@ def _numeric_anchor_failure(
         if missing <= percentages:
             return _AnchorIssue("table percentage unit requires semantic review", True)
         if not any(r.table and r.table.get("positioned") for r in resolutions):
-            # PDF extraction can join a word to a value. Require the word in the claim.
-            # These are candidates for semantic review, never a local value/column binding.
+            # A unit can mark a glued quantity even when the writer paraphrased
+            # the preceding word. Bare digits still need a matching prefix.
             quoted = "\n".join(r.quote or "" for r in resolutions)
             spaced = "\n".join(r.spaced_quote() for r in resolutions)
             words = set(re.findall(r"\b[a-z]+\b", claim_text.lower()))
-            separated = re.sub(r"\b[A-Za-z]+(?=\d)",
-                lambda m: m[0] + " " if m[0].lower() in words else m[0], spaced)
+            separated = re.sub(
+                r"\b[A-Za-z]+(?=(?P<scaled>\d+(?:[ \t]*\.[ \t]*\d+)?[ \t]*[%×])|\d)",
+                lambda m: m[0] + " " if m["scaled"] or m[0].lower() in words else m[0], spaced)
             if separated != quoted and missing <= tokens(separated):
                 return _AnchorIssue("PDF number boundary requires semantic review", True)
             if _cited_table_percentages(spaced, missing):
