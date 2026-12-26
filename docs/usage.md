@@ -298,6 +298,14 @@ The command prints `Created run: <RUN_DIR>`. Use that exact directory for later 
 publish commands. Each attempt gets its own timestamped directory, even when the topic is rerun on
 the same day; the manifest stores the report date separately from the attempt ID.
 
+**Discovery diagnostics (unreleased).** An empty response is not a failed query.
+OpenAlex and Semantic Scholar record success and failure counts, HTTP status and
+error category without copying response bodies. Semantic Scholar also counts skipped
+queries. With an API key, request starts are at least one second apart. After HTTP 429,
+the connector honors one positive `Retry-After` of up to 20 seconds before the next
+query. Otherwise it stops that source for this run. It retains earlier results and
+does not retry the failed query or stop other sources.
+
 Useful outputs under the run directory:
 
 - `daily.md`: public Markdown report

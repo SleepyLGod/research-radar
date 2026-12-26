@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from email.utils import parsedate_to_datetime
+from time import monotonic, sleep, time
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -13,6 +16,21 @@ from research_radar.discovery.query_diagnostics import QueryDiagnostics
 from research_radar.exceptions import DiscoveryError
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.secrets import SecretManager
+
+REQUEST_TIMEOUT = 20
+
+
+def _retry_after(error: HTTPError) -> float:
+    """Accept a server delay in seconds or an HTTP date, never a guessed backoff."""
+    value = (error.headers or {}).get("Retry-After", "").strip()
+    if not value:
+        return 0
+    try:
+        if value.isdecimal():
+            return int(value)
+        return parsedate_to_datetime(value).timestamp() - time()
+    except (ValueError, OverflowError, OSError):
+        return 0
 
 
 class SemanticScholarConnector:
@@ -31,9 +49,16 @@ class SemanticScholarConnector:
         """Return Semantic Scholar paper candidates."""
 
         candidates: list[SourceCandidate] = []
-        diagnostics = QueryDiagnostics(self.name, len(context.topic.queries))
+        queries = context.topic.queries
+        diagnostics = QueryDiagnostics(self.name, len(queries))
         self.diagnostics = diagnostics.snapshot(0)
-        for query in context.topic.queries:
+        headers = {"User-Agent": "ResearchRadar/0.0.0"}
+        credential = self._credential.get() if queries else None
+        if credential:
+            headers["x-api-key"] = credential
+        next_start = 0.0
+        waited = False
+        for query in queries:
             params = urlencode(
                 {
                     "query": query,
@@ -44,30 +69,37 @@ class SemanticScholarConnector:
                     ),
                 }
             )
-            request = Request(f"{self.endpoint}?{params}", headers=self._headers())
+            request = Request(f"{self.endpoint}?{params}", headers=headers)
+            if (delay := next_start - monotonic()) > 0:
+                sleep(delay)
+            if credential:
+                next_start = monotonic() + 1  # Standard API keys allow one request per second.
             try:
-                with urlopen(request, timeout=20) as response:
+                with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
                     payload = json.loads(response.read().decode("utf-8"))
             except OSError as exc:
                 diagnostics.failure(exc)
+                if isinstance(exc, HTTPError) and exc.code == 429:
+                    # Allow one short cooldown before the next distinct query, not a retry.
+                    delay = _retry_after(exc)
+                    if waited or not 0 < delay <= REQUEST_TIMEOUT:
+                        break
+                    next_start = max(next_start, monotonic() + delay)
+                    waited = True
                 continue
             candidates.extend(self._parse(payload, context))
             diagnostics.succeeded += 1
         self.diagnostics = diagnostics.snapshot(
             len(candidates), self._credential.warnings(),
         )
+        self.diagnostics["skipped_query_count"] = (
+            len(queries) - diagnostics.succeeded - diagnostics.failed
+        )
         if diagnostics.failed and not diagnostics.succeeded:
             raise DiscoveryError(
-                f"Semantic Scholar discovery failed for all queries ({diagnostics.failed} failed)."
+                f"Semantic Scholar discovery failed ({diagnostics.failed} requests failed)."
             ) from None
         return candidates
-
-    def _headers(self) -> dict[str, str]:
-        headers = {"User-Agent": "ResearchRadar/0.0.0"}
-        credential = self._credential.get()
-        if credential:
-            headers["x-api-key"] = credential
-        return headers
 
     def _parse(
         self,

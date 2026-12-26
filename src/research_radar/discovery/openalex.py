@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.discovery.dedupe import priority_score
+from research_radar.discovery.query_diagnostics import QueryDiagnostics
 from research_radar.exceptions import DiscoveryError
 from research_radar.models import SourceCandidate, SourceType
 
@@ -22,8 +23,8 @@ class OpenAlexConnector:
         """Return OpenAlex work candidates for configured queries."""
 
         candidates: list[SourceCandidate] = []
-        failed_queries: list[str] = []
-        last_error: OSError | None = None
+        diagnostics = QueryDiagnostics(self.name, len(context.topic.queries))
+        self.diagnostics = diagnostics.snapshot(0)
         for query in context.topic.queries:
             params = urlencode(
                 {
@@ -37,15 +38,15 @@ class OpenAlexConnector:
                 with urlopen(request, timeout=20) as response:
                     payload = json.loads(response.read().decode("utf-8"))
             except OSError as exc:
-                failed_queries.append(query)
-                last_error = exc
+                diagnostics.failure(exc)
                 continue
             candidates.extend(self._parse(payload, context))
-        if not candidates and last_error is not None:
+            diagnostics.succeeded += 1
+        self.diagnostics = diagnostics.snapshot(len(candidates))
+        if diagnostics.failed and not diagnostics.succeeded:
             raise DiscoveryError(
-                "OpenAlex discovery failed for all queries: "
-                f"{_failed_query_summary(failed_queries)}"
-            ) from last_error
+                f"OpenAlex discovery failed for all queries ({diagnostics.failed} failed)."
+            ) from None
         return candidates
 
     def _parse(
@@ -153,10 +154,3 @@ def _abstract(row: dict[str, object]) -> str | None:
     if not positions:
         return None
     return " ".join(positions[index] for index in sorted(positions))
-
-
-def _failed_query_summary(queries: list[str]) -> str:
-    shown = ", ".join(queries[:3])
-    if len(queries) > 3:
-        return f"{shown}, ..."
-    return shown
