@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### v1.0.2 candidate · Unreleased
+### [v1.0.2 · build 11](releases/v1.0.2.md) · Frozen, not published
 
 - **A · [Reading and evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):**
   recover numeric spacing on PDF pages with embedded figures without changing the
@@ -23,11 +23,18 @@ describe their own revisions, not today's backlog.
   both main findings and retained all 12 experiment paragraphs. One limitations
   paragraph still needed review, and three earlier experiment gaps remained.
   The report stayed partial. This is a single comparison, not a general quality claim.
-- **Offline checks:** 2,819 Python tests and the 456-test Swift suite passed,
+- **Offline checks:** 2,820 Python tests and the 456-test Swift suite passed,
   including frozen-engine workflows with simulated services and the two opt-in
   Swift checks for a saved Chinese report and configuration export.
-  Ruff and the privacy scan passed. The earlier two-PDF replay and signed App
-  preflight predate these follow-up fixes. The daily build still displays v1.0.1 (10).
+  Replaying both original PDFs on merged main before the version bump preserved
+  the extracted text. Stretto's numeric spacing markers changed from 14 to 32;
+  the compilation paper retained one. No model was called in this replay.
+- **Build 11:** DMG integrity, mounted App comparison, local signatures, license,
+  production engine preflight and both tokenizers passed. A separate copy with
+  simulated services produced one scheduled report and kept the same index on
+  restart. Gatekeeper rejected the locally signed, unnotarized App. See the
+  [remaining checks](releases/v1.0.2.md#verification-limits). The published
+  download and the installed daily App remain at v1.0.1 (10).
 
 ### [v1.0.1 · build 10](releases/v1.0.1.md) · [Proxy downloads and knowledge validation](https://github.com/SleepyLGod/research-radar/pull/17)
 
