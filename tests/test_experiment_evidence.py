@@ -72,6 +72,8 @@ def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, 
     ("text", "quote"),
     [
         ("The score was 23.8%.", "The score was 238%."),
+        ("Precision rose by 38%.", "The method offers37% higher precision."),
+        ("The gains were 4%–100%.", "The system achieves3%−100% higher accuracy."),
         ("Overhead fell 54–62×.", "Overhead fell 54–61×."),
         ("Time fell by 16% to 32%.", "Time fell by 16- 33%."),
         ("The change was -3.5%.", "The measured change was 3.5%."),
@@ -99,6 +101,9 @@ def test_numeric_anchor_still_rejects_changed_values_and_percent_scale(
 
 @pytest.mark.parametrize(("text", "quote"), [
     ("The paper reports a 14.9 percentage-point regression.", "Regression: −14.9pp."),
+    ("Precision rose by 37%.", "The method offers37% higher precision."),
+    ("Runtime improved 1.6×.", "Execution sped up by1 .6×."),
+    ("The gains were 3%–100%.", "The system achieves3%−100% higher accuracy."),
     ("AWM performs best at 64K with 53.1 percent.", "AWM performs best at 64K with53.1."),
     ("Fines of 100, 250 or 500, with a limit of 16,384 records.", "IN[100 , 250 , 500] LIMIT16384"),
     ("The experiment used 12345 samples.", "The experiment used 12, 345 samples."),

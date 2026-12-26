@@ -10,10 +10,12 @@ from review_fixtures import SchemaReviewer
 from research_radar.analysis.experimental_results import ExperimentalResult
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.paper_reading import (
+    ClaimUnit,
     EvaluationContext,
     PaperReading,
     ReaderExplanation,
     ReaderExplanationParagraph,
+    reading_to_claims,
 )
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.reading_review import paragraph_is_public, prose_scope
@@ -312,6 +314,46 @@ def test_only_separate_finding_survives_missing_profiling_setup(joined: bool) ->
     assert body.opening_context and not body.experiment_interpretation
     assert [p.text for p in body.core_thesis] == ([] if joined else [facts["speed"]])
     assert final.unconfirmed_results[url] == ({"speed", "cost"} if joined else {"cost"})
+
+
+@pytest.mark.parametrize("limit_is_outcome", [False, True])
+def test_missing_setup_preserves_only_independent_context(limit_is_outcome: bool) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    facts = {
+        "method": ("solution", "The engine compiles queries."),
+        "limit": ("limitations", "Compilation requires supplied templates."),
+        "setup": ("experiment", "The benchmark uses set queries."),
+        "score": ("experiment", "Compiled answers agree with SQL."),
+    }
+    units = [ClaimUnit(section, "fact", text, [EvidenceAnchor(url, text)], cid)
+             for cid, (section, text) in facts.items()]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        "\n".join(u.text for u in units))
+    result = ExperimentalResult("r1", "Agreement?", [], "accuracy", [], [], [], list(facts),
+                                units[-1].evidence, "text", "Results", 1, "text_bound")
+    reading = replace(reading, claim_units=units, experimental_results=[result],
+        evaluation_context=EvaluationContext(claim_references={
+            "data_construction": ["setup"], "available_inputs": [],
+            "outcome_measurement": ["score", "limit"] if limit_is_outcome else ["score"]}),
+        reader_explanation=ReaderExplanation(
+            core_thesis=[ReaderExplanationParagraph("Compiled answers agree with SQL.",
+                                                     ["method", "setup", "score"])],
+            opening_context=[ReaderExplanationParagraph(units[0].text, ["method"])],
+            limitations_discussion=[ReaderExplanationParagraph(units[1].text, ["limit"])]))
+    reviewed = review_publication_facts(reading_to_claims(reading), SchemaReviewer(),
+                                        model="offline", readings=[reading], artifacts=[artifact])
+    final = model_review_publishable_claims(
+        reviewed.claims, CoverageReviewer("supported", ["score"]), model="offline",
+        readings=[reading], artifacts=[artifact], analysis_claims=reviewed.claims,
+        fact_review=reviewed, allow_partial_prose=True)
+    body = final.readings[0].reader_explanation
+    assert body.opening_context
+    assert bool(body.limitations_discussion) == (not limit_is_outcome)
+    assert not body.core_thesis and not final.readings[0].experimental_results
+    assert final.unconfirmed_results[url] == {"r1"}
+    assert set(final.missing_coverage[url]) == (
+        {"setup", "score", "limit"} if limit_is_outcome else {"setup", "score"})
 
 
 @pytest.mark.parametrize("explicit", [False, True])

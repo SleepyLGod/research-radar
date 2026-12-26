@@ -634,6 +634,13 @@ def _scope_final_results(
     """Require complete comparisons without treating sibling outcomes as prerequisites."""
     results = reading.experimental_results
     setup, outcome_only = exclusive_roles(reading)
+    roles = reading.evaluation_context.claim_references
+    # A result can cite a method or limitation without being its evidence.
+    background = set()
+    if roles:
+        background = {u.claim_id for u in reading.claim_units
+                      if u.section in {"solution", "limitations"}}
+        background.difference_update(*roles.values())
     while True:
         current = _public_requirements(required, public, context)
         missing = set(uncovered_context(current, public, confirmed_only=True)
@@ -643,17 +650,18 @@ def _scope_final_results(
         withheld, siblings = set(), set()
         for result in results:
             absent = missing.intersection(result.supporting_claim_ids)
-            separable = result.allows_independent_outcomes and absent <= outcome_only
-            if result.result_id in blocked or (absent and not separable):
+            if result.result_id in blocked or (absent and not result.allows_independent_outcomes):
                 withheld.update(result.supporting_claim_ids)
             elif absent:
                 siblings.update(result.supporting_claim_ids)
+                if not absent <= outcome_only:
+                    withheld.update(set(result.supporting_claim_ids) - background)
             else:
                 kept.append(result)
                 shared.update(result.supporting_claim_ids)
         if len(kept) == len(results):
             return reading, public
-        # A sibling outcome can stand alone only with its own confirmed paragraph.
+        # Independent claims still need explicit coverage in the surviving paragraph.
         withheld -= shared
         siblings -= shared
         filtered = {

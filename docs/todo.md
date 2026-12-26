@@ -6,6 +6,28 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased · Daily discovery, selection and review
+
+- [Discovery](usage.md#daily-research-run): distinguish empty results from failed
+  queries. Stop repeated Semantic Scholar requests on rate limits and retain
+  OpenAlex failure counts. Partial daily runs keep a redacted discovery summary
+  and local candidate and selection records without publishing a history update.
+- [Selection](macos-app.md#3-read-the-report): use topic relevance and actual
+  ranking rather than a second score cutoff. Distinguish a listing, a failed
+  attempt and a successful read. Prefer the newest eligible numbered revision.
+  Identical PDFs do not consume another reading slot or appear as new sources.
+- [Evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):
+  send glued percentages and multipliers for semantic review. Keep independently
+  supported methods and limitations without restoring incomplete comparisons.
+- Offline replay: both the 43- and 45-candidate sets skipped identical SemMV and
+  Sema PDFs. The 43-candidate set selected DecideSQL and LOTUS v3. In the other
+  set v3 displaced v2 but ranked outside the two available slots. Using the
+  original review decisions, DecideSQL retained 23 instead of 20 paragraphs;
+  LOTUS retained 33. Two LOTUS numbers became reviewable, not approved.
+- Offline checks: 2,845 Python tests, the 456-test Swift suite and five separately
+  enabled frozen-engine checks passed, along with Ruff, privacy scanning and local
+  bundle verification. No new live run was used for this final regression.
+
 ### [v1.0.2 · build 11](releases/v1.0.2.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)
 
 - **A · [Reading and evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):**

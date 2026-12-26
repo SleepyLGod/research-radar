@@ -164,12 +164,16 @@ model retry, method whitelist or fallback service.
 
 ## Targeted Reader and Verifier Instructions
 
-**Unreleased (v1.0.2):** Some PDFs emit both the individual text runs of an
+**v1.0.2:** Some PDFs emit both the individual text runs of an
 embedded figure and their combined text during extraction. The spacing pass
 counts that text once and uses its numeric offsets only if the runs reproduce
 the original page exactly. A trailing spacing adjustment on an empty text run
 inside the figure must not split an identifier on the parent page. Spacing can
 help locate a number, not establish which model, metric or baseline it belongs to.
+
+**Unreleased:** A percent or multiplication sign can identify a quantity joined
+to the preceding word in PDF text. The claim need not repeat that word. A match
+only sends the value for semantic review; a changed number still fails.
 
 The Reader must distinguish missing input from paper-wide absence, preserve experimental
 units/conditions and cite comparison headers plus both baseline and target rows. Supplied
@@ -181,6 +185,11 @@ that depend on different assumptions. For example, a sample used to profile
 candidate implementations is not the evaluation set. If a necessary condition
 is missing, the dependent finding is withheld. The final review assesses each
 paragraph as written; it does not salvage individual sentences from a rejected one.
+
+**Unreleased:** When a text-based result lacks a necessary condition, the comparison
+stays out. A separate, approved method or limitation paragraph can survive if it
+explicitly covers its supporting facts and those facts are independent of the
+evaluation. This does not relax table checks or reinstate rejected paragraphs.
 
 The Verifier checks the entire assertion, including method/model, baseline, metric,
 conditions, aggregation and outcome stage where relevant. Table extraction labels do
