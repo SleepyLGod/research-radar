@@ -73,6 +73,7 @@ from research_radar.discovery.wide_scan import (
 from research_radar.evidence.ledger import write_claims, write_evidence
 from research_radar.exceptions import AnalysisError, IngestionError, ResearchRadarError
 from research_radar.ingestion.paper_quality import paper_text_quality
+from research_radar.ingestion.pdf import has_pdf_signal, pdf_digest
 from research_radar.ingestion.router import ingest_source
 from research_radar.models import (
     ArticleDraft,
@@ -100,6 +101,7 @@ from research_radar.storage.source_history import (
     append_source_history_outcomes,
     is_deep_read_eligible,
     is_reportable_source,
+    latest_versions,
     source_family_keys,
 )
 
@@ -130,6 +132,9 @@ def run_daily(
     page_reader: PdfPageBboxReader | None = None,
     allow_local_partial: bool = False,
     read_versions: frozenset[tuple[str, str | None]] = frozenset(),
+    listed_versions: frozenset[tuple[str, str | None]] = frozenset(),
+    listed_titles: frozenset[str] = frozenset(),
+    read_pdf_digests: frozenset[str] = frozenset(),
 ) -> Path:
     """Run the daily monitoring pipeline and return the run directory."""
 
@@ -202,11 +207,20 @@ def run_daily(
         needs_review_count=_relevance_count(candidates, "needs_review"),
         irrelevant_count=_relevance_count(candidates, "irrelevant"),
     )
+    # Local previews count as previously shown, never as a successful publication.
+    report_history = {}
+    known = latest_versions(listed_versions | read_versions)
+    if known:
+        for source in relevant_candidates:
+            key = candidate_paper_identity(source)
+            if key[0] in known:
+                report_history[source.url] = (known[key[0]], key in read_versions)
     candidates, history_report = annotate_source_history(
         root,
         topic.id,
         candidates,
         run_id=manifest.run_id,
+        report_history=report_history,
     )
     progress.record("history", "completed", counts=history_report["counts"])
     candidates, daily_report_findings = _apply_daily_report_gate(candidates, topic)
@@ -259,27 +273,20 @@ def run_daily(
         reportable_count=len(reportable_candidates),
     )
     candidates = _replace_candidates(candidates, reportable_candidates)
-    relevant_candidates = [
-        candidate
-        for candidate in candidates
-        if candidate.metadata.get("relevance", {}).get("status") == "relevant"
+    relevant_candidates = _replace_candidates(relevant_candidates, reportable_candidates)
+    selection_candidates = [
+        candidate for candidate in relevant_candidates
+        if _passes_daily_report_gate(candidate) and is_deep_read_eligible(candidate)
     ]
-    # A readable paper can exist even when its daily report was never publishable.
-    selection_candidates = annotate_deep_selection_dedupe(
-        [
-            candidate for candidate in relevant_candidates
-            if _passes_daily_report_gate(candidate)
-            and is_deep_read_eligible(candidate)
-            and (not read_versions or candidate_paper_identity(candidate) not in read_versions)
-        ],
+    deep_candidate_pool = ranked_deep_candidates(
+        [source for source in selection_candidates if paper_on_topic(source, topic)],
         source_intent=topic.source_intent,
     )
-    candidates = _replace_candidates(candidates, selection_candidates)
-    relevant_candidates = [
-        candidate
-        for candidate in candidates
-        if candidate.metadata.get("relevance", {}).get("status") == "relevant"
-    ]
+    # Stable sort preserves the quality ranking within each group.
+    deep_candidate_pool.sort(key=lambda source: not is_reportable_source(source))
+    deep_candidate_pool = annotate_deep_selection_dedupe(deep_candidate_pool)
+    selection_candidates = _replace_candidates(selection_candidates, deep_candidate_pool)
+    candidates = _replace_candidates(candidates, deep_candidate_pool)
     findings.extend(relevance_findings)
     summary_artifacts = [
         Artifact(
@@ -298,7 +305,6 @@ def run_daily(
     reading_inputs = []
     selected_deep_candidates: list[SourceCandidate] = []
     deep_reading_status_by_url: dict[str, str] = {}
-    deep_candidate_pool: list[SourceCandidate] = []
     deep_required = deep_reader is not None and deep_limit > 0
     if deep_required:
         progress.record(
@@ -307,18 +313,13 @@ def run_daily(
             reportable_count=len(reportable_candidates),
             deep_limit=deep_limit,
         )
-        deep_candidate_pool = ranked_deep_candidates(
-            [source for source in selection_candidates if paper_on_topic(source, topic)],
-            source_intent=topic.source_intent,
-        )
-        # Stable sort preserves the existing quality ranking within each group.
-        deep_candidate_pool.sort(key=lambda source: not is_reportable_source(source))
         progress.record(
             "deep_selection",
             "ranked",
             candidate_count=len(deep_candidate_pool),
         )
         selected_families = SourceFamilies()
+        seen_pdfs = set(read_pdf_digests)
         for candidate in deep_candidate_pool:
             if len(selected_deep_candidates) >= deep_limit:
                 break
@@ -326,15 +327,16 @@ def run_daily(
             if selected_families.match(family_keys):
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 continue
+            # Pending content checks are not yet reading attempts in the desktop UI.
+            checking_pdf = bool(seen_pdfs) and has_pdf_signal(candidate)
             progress.record(
                 "ingestion",
                 "started",
-                source_title=candidate.title,
+                source_title=None if checking_pdf else candidate.title,
                 source_url=candidate.url,
             )
             try:
                 artifact = ingest_source(candidate, run_dir / "artifacts")
-                deep_artifacts.append(artifact)
             except IngestionError as exc:
                 deep_reading_status_by_url[candidate.url] = "ingestion_failed"
                 progress.record(
@@ -354,6 +356,17 @@ def run_daily(
                     )
                 )
                 continue
+            digest = None
+            if artifact.content_type == "application/pdf" and artifact.artifact_path:
+                digest = pdf_digest(Path(artifact.artifact_path))
+            if digest and digest in seen_pdfs:
+                deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
+                progress.record(
+                    "ingestion", "skipped", source_title=candidate.title,
+                    source_url=candidate.url, reason="already_read_pdf",
+                )
+                continue
+            deep_artifacts.append(artifact)
             progress.record(
                 "ingestion",
                 "succeeded",
@@ -492,6 +505,8 @@ def run_daily(
             selected_deep_candidates.append(candidate)
             deep_reading_status_by_url[candidate.url] = "succeeded"
             selected_families.add(candidate, family_keys)
+            if digest:
+                seen_pdfs.add(digest)
             readings.append(deep_result.reading)
             if deep_result.artifact is not None:
                 deep_artifacts = [deep_result.artifact if a is artifact else a
@@ -519,8 +534,19 @@ def run_daily(
         )
 
     write_jsonl(run_dir / "reader_attempts.jsonl", reader_attempts)
+    write_jsonl(run_dir / "sources.jsonl", candidates)
+    write_json(
+        run_dir / "source_selection.json",
+        build_source_selection_report(
+            selection_candidates,
+            selected_deep_candidates,
+            eligible=deep_candidate_pool,
+            source_intent=topic.source_intent,
+            deep_reading_status_by_url=deep_reading_status_by_url,
+        ),
+    )
     paper_coverage = paper_coverage_diagnostics(
-        deep_candidate_pool if deep_required else candidates, source_intent=topic.source_intent,
+        candidates, eligible=deep_candidate_pool, source_intent=topic.source_intent,
     )
     findings.extend(_quality_gate_findings(paper_coverage))
     claims, fallback_findings = _daily_claims(
@@ -770,8 +796,12 @@ def run_daily(
         source.url: source for source in [*reportable_candidates, *public_deep_sources]
         if source.url not in excluded
     }
+    duplicate_urls = frozenset(
+        url for url, status in deep_reading_status_by_url.items() if status == "deduped_duplicate"
+    )
     public_reportable_candidates = select_public_report_sources(
         list(report_source_pool.values()), selected_deep_candidates, topic=topic,
+        listed_titles=listed_titles, duplicate_urls=duplicate_urls,
     )
     display_deep_sources = _replace_candidates(selected_deep_candidates, display_sources)
     display_sources = _replace_candidates(public_reportable_candidates, display_sources)
@@ -802,6 +832,7 @@ def run_daily(
             write_text(run_dir / filename, "# 本地核验预览（不可投递）\n\n"
                 + render_markdown(preview) + "\n\n## 核验缺口\n\n" + notes + "\n")
             if allow_local_partial:
+                manifest.metadata["discovery"] = discovery.summary()
                 _write_partial_daily(run_dir, manifest, preview, list(notices.values()))
                 progress.record("artifacts", "completed", partial=True)
                 return run_dir
@@ -892,18 +923,8 @@ def run_daily(
     try:
         update_manifest(run_dir, manifest)
         write_json(run_dir / "research_plan.json", research_plan_to_dict(research_plan))
-        write_jsonl(run_dir / "sources.jsonl", candidates)
         write_json(run_dir / "web_search_summary.json", web_search_summary)
         write_json(run_dir / "wide_scan.json", build_wide_scan(candidates))
-        write_json(
-            run_dir / "source_selection.json",
-            build_source_selection_report(
-                selection_candidates,
-                selected_deep_candidates,
-                source_intent=topic.source_intent,
-                deep_reading_status_by_url=deep_reading_status_by_url,
-            ),
-        )
         artifacts = _merge_artifacts(summary_artifacts, deep_artifacts)
         write_jsonl(
             run_dir / "artifacts.jsonl",
@@ -948,7 +969,7 @@ def run_daily(
         outcome_fields = {}
         if deep_required:
             outcome = assess_research_outcome(
-                eligible_count=len(deep_candidate_pool),
+                eligible_count=sum(s.url not in duplicate_urls for s in deep_candidate_pool),
                 deep_read_count=int(draft.metadata["deep_read_count"]),
                 publishable_claim_count=sum(1 for claim in claims if claim.is_publishable()),
                 discovery_failed=any(

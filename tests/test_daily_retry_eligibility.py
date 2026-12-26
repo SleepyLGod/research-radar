@@ -1,21 +1,24 @@
 """Offline regression for sources listed before their first successful deep read."""
 
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 from reader_fixtures import (
     DEEP_READING_FIXTURE_TEXT,
     FakeConnector,
     SequenceProvider,
+    _complete_paper_fixture_text,
     _deep_reading_json,
     supporting_verifier,
 )
 
 from research_radar.config import parse_config
 from research_radar.discovery.base import DiscoveryContext
-from research_radar.exceptions import DiscoveryError, IngestionError
+from research_radar.exceptions import AnalysisError, DiscoveryError, IngestionError
 from research_radar.models import Artifact, SourceCandidate, SourceType
 from research_radar.pipeline import daily
 from research_radar.storage.files import read_json, read_jsonl
@@ -63,7 +66,10 @@ def test_partial_reading_skips_only_the_read_version(
             {"metadata": {"kind": "references", "sources": [v2]}},
         ],
     }))
-    ledger = build_paper_ledger(tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)])
+    listed = set()
+    ledger = build_paper_ledger(
+        tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)], listed_versions=listed,
+    )
 
     attempted = []
 
@@ -72,13 +78,234 @@ def test_partial_reading_skips_only_the_read_version(
         return Artifact(source=source, text=DEEP_READING_FIXTURE_TEXT)
 
     monkeypatch.setattr(daily, "ingest_source", ingest)
-    daily.run_daily(
+    run = daily.run_daily(
         tmp_path, config, "memory", [VersionsConnector(1, 2)],
-        read_versions=read_paper_versions(ledger),
+        read_versions=read_paper_versions(ledger), listed_versions=frozenset(listed),
         deep_reader=SequenceProvider([_deep_reading_json()]), deep_limit=1,
         verifier=supporting_verifier(),
     )
     assert attempted == [v2["url"]]
+    history = {s["metadata"]["source_history"]["version"]: s["metadata"]["source_history"]
+               for s in read_jsonl(run / "sources.jsonl")}
+    assert history["v1"]["status"] == history["v2"]["status"] == "seen"
+    assert history["v1"]["deep_read_succeeded"]
+    assert not history["v2"].get("deep_read_succeeded")
+
+
+def test_preview_listing_is_version_specific_and_does_not_create_success(tmp_path: Path) -> None:
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    old = tmp_path / "runs" / "partial"
+    old.mkdir(parents=True)
+    sources = [
+        {"title": "Old", "url": "https://arxiv.org/abs/2604.01707", "version": "v1"},
+        {"title": "Web", "url": "https://example.org/post?id=1", "source_type": "web"},
+    ]
+    (old / "local_review_preview.json").write_text(json.dumps({
+        "topic_id": "memory", "metadata": {"partial": True},
+        "sections": [{"metadata": {"kind": "new_updated_sources", "sources": sources}}],
+    }))
+    listed = set()
+    ledger = build_paper_ledger(
+        tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)], listed_versions=listed,
+    )
+    assert not read_paper_versions(ledger)
+    assert len(ledger["papers"]) == 1
+    run = daily.run_daily(
+        tmp_path, config, "memory", [VersionsConnector(1, 2)], listed_versions=frozenset(listed),
+    )
+    rows = read_jsonl(run / "sources.jsonl")
+    assert {s["canonical_id"]: s["metadata"]["source_history"]["status"] for s in rows} == {
+        "2604.01707v1": "seen", "2604.01707v2": "version_update",
+    }
+    assert read_json(run / "summary.json")["public_reportable_source_count"] == 1
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_latest_revision_precedes_score_without_implying_a_read(
+    tmp_path: Path, listed: bool,
+) -> None:
+    from research_radar.storage.paper_ledger import paper_identity
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    latest = "https://arxiv.org/abs/2604.01707v10"
+    run = daily.run_daily(
+        tmp_path, config, "memory", [VersionsConnector(2, 10)],
+        listed_versions=frozenset({paper_identity(latest)}) if listed else frozenset(),
+    )
+    rows = read_jsonl(run / "sources.jsonl")
+    assert len(rows) == 2
+    assert not any(s["metadata"]["source_history"].get("deep_read_succeeded") for s in rows)
+    ranking = read_json(run / "source_selection.json")["ranked_sources"]
+    assert [s["url"] for s in ranking if s["deep_selection_eligible"]] == [latest]
+    assert read_json(run / "summary.json")["public_reportable_source_count"] == int(not listed)
+    if not listed:
+        assert latest in (run / "daily.md").read_text()
+
+
+def test_changed_web_link_is_only_a_display_duplicate(tmp_path: Path) -> None:
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    old = tmp_path / "runs" / "old"
+    old.mkdir(parents=True)
+    (old / "article_draft.json").write_text(json.dumps({
+        "topic_id": "memory", "sections": [{"metadata": {"kind": "references", "sources": [
+            {"title": "Agent memory benchmark paper", "url": "https://example.org/old"},
+        ]}}],
+    }))
+    titles: set[str] = set()
+    build_paper_ledger(tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)],
+                       listed_titles=titles)
+
+    class Links(VersionsConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            paper, = super().discover(context)
+            web = replace(paper, title=paper.title.upper(), source_type=SourceType.WEB,
+                          url="https://example.org/new", canonical_id=None)
+            return [paper, web, replace(web, title="Agent memory benchmark paper review",
+                                        url="https://example.org/review")]
+
+    run = daily.run_daily(tmp_path, config, "memory", [Links(1)], listed_titles=frozenset(titles))
+    assert len(read_jsonl(run / "sources.jsonl")) == 3
+    report = (run / "daily.md").read_text()
+    assert "https://example.org/new" not in report
+    assert "https://example.org/review" in report
+    assert "https://arxiv.org/abs/2604.01707v1" in report
+
+
+def test_daily_ranks_on_topic_title_not_scattered_abstract_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = parse_config({"topics": [{
+        "id": "semantic", "queries": ["LLM semantic query processing"],
+    }]})
+    paper = SourceCandidate(
+        title="Run-to-Run Variance in Semantic Query Processing",
+        url="https://www.semanticscholar.org/paper/1",
+        source_type=SourceType.PAPER, source_name="semantic_scholar",
+    )
+    noise = replace(paper, title="Operator Manuals for Machines",
+                    summary="LLM assistance for processing a query",
+                    url="https://www.semanticscholar.org/paper/2")
+
+    class Connector:
+        name = "fake"
+
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            return [noise, paper]
+
+    monkeypatch.setattr(
+        daily, "ingest_source", lambda source, _: Artifact(source, DEEP_READING_FIXTURE_TEXT),
+    )
+    run = daily.run_daily(
+        tmp_path, config, "semantic", [Connector()], deep_limit=1,
+        deep_reader=SequenceProvider([_deep_reading_json()]), verifier=supporting_verifier(),
+    )
+    chosen, rejected = read_json(run / "source_selection.json")["ranked_sources"]
+    assert chosen["relevance_score"] == rejected["relevance_score"] < 0.6
+    assert chosen["url"] == paper.url and chosen["selected_for_deep_reading"]
+    assert rejected["url"] == noise.url and not rejected["deep_selection_eligible"]
+    assert not rejected["attempted_for_deep_reading"]
+
+
+def _pdf_fixture(source: SourceCandidate, directory: Path, data: bytes) -> Artifact:
+    directory.mkdir(exist_ok=True)
+    path = directory / f"{source.canonical_id}.pdf"
+    path.write_bytes(data)
+    return Artifact(source, _complete_paper_fixture_text(), str(path), "application/pdf")
+
+
+@pytest.mark.parametrize("origin", ["import", "daily", "paper"])
+def test_public_pdf_skips_identical_bytes_but_not_changed_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, origin: str,
+) -> None:
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    old = tmp_path / "runs" / "partial"
+    files = old / "artifacts"
+    files.mkdir(parents=True)
+    content = b"%PDF-original"
+    changed = b"%PDF-revised"
+    url = "https://arxiv.org/abs/2604.01707"
+    if origin == "import":
+        url = f"urn:sha256:{hashlib.sha256(content).hexdigest()}"
+    else:
+        (files / ("paper.pdf" if origin == "paper" else "2604.01707.pdf")).write_bytes(content)
+    # A second PDF downloaded in that run never made it into a public reading.
+    (files / "2604.01707v2.pdf").write_bytes(changed)
+    (old / "local_review_preview.json").write_text(json.dumps({
+        "topic_id": "memory", "metadata": {"partial": True, "draft_type": origin},
+        "sections": [{"metadata": {"kind": "deep_reads", "deep_reads": [
+            {"source": {"title": "Earlier title", "url": url}, "claims": [{"text": "Result"}]},
+            {"source": {"title": "Failed", "url": "https://arxiv.org/abs/2604.01707v2"},
+             "claims": []},
+        ]}}],
+    }))
+    digests: set[str] = set()
+    ledger = build_paper_ledger(
+        tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)], pdf_digests=digests,
+    )
+
+    def ingest(source: SourceCandidate, directory: Path) -> Artifact:
+        return _pdf_fixture(source, directory, content if source.url.endswith("v1") else changed)
+
+    monkeypatch.setattr(daily, "ingest_source", ingest)
+    run = daily.run_daily(
+        tmp_path, config, "memory", [VersionsConnector(1, 2)],
+        read_versions=read_paper_versions(ledger), read_pdf_digests=frozenset(digests),
+        deep_reader=SequenceProvider([_deep_reading_json()]), deep_limit=1,
+        verifier=supporting_verifier(), figure_extractor=lambda *_: [],
+    )
+    progress = read_jsonl(run / "run_progress.jsonl")
+    assert [e["source_url"] for e in progress if e["stage"] == "reader"
+            and e["status"] == "succeeded"] == ["https://arxiv.org/abs/2604.01707v2"]
+
+
+def test_only_known_pdf_is_no_new_content_not_a_new_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    content = b"%PDF-original"
+    monkeypatch.setattr(daily, "ingest_source", lambda s, d: _pdf_fixture(s, d, content))
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    run = daily.run_daily(
+        tmp_path, config, "memory", [VersionsConnector(1, 2)],
+        read_pdf_digests=frozenset({hashlib.sha256(content).hexdigest()}),
+        deep_reader=SequenceProvider([]), deep_limit=1,
+    )
+    outcome = read_json(run / "manifest.json")["metadata"]["research_outcome"]
+    assert outcome["status"] == "no_new_content"
+    ranked = read_json(run / "source_selection.json")["ranked_sources"]
+    assert ranked[0]["deep_reading_status"] == "deduped_duplicate"
+    assert read_json(run / "summary.json")["public_reportable_source_count"] == 0
+    assert not read_jsonl(tmp_path / "data/source_history/memory.jsonl")
+
+
+@pytest.mark.parametrize("fail_first", [False, True])
+def test_same_pdf_at_another_source_retries_only_after_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_first: bool,
+) -> None:
+    class Mirrors(VersionsConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            first = super().discover(context)[0]
+            return [first, replace(first, url="https://example.org/mirror.pdf",
+                                   title="Agent memory evaluation", canonical_id="mirror",
+                                   score=0.5)]
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    monkeypatch.setattr(daily, "ingest_source", lambda s, d: _pdf_fixture(s, d, b"%PDF-same"))
+    reader = Mock(wraps=daily.run_artifact_deep_reading)
+    if fail_first:
+        reader.side_effect = [AnalysisError("Reading failed"), DEFAULT]
+    monkeypatch.setattr(daily, "run_artifact_deep_reading", reader)
+    run = daily.run_daily(
+        tmp_path, config, "memory", [Mirrors(1)], deep_limit=2,
+        deep_reader=SequenceProvider([_deep_reading_json()]),
+        verifier=supporting_verifier(), figure_extractor=lambda *_: [],
+    )
+    assert reader.call_count == (2 if fail_first else 1)
+    selected = read_json(run / "source_selection.json")["selected_sources"]
+    assert [s["url"] for s in selected] == [
+        "https://example.org/mirror.pdf" if fail_first else "https://arxiv.org/abs/2604.01707v1"
+    ]
+    if not fail_first:
+        assert "https://example.org/mirror.pdf" not in (run / "daily.md").read_text()
 
 
 @pytest.mark.parametrize("listed", [False, True])

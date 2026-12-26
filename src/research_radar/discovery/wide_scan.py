@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter
 
 from research_radar.discovery.source_selection import (
-    ranked_deep_candidates,
     source_selection_key,
     source_selection_score,
 )
@@ -34,6 +33,7 @@ def build_source_selection_report(
     candidates: list[SourceCandidate],
     selected: list[SourceCandidate],
     *,
+    eligible: list[SourceCandidate],
     source_intent: str,
     deep_reading_status_by_url: dict[str, str] | None = None,
 ) -> dict[str, object]:
@@ -41,7 +41,6 @@ def build_source_selection_report(
 
     selected_urls = {candidate.url for candidate in selected}
     status_map = deep_reading_status_by_url or {}
-    eligible = ranked_deep_candidates(candidates, source_intent=source_intent)
     eligible_urls = {candidate.url for candidate in eligible}
     ineligible = [candidate for candidate in candidates if candidate.url not in eligible_urls]
     ordered = eligible + sorted(

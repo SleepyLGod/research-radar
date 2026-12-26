@@ -12,10 +12,7 @@ from typing import Any
 from research_radar.analysis.providers import LLMProvider
 from research_radar.config import AppConfig, TopicConfig
 from research_radar.discovery.base import DiscoveryConnector
-from research_radar.discovery.source_selection import (
-    RESEARCH_BRIEF,
-    RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR,
-)
+from research_radar.discovery.source_selection import RESEARCH_BRIEF
 from research_radar.exceptions import ResearchRadarError
 from research_radar.pipeline.daily import run_daily
 from research_radar.pipeline.progress import ProgressWriter
@@ -737,6 +734,11 @@ def _centrality_reason_from_findings(
     return None
 
 
+def _eligible_paper(source: dict[str, Any]) -> bool:
+    # Only the ranked pool receives family annotations, including unique papers.
+    return "deep_selection_dedupe" in source.get("metadata", {})
+
+
 def _best_skipped_paper(
     sources: list[dict[str, Any]],
     selected_source: dict[str, Any] | None,
@@ -748,7 +750,7 @@ def _best_skipped_paper(
         if source.get("url") != selected_url
         and _source_role(source) in {"primary_paper", "benchmark_paper"}
         and source.get("metadata", {}).get("relevance", {}).get("status") == "relevant"
-        and _relevance_score(source) >= RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR
+        and _eligible_paper(source)
     ]
     if not skipped_papers:
         return None
@@ -790,11 +792,7 @@ def _paper_diagnostics(
         for source in paper_sources
         if source.get("metadata", {}).get("relevance", {}).get("status") == "relevant"
     ]
-    viable_papers = [
-        source
-        for source in relevant_papers
-        if _relevance_score(source) >= RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR
-    ]
+    viable_papers = [source for source in relevant_papers if _eligible_paper(source)]
     return {
         "paper_candidate_count": len(paper_sources),
         "relevant_paper_count": len(relevant_papers),
@@ -817,7 +815,7 @@ def _rejected_papers(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
         relevance = source.get("metadata", {}).get("relevance", {})
         score = _relevance_score(source)
         status = str(relevance.get("status", "unknown"))
-        if status == "relevant" and score >= RESEARCH_BRIEF_PAPER_RELEVANCE_FLOOR:
+        if status == "relevant" and _eligible_paper(source):
             continue
         rejected.append(
             {
@@ -865,7 +863,7 @@ def _paper_selection_reason(
     if not relevant_papers:
         return "no relevant paper"
     if not viable_papers:
-        return "paper below threshold"
+        return "no eligible paper"
     attempted_statuses = _paper_attempt_statuses(viable_papers, findings)
     if attempted_statuses and all(
         status == "ingestion_failed" for status in attempted_statuses.values()

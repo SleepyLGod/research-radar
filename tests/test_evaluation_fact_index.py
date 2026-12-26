@@ -712,6 +712,11 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
 
     class Connector:
         name = "offline"
+        diagnostics = {
+            "query_count": 2, "failed_query_count": 1,
+            "queries": [{"status": "failed", "http_status": 429, "error_type": "HTTPError",
+                         "query": "private-query", "error": "private-error"}],
+        }
 
         def discover(self, _context):
             duplicate = replace(kept.source, url="https://example.org/mirror", score=0,
@@ -776,6 +781,19 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
 
         directory = run()
         report = _report_summary(directory, "2026-12-15")
+        discovery = json.loads((directory / "manifest.json").read_text())["metadata"]["discovery"]
+        assert discovery["connector_diagnostics"]["offline"] == {
+            "query_count": 2, "failed_query_count": 1,
+            "queries": [{"http_status": 429, "error_type": "HTTPError"}],
+        }
+        assert "private-" not in json.dumps(discovery)
+        selection = json.loads((directory / "source_selection.json").read_text())
+        assert selection["selected_count"] == 2
+        assert {row["url"] for row in selection["ranked_sources"]
+                if row["deep_selection_eligible"] and row["deep_reading_status"] == "succeeded"
+                } == {kept.source.url, blocked.source.url}
+        assert (directory / "sources.jsonl").is_file()
+        assert not (tmp_path / "data/source_history/memory.jsonl").exists()
         count = 1 if gap == "no_prose" else 2
         assert report["partial"] and report["deep_read_count"] == count
         assert set(report["paper_titles"]) == ({kept.source.title} if count == 1

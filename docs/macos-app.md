@@ -279,13 +279,20 @@ v1 does not mark a source-only v2 as read. Missing version information remains u
 uses identifiers in saved source URLs; similar titles alone are not merged. Unavailable reports
 are flagged rather than treated as empty history.
 
-**Daily selection (v1.0.2, unreleased):** Two papers with the same title but
+**Daily selection (v1.0.2):** Two papers with the same title but
 different arXiv IDs or different DOIs can both be selected. A shared title can
 still connect a preprint to its published version in a daily report. If that
 title was the only link and later changes, the other paper does not inherit
 the first paper's reading history. A listing alone is not a successful read.
 Failed downloads can be retried and new arXiv revisions remain eligible.
 Existing reports are not rewritten.
+
+**In development:** Daily research checks saved reports, including partial ones.
+A paper listed earlier can still get its first full read without being advertised as
+a new source. Among eligible numbered arXiv versions, the newest takes precedence.
+If a download exactly matches a previously read PDF or one already read in this run,
+it takes no reading slot and does not appear as a new source. Without a matching PDF,
+the normal eligibility checks apply.
 
 The ledger reads existing report metadata on demand without models, searches, credentials, or
 delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of
