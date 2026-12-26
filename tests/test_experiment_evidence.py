@@ -145,19 +145,24 @@ def test_positioned_number_is_reviewable_but_identifier_and_wrong_score_are_not(
     figure = DecodedStreamObject()
     figure[NameObject("/Subtype")] = NameObject("/Form")
     figure[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
-    figure.set_data(b"BT /F1 10 Tf (Axis) Tj ET")
+    # A real gap inside the figure is local, as is its trailing empty adjustment.
+    figure.set_data(b"BT /F1 10 Tf (Axis) Tj /F1 10 Tf [-201 (5 Model)] TJ "
+                    b"/F1 10 Tf [-201 ()] TJ ET")
     page[NameObject("/Resources")] = DictionaryObject({
         NameObject("/Font"): fonts,
         NameObject("/XObject"): DictionaryObject({NameObject("/Fig"): writer._add_object(figure)})})
     stream = DecodedStreamObject()
     # pypdf skips a TJ without operands; collecting spacing must preserve the page.
-    stream.set_data(b"/Fig Do BT /F1 10 Tf 20 100 Td TJ [(confirm)] TJ /F1 10 Tf "
+    stream.set_data(b"/Fig Do BT /F1 10 Tf TJ [(123 confirm)] TJ /F1 10 Tf "
                     b"[-201 (44 .4%)] TJ /F1 10 Tf [( and Model123)] TJ ET")
     page[NameObject("/Contents")] = writer._add_object(stream)
     path = tmp_path / "study.pdf"
     writer.write(path)
     source = extract_pdf(artifact("").source, path)
-    assert source.text.count("Axis") == 1
+    assert "Axis5 Model123" in source.text
+    assert source.metadata["pdf_number_breaks"] == [
+        source.text.index("5 Model"), source.text.index("44 .4%"),
+    ]
     quote = "confirm44 .4% and Model123"
     assert quote in source.text
     claims = [claim(f"The rate is {value}.", quote) for value in ("44.4%", "44.5%", "123")]

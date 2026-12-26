@@ -167,8 +167,9 @@ model retry, method whitelist or fallback service.
 **Unreleased (v1.0.2):** Some PDFs emit both the individual text runs of an
 embedded figure and their combined text during extraction. The spacing pass
 counts that text once and uses its numeric offsets only if the runs reproduce
-the original page exactly. A space before a number can help locate it; it
-cannot establish which model, metric or baseline it belongs to.
+the original page exactly. A trailing spacing adjustment on an empty text run
+inside the figure must not split an identifier on the parent page. Spacing can
+help locate a number, not establish which model, metric or baseline it belongs to.
 
 The Reader must distinguish missing input from paper-wide absence, preserve experimental
 units/conditions and cite comparison headers plus both baseline and target rows. Supplied

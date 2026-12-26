@@ -63,6 +63,7 @@ def _page_text(page: PageObject) -> tuple[str, list[int]]:
             start = object_starts.pop()
             if start < len(runs) and "".join(runs[start:-1]).endswith(runs[-1]):
                 runs.pop()
+                gaps.discard(len(runs))
 
     def visit(text: str, *_: object) -> None:
         if text:
