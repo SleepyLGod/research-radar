@@ -14,18 +14,18 @@ describe their own revisions, not today's backlog.
   split the next identifier. Keep independent findings separate from disputed interpretations.
   A located value still needs evidence for its meaning and experimental conditions.
 - **B · [Daily paper selection](macos-app.md):** keep distinct papers with the same
-  title separate when identifiers in the same catalogue disagree. Carry known
-  aliases from selection into reports and history. A failed download remains
-  retryable even when a namesake was read successfully. Preserve new revision eligibility and
-  read existing history without rewriting it. Unicode separators inside JSONL
+  title separate when identifiers in the same catalogue disagree. A mirror
+  inferred by title cannot carry reading success across a title change.
+  Failed downloads remain retryable even when a namesake was read successfully.
+  New revisions remain eligible. Existing history is not rewritten. Unicode separators inside JSONL
   strings no longer split records; malformed JSON still fails.
 - **Evidence check:** a Stretto rewrite using the same verified facts restored
   both main findings and retained all 12 experiment paragraphs. One limitations
   paragraph still needed review, and three earlier experiment gaps remained.
   The report stayed partial. This is a single comparison, not a general quality claim.
-- **Offline checks:** 2,818 Python tests and the 456-test Swift suite passed,
-  including frozen-engine workflows with simulated services. The two opt-in
-  Swift checks for a saved Chinese report and configuration export passed separately.
+- **Offline checks:** 2,819 Python tests and the 456-test Swift suite passed,
+  including frozen-engine workflows with simulated services and the two opt-in
+  Swift checks for a saved Chinese report and configuration export.
   Ruff and the privacy scan passed. The earlier two-PDF replay and signed App
   preflight predate these follow-up fixes. The daily build still displays v1.0.1 (10).
 

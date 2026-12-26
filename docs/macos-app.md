@@ -281,10 +281,11 @@ are flagged rather than treated as empty history.
 
 **Daily selection (v1.0.2, unreleased):** Two papers with the same title but
 different arXiv IDs or different DOIs can both be selected. A shared title can
-still connect a preprint to its published version across catalogues. Once
-identified, a mirror counts as the same paper in the report and reading history.
-If the other paper fails to download, it remains eligible for a later run.
-New arXiv revisions remain eligible. Existing reports are not rewritten.
+still connect a preprint to its published version in a daily report. If that
+title was the only link and later changes, the other paper does not inherit
+the first paper's reading history. A listing alone is not a successful read.
+Failed downloads can be retried and new arXiv revisions remain eligible.
+Existing reports are not rewritten.
 
 The ledger reads existing report metadata on demand without models, searches, credentials, or
 delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of
