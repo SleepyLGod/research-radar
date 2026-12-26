@@ -19,6 +19,7 @@ from reader_fixtures import (
 from research_radar.config import parse_config
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import AnalysisError, DiscoveryError, IngestionError
+from research_radar.ingestion.pdf import pdf_filename
 from research_radar.models import Artifact, SourceCandidate, SourceType
 from research_radar.pipeline import daily
 from research_radar.storage.files import read_json, read_jsonl
@@ -208,9 +209,42 @@ def test_daily_ranks_on_topic_title_not_scattered_abstract_words(
 
 def _pdf_fixture(source: SourceCandidate, directory: Path, data: bytes) -> Artifact:
     directory.mkdir(exist_ok=True)
-    path = directory / f"{source.canonical_id}.pdf"
+    path = directory / pdf_filename(source.canonical_id or source.title)
     path.write_bytes(data)
     return Artifact(source, _complete_paper_fixture_text(), str(path), "application/pdf")
+
+
+@pytest.mark.parametrize(("url", "identifier"), [
+    ("https://arxiv.org/abs/2604.01707", "2604.01707"),
+    ("https://www.semanticscholar.org/paper/example", "ArXiv:2604.01707"),
+    ("https://doi.org/10.48550/arXiv.2604.01707", "DOI:10.48550/arXiv.2604.01707"),
+    ("https://openreview.net/forum?id=Ab123", "OpenReview:Ab123"),
+])
+def test_daily_read_retains_pdf_identity_across_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str, identifier: str,
+) -> None:
+    class Connector(FakeConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            return [replace(super().discover(context)[0], url=url, canonical_id=identifier)]
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    content = b"%PDF-same-paper"
+    monkeypatch.setattr(daily, "ingest_source", lambda s, d: _pdf_fixture(s, d, content))
+    run = daily.run_daily(
+        tmp_path, config, "memory", [Connector()], deep_limit=1,
+        deep_reader=SequenceProvider([_deep_reading_json()]), verifier=supporting_verifier(),
+        figure_extractor=lambda *_: [],
+    )
+    # Reopen just the report, without the original artifact directory.
+    saved = tmp_path / "saved"
+    saved.mkdir()
+    (saved / "article_draft.json").write_bytes((run / "article_draft.json").read_bytes())
+    digests: set[str] = set()
+    ledger = build_paper_ledger(
+        tmp_path, "memory", [LedgerReport("old", "2026-10-10", saved)], pdf_digests=digests,
+    )
+    assert read_paper_versions(ledger)
+    assert digests == {hashlib.sha256(content).hexdigest()}
 
 
 @pytest.mark.parametrize("origin", ["import", "daily", "paper"])
@@ -235,6 +269,7 @@ def test_public_pdf_skips_identical_bytes_but_not_changed_revision(
         "sections": [{"metadata": {"kind": "deep_reads", "deep_reads": [
             {"source": {"title": "Earlier title", "url": url}, "claims": [{"text": "Result"}]},
             {"source": {"title": "Failed", "url": "https://arxiv.org/abs/2604.01707v2"},
+             "pdf_sha256": hashlib.sha256(changed).hexdigest(),
              "claims": []},
         ]}}],
     }))
@@ -242,6 +277,8 @@ def test_public_pdf_skips_identical_bytes_but_not_changed_revision(
     ledger = build_paper_ledger(
         tmp_path, "memory", [LedgerReport("old", "2026-10-10", old)], pdf_digests=digests,
     )
+
+    assert digests == {hashlib.sha256(content).hexdigest()}
 
     def ingest(source: SourceCandidate, directory: Path) -> Artifact:
         return _pdf_fixture(source, directory, content if source.url.endswith("v1") else changed)

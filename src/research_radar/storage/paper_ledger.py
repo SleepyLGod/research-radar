@@ -108,7 +108,7 @@ def build_paper_ledger(
                         title=entry.get("title"),
                     )
                     if public and url and pdf_digests is not None:
-                        if digest := _saved_pdf_digest(report, draft, url):
+                        if digest := _saved_pdf_digest(report, draft, entry):
                             pdf_digests.add(digest)
                     if public and url and listed_titles is not None:
                         title = entry.get("title") or entry["source"].get("title")
@@ -162,7 +162,14 @@ def build_paper_ledger(
     }
 
 
-def _saved_pdf_digest(report: LedgerReport, draft: dict[str, Any], url: str) -> str | None:
+def _saved_pdf_digest(
+    report: LedgerReport, draft: dict[str, Any], entry: dict[str, Any],
+) -> str | None:
+    if "pdf_sha256" in entry:
+        digest = entry["pdf_sha256"]
+        return digest if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) else None
+    # Single-paper reports and earlier daily drafts have no per-reading fingerprint.
+    url = entry["source"]["url"]
     if digest := local_pdf_digest(url):
         return digest
     # A daily run can also contain PDFs from failed attempts. Never scan the directory.

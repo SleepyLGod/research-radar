@@ -56,6 +56,7 @@ def build_daily_draft(
     language: str = "en",
     readings: list[Any] | None = None,
     deep_read_sources: list[SourceCandidate] | None = None,
+    pdf_digests_by_url: dict[str, str] | None = None,
     seen_sources: list[dict[str, Any]] | None = None,
     figures_by_source_url: dict[str, list[dict[str, Any]]] | None = None,
     reviewed_prose_only: bool = False,
@@ -71,6 +72,7 @@ def build_daily_draft(
             language=language,
             readings=readings or [],
             deep_read_sources=deep_read_sources or [],
+            pdf_digests_by_url=pdf_digests_by_url or {},
             seen_sources=seen_sources or [],
             figures_by_source_url=figures_by_source_url or {},
             reviewed_prose_only=reviewed_prose_only,
@@ -122,6 +124,7 @@ def _build_long_form_daily_draft(
     language: str,
     readings: list[Any],
     deep_read_sources: list[SourceCandidate],
+    pdf_digests_by_url: dict[str, str],
     seen_sources: list[dict[str, Any]],
     figures_by_source_url: dict[str, list[dict[str, Any]]],
     reviewed_prose_only: bool,
@@ -149,6 +152,9 @@ def _build_long_form_daily_draft(
         entry for entry in deep_read_entries if entry["claims"]
         and (not reviewed_prose_only or any(entry["reader_explanation"].values()))
     ]
+    for entry in deep_read_entries:
+        if entry["source"] and (digest := pdf_digests_by_url.get(entry["source"]["url"])):
+            entry["pdf_sha256"] = digest
     deep_urls = ({entry["source"]["url"] for entry in deep_read_entries if entry["source"]}
                  if reviewed_prose_only else {source.url for source in deep_read_sources})
     source_entries = [

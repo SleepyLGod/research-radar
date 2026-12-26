@@ -304,6 +304,7 @@ def run_daily(
     reader_attempts = []
     reading_inputs = []
     selected_deep_candidates: list[SourceCandidate] = []
+    pdf_digests_by_url: dict[str, str] = {}
     deep_reading_status_by_url: dict[str, str] = {}
     deep_required = deep_reader is not None and deep_limit > 0
     if deep_required:
@@ -319,7 +320,6 @@ def run_daily(
             candidate_count=len(deep_candidate_pool),
         )
         selected_families = SourceFamilies()
-        seen_pdfs = set(read_pdf_digests)
         for candidate in deep_candidate_pool:
             if len(selected_deep_candidates) >= deep_limit:
                 break
@@ -328,7 +328,9 @@ def run_daily(
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 continue
             # Pending content checks are not yet reading attempts in the desktop UI.
-            checking_pdf = bool(seen_pdfs) and has_pdf_signal(candidate)
+            checking_pdf = bool(read_pdf_digests or pdf_digests_by_url) and has_pdf_signal(
+                candidate
+            )
             progress.record(
                 "ingestion",
                 "started",
@@ -359,7 +361,7 @@ def run_daily(
             digest = None
             if artifact.content_type == "application/pdf" and artifact.artifact_path:
                 digest = pdf_digest(Path(artifact.artifact_path))
-            if digest and digest in seen_pdfs:
+            if digest and (digest in read_pdf_digests or digest in pdf_digests_by_url.values()):
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 progress.record(
                     "ingestion", "skipped", source_title=candidate.title,
@@ -506,7 +508,7 @@ def run_daily(
             deep_reading_status_by_url[candidate.url] = "succeeded"
             selected_families.add(candidate, family_keys)
             if digest:
-                seen_pdfs.add(digest)
+                pdf_digests_by_url[candidate.url] = digest
             readings.append(deep_result.reading)
             if deep_result.artifact is not None:
                 deep_artifacts = [deep_result.artifact if a is artifact else a
@@ -811,6 +813,7 @@ def run_daily(
         preview = build_daily_draft(topic_id, display_sources, display_claims,
             language=report_language, readings=display_readings,
             deep_read_sources=[by_url[r.source_url] for r in display_readings],
+            pdf_digests_by_url=pdf_digests_by_url,
             reviewed_prose_only=True)
         filename = "publication_gaps.json"
         if preview.metadata.get("deep_read_count", 0):
@@ -962,6 +965,7 @@ def run_daily(
             language=report_language,
             readings=display_readings,
             deep_read_sources=display_deep_sources,
+            pdf_digests_by_url=pdf_digests_by_url,
             seen_sources=seen_sources,
             figures_by_source_url=figures_by_source_url,
             reviewed_prose_only=verified_facts,
