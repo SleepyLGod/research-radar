@@ -6,7 +6,10 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased · Daily discovery, selection and review
+### [v1.0.3 · build 12](releases/v1.0.3.md) · Frozen, not published
+
+[PR #20](https://github.com/SleepyLGod/research-radar/pull/20) merged into main.
+The public download remains v1.0.2 until publication.
 
 - [Discovery](usage.md#daily-research-run): distinguish empty results from failed
   queries. Stop repeated Semantic Scholar requests on rate limits and retain
@@ -15,7 +18,9 @@ describe their own revisions, not today's backlog.
 - [Selection](macos-app.md#3-read-the-report): use topic relevance and actual
   ranking rather than a second score cutoff. Distinguish a listing, a failed
   attempt and a successful read. Prefer the newest eligible numbered revision.
-  Identical PDFs do not consume another reading slot or appear as new sources.
+  New daily reports and partial previews save the PDF fingerprint with each
+  retained reading, independent of the filename. A matching PDF does not
+  consume another reading slot or appear as a new source.
 - [Evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):
   send glued percentages and multipliers for semantic review. Keep independently
   supported methods and limitations without restoring incomplete comparisons.
@@ -24,9 +29,15 @@ describe their own revisions, not today's backlog.
   set v3 displaced v2 but ranked outside the two available slots. Using the
   original review decisions, DecideSQL retained 23 instead of 20 paragraphs;
   LOTUS retained 33. Two LOTUS numbers became reviewable, not approved.
-- Offline checks: 2,845 Python tests, the 456-test Swift suite and five separately
+- Offline checks: 2,849 Python tests, the 456-test Swift suite and five separately
   enabled frozen-engine checks passed, along with Ruff, privacy scanning and local
-  bundle verification. No new live run was used for this final regression.
+  bundle verification. An isolated App copy with a test engine produced one
+  scheduled brief. Restart preserved the index and did not repeat delivery.
+  No live research or delivery was used for this final regression.
+- Build 12: the read-only DMG matched staging. App, engine and PDF helper
+  signatures verified against the v1.0.2 local signing identity. **Gatekeeper
+  rejected the mounted App**; no Apple notarization or browser-download launch
+  test. See [verification limits](releases/v1.0.3.md#verification-limits).
 
 ### [v1.0.2 · build 11](releases/v1.0.2.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)
 
