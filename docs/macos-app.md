@@ -313,10 +313,13 @@ Reopen a study from the scope menu by question and local time. Synthesis and Exp
 follow the selection. The ledger always shows the entire topic. New readings do not
 rewrite saved answers. Updating the topic synthesis does not rerun studies.
 
-Both actions can incur charges. The model receives eligible facts and passages from
-the selected scope, including material from local PDFs or partial reports. No search,
-new deep read or delivery runs. The request is not trimmed to fit a local estimate.
-If the model rejects it, the previous snapshot remains available.
+Both actions can incur charges. The App sends all eligible facts and passages in
+the selected scope together, including material from local PDFs or partial reports.
+It does not search, reread papers, deliver reports or trim input to fit an estimate.
+
+**Unreleased:** If Codex CLI rejects the request for exceeding its character
+limit, a larger model context window will not help. To work with fewer papers,
+start a **Focused study**. It leaves your topic synthesis intact.
 
 **Synthesis** opens with the saved research question, judgments and open questions when available.
 Expand a judgment to see the cited papers and passages. These interpretations have not been

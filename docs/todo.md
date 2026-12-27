@@ -6,6 +6,22 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased · Topic synthesis and Codex input limits
+
+- **Input:** `topic-knowledge:16` maps each short fact ID to its text and excerpt
+  IDs instead of repeating field names for every fact. Topic synthesis and
+  focused studies still send the full selected evidence in one request. Saved
+  snapshots, citation checks and model defaults are unchanged.
+- **[Codex CLI](providers.md):** distinguish a reported character limit from a
+  model context rejection. Neither error triggers an automatic retry. The
+  previous snapshot remains available. No file-based reading or automatic
+  summarization was added.
+- **Offline replay:** on the same 12 papers, the prompt fell from 1,053,013 to
+  997,687 characters. All 1,846 facts, 808 distinct passages and 3,318 links
+  matched. Both saved responses (735 and 955 citations) resolved to their original
+  references. This checks attribution, not whether the conclusions follow.
+  A larger collection can still exceed the CLI limit.
+
 ### [v1.0.3 · build 12](releases/v1.0.3.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)
 
 [PR #20](https://github.com/SleepyLGod/research-radar/pull/20) merged into main.
