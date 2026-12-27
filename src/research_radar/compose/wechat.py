@@ -1329,7 +1329,6 @@ def _list_block(title: str, value: object) -> str:
 def _seen_source_list(raw_sources: object, *, language: str) -> str:
     if not isinstance(raw_sources, list):
         return ""
-    label = "已读过" if language == "zh" else "Seen"
     items = []
     for source in raw_sources[:12]:
         if not isinstance(source, dict):
@@ -1342,7 +1341,7 @@ def _seen_source_list(raw_sources: object, *, language: str) -> str:
         items.append(f'<li><a href="{url}">{title}</a>{suffix}{note}</li>')
     if not items:
         return ""
-    return f"<p>{label}</p><ul>{''.join(items)}</ul>"
+    return f"<ul>{''.join(items)}</ul>"
 
 
 def _seen_source_note(source: dict[str, object], *, language: str) -> str:

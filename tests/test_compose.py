@@ -669,6 +669,29 @@ def test_long_form_wechat_supports_no_new_papers_with_seen_sources() -> None:
     assert "previous draft: 2026-06-24" in markdown
 
 
+def test_chinese_history_does_not_imply_a_source_was_read() -> None:
+    draft = build_daily_draft(
+        "queries",
+        [],
+        [],
+        language="zh",
+        seen_sources=[
+            {
+                "title": "Query Processing",
+                "url": "https://arxiv.org/abs/2605.00003",
+                "version": "v1",
+                "previous_outcome": {"deep_reading_status": "not_selected"},
+            }
+        ],
+    )
+
+    for output in (render_markdown(draft), render_wechat_html(draft)):
+        assert "历史相关来源" in output
+        assert "已读过" not in output
+        assert "Query Processing" in output
+        assert "v1" in output
+
+
 def test_long_form_chinese_uses_chinese_labels_and_preserves_quote() -> None:
     source = _paper_source()
     claim = Claim(
