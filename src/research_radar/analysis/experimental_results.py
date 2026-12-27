@@ -7,6 +7,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, fields
+from typing import TYPE_CHECKING
 
 from research_radar.analysis.source_references import (
     SourceIndex,
@@ -15,8 +16,12 @@ from research_radar.analysis.source_references import (
 )
 from research_radar.evidence.pdf_tables import table_context_for_match
 from research_radar.evidence.quotes import QuoteMatch, find_quote
+from research_radar.evidence.tables import is_table_caption
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Artifact, Claim, EvidenceAnchor, dataclass_to_dict
+
+if TYPE_CHECKING:
+    from research_radar.analysis.paper_reading import ClaimUnit
 
 
 @dataclass(frozen=True)
@@ -50,10 +55,18 @@ class ExperimentalResult:
         """Text may support individual findings even when it describes a figure."""
         return self.binding_status == "text_bound" and self.source_kind in ("text", "figure")
 
-    def shared_anchors(self, claim: Claim) -> list[EvidenceAnchor]:
+    def shared_anchors(self, claim: Claim | ClaimUnit) -> list[EvidenceAnchor]:
         """Match the original location and quote, independent of extraction confidence."""
         anchors = {(a.source_url, a.location, a.quote.strip()) for a in self.evidence}
         return [a for a in claim.evidence if (a.source_url, a.location, a.quote.strip()) in anchors]
+
+    def is_caption_only(self, unit: ClaimUnit) -> bool:
+        """A caption may support a fact without establishing any grid observations."""
+        if self.source_kind != "table" or self.binding_status != "unresolved" or self.observations:
+            return False
+        anchors = self.shared_anchors(unit)
+        return (bool(anchors) and anchors == unit.evidence
+                and all(is_table_caption(e.quote, self.source_label) for e in anchors))
 
 
 def parse_experimental_results(

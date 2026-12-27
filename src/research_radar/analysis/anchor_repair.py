@@ -31,6 +31,7 @@ _CONTEXT_BOUNDARY = re.compile(
     r"^(?:\[page \d+\]$|\d+(?:\.\d+)*[.)]?\s+[A-Z]|(?:Table|Figure)\s+\d+\s*[:.])"
 )
 _CONTEXT_LIMIT = 1200
+_SMALL_CARDINALS = "zero one two three four five six seven eight nine ten".split()
 _SECTION_REFERENCE = re.compile(r"\bsection\s+(\d+(?:\.\d+)*)\b", re.IGNORECASE)
 _RETRIEVAL_SET = re.compile(
     r"\bK\s*(?:∈|=)\s*\{\s*([1-9]\d*(?:\s*,\s*[1-9]\d*)*)\s*\}", re.IGNORECASE,
@@ -785,6 +786,13 @@ def _numeric_anchor_failure(
         if missing <= percentages:
             return _AnchorIssue("table percentage unit requires semantic review", True)
         if not any(r.table and r.table.get("positioned") for r in resolutions):
+            # A spelled-out percentage is a candidate, not a literal numeric match.
+            written = {word for r in resolutions for word in re.findall(
+                r"(?<![\w-])((?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|point)"
+                r"\s+)?[a-z]+)\s+percent\b",
+                (r.quote or "").lower())}
+            if missing <= {f"{n}%" for n, word in enumerate(_SMALL_CARDINALS) if word in written}:
+                return _AnchorIssue("percentage notation requires semantic review", True)
             # A unit can mark a glued quantity even when the writer paraphrased
             # the preceding word. Bare digits still need a matching prefix.
             quoted = "\n".join(r.quote or "" for r in resolutions)

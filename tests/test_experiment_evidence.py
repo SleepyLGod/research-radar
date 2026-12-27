@@ -72,6 +72,12 @@ def test_numeric_anchor_accepts_literal_values_with_pdf_layout_noise(text: str, 
     ("text", "quote"),
     [
         ("The score was 23.8%.", "The score was 238%."),
+        ("The filter kept 3%.", "The filter kept two percent."),
+        ("Keeping 2% saved 98.4%.", "Keeping two percent saved 98.3%."),
+        ("The filter kept 2%.", "Two filters saved ten percent."),
+        ("The filter kept 2%.", "The filter kept twenty-two percent."),
+        ("The filter kept 2%.", "The filter kept twenty two percent."),
+        ("The filter kept 2%.", "The filter kept zero point two percent."),
         ("Precision rose by 38%.", "The method offers37% higher precision."),
         ("The gains were 4%–100%.", "The system achieves3%−100% higher accuracy."),
         ("Overhead fell 54–62×.", "Overhead fell 54–61×."),
@@ -101,6 +107,9 @@ def test_numeric_anchor_still_rejects_changed_values_and_percent_scale(
 
 @pytest.mark.parametrize(("text", "quote"), [
     ("The paper reports a 14.9 percentage-point regression.", "Regression: −14.9pp."),
+    ("Keeping 2% saved 98.3%.", "Keeping two percent saved 98.3%."),
+    ("The sample covers 5%.", "Five percent of the records were sampled."),
+    ("The filter kept 2%.", "At selectivity two percent, the join costs less."),
     ("Precision rose by 37%.", "The method offers37% higher precision."),
     ("Runtime improved 1.6×.", "Execution sped up by1 .6×."),
     ("The gains were 3%–100%.", "The system achieves3%−100% higher accuracy."),

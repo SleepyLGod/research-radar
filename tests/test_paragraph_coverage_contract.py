@@ -7,7 +7,7 @@ import pytest
 from publication_fixtures import Composer, candidates
 from review_fixtures import SchemaReviewer
 
-from research_radar.analysis.experimental_results import ExperimentalResult
+from research_radar.analysis.experimental_results import ExperimentalObservation, ExperimentalResult
 from research_radar.analysis.model_cache import CachedLLMProvider
 from research_radar.analysis.paper_reading import (
     ClaimUnit,
@@ -197,6 +197,69 @@ def test_review_includes_setup_and_complete_table(kind: str, binding: str) -> No
     if kind == "table":
         with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
             prose_scope(reading, {"experiment_interpretation": ["setup", "score"]})
+
+
+@pytest.mark.parametrize("status", ["supported", "needs_review"])
+def test_verified_caption_can_be_reviewed_without_an_unresolved_grid(status: str) -> None:
+    reading, _ = candidates()
+    url = reading.source_url
+    caption = "Table 1. Audio latency assumes one second per clip."
+    row = "Baseline 7 12"
+    units = [ClaimUnit("experiment", "fact", text, [EvidenceAnchor(url, text)], cid)
+             for cid, text in [("timing", caption), ("baseline", row)]]
+    artifact = Artifact(SourceCandidate("Paper", url, SourceType.PAPER, "offline"),
+                        caption + "\n" + row)
+    ids = ["timing", "baseline"]
+    table = ExperimentalResult("r1", "Latency?", [], "time", [], [], [], ids,
+        [u.evidence[0] for u in units], "table", "Table 1", 1, "unresolved")
+    reading = replace(reading, claim_units=units, experimental_results=[table],
+        evaluation_context=EvaluationContext(claim_references={
+            "data_construction": [], "available_inputs": [], "outcome_measurement": ids}),
+        reader_explanation=ReaderExplanation(core_thesis=[
+            ReaderExplanationParagraph("Audio latency is assumed.", ["timing"])]))
+    reviewed = review_publication_facts(reading_to_claims(reading), SchemaReviewer(),
+                                        model="offline", readings=[reading], artifacts=[artifact])
+    reviewer = CoverageReviewer(status, ["timing"] if status == "supported" else [])
+
+    def review() -> ModelReviewResult:
+        return model_review_publishable_claims(
+            reviewed.claims, reviewer, model="offline", readings=[reading], artifacts=[artifact],
+            analysis_claims=reviewed.claims, fact_review=reviewed, allow_partial_prose=True)
+
+    if status == "needs_review":
+        with pytest.raises(PublicationReviewError):
+            review()
+        assert len(reviewer.requests) == 1
+        return
+    final = review()
+    paragraph, = final.readings[0].reader_explanation.core_thesis
+    assert paragraph.supporting_claim_ids == ["timing"]
+    assert paragraph_is_public(paragraph, final.claims, source_url=url)
+    assert not final.readings[0].experimental_results
+
+    # Neither an unbound row nor a conflicting source is independent caption evidence.
+    catalog = {"experiment_interpretation": ids}
+    with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+        prose_scope(replace(reading, reader_explanation=ReaderExplanation(core_thesis=[
+            ReaderExplanationParagraph("Baseline takes 7 seconds.", ["baseline"])])), catalog)
+    for invalid in (
+        replace(table, binding_status="source_conflict"),
+        replace(table, observations=[ExperimentalObservation("Baseline", "7")]),
+        replace(table, evidence=[EvidenceAnchor(url, caption, location="another page")]),
+        replace(table, source_label="Table 2"),
+    ):
+        with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+            prose_scope(replace(reading, experimental_results=[invalid]), catalog)
+    with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+        prose_scope(reading, {"experiment_interpretation": ["baseline"]})
+    with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
+        prose_scope(replace(reading, evaluation_context=EvaluationContext(claim_references={
+            "available_inputs": ["baseline"], "outcome_measurement": ["timing"]})), catalog)
+    for quote in (caption + "\n" + row, caption + "\nSystem Price Time\nBase $10.35 242 min",
+                  "Table 1 shows the baseline is fastest."):
+        mixed = EvidenceAnchor(url, quote)
+        assert not replace(table, evidence=[mixed]).is_caption_only(
+            replace(units[0], evidence=[mixed]))
 
 
 def test_complete_comparison_can_supply_only_verified_missing_setup() -> None:
