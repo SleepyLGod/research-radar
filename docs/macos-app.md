@@ -287,12 +287,18 @@ the first paper's reading history. A listing alone is not a successful read.
 Failed downloads can be retried and new arXiv revisions remain eligible.
 Existing reports are not rewritten.
 
-**In development:** Daily research checks saved reports, including partial ones.
+**Since v1.0.3:** Daily research checks saved reports, including partial ones.
 A paper listed earlier can still get its first full read without being advertised as
 a new source. Among eligible numbered arXiv versions, the newest takes precedence.
 If a download exactly matches a previously read PDF or one already read in this run,
 it takes no reading slot and does not appear as a new source. Without a matching PDF,
 the normal eligibility checks apply.
+
+**Unreleased:** A paper can describe how to list results in its abstract without
+being classified as a resource list. List wording is checked in paper titles;
+survey wording still counts in abstracts. Relevance and ranking still determine
+which eligible papers get a reading. **Seen Before** means a source appeared
+earlier, not that it was read. Check **Library** for saved readings.
 
 The ledger reads existing report metadata on demand without models, searches, credentials, or
 delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of

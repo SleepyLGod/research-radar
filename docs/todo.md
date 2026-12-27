@@ -6,6 +6,27 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased · Daily selection and evidence review
+
+- [Daily reports](macos-app.md#papers-across-reports): check paper titles for
+  resource-list wording without treating a query example in the abstract as
+  a list. Chinese reports now label previously seen sources as historical,
+  not necessarily read. No change to stored history, retries or version selection.
+- [Evidence](reader-input-evidence.md#targeted-reader-and-verifier-instructions):
+  send equivalent written percentages for semantic review. Allow independently
+  verified caption facts to reach paragraph review without admitting an
+  unresolved table comparison.
+- **Replay:** two saved sets of 42 candidates each. Farsight went from
+  excluded to second in the first eligible ranking; the second set's roles
+  were unchanged. In the earlier live check, the Verifier confirmed the Join
+  result, but the Writer did not include it in the prose. The multimodal
+  timing caveat survived final review. All 37 approved paragraphs matched
+  on offline replay. The separate appendix gap remains unresolved.
+- **Offline checks:** 2,864 Python tests, the 456-test Swift suite and three
+  separately enabled integration checks passed. The isolated App retained
+  the report index across restart. Ruff, privacy scan and local signing checks
+  passed. The published download remains v1.0.4.
+
 ### [v1.0.4 · build 13](releases/v1.0.4.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)
 
 - **Input:** `topic-knowledge:16` maps each short fact ID to its text and excerpt

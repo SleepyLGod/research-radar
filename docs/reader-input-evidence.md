@@ -171,9 +171,14 @@ the original page exactly. A trailing spacing adjustment on an empty text run
 inside the figure must not split an identifier on the parent page. Spacing can
 help locate a number, not establish which model, metric or baseline it belongs to.
 
-**Unreleased:** A percent or multiplication sign can identify a quantity joined
+**v1.0.3:** A percent or multiplication sign can identify a quantity joined
 to the preceding word in PDF text. The claim need not repeat that word. A match
 only sends the value for semantic review; a changed number still fails.
+
+**Unreleased:** A small percentage written in words in a cited passage
+(for example, `two percent` for `2%`) can also go to the Verifier. This is
+not an approval or a conversion of the source text. It cannot account for
+a different percentage or another missing value in the same claim.
 
 The Reader must distinguish missing input from paper-wide absence, preserve experimental
 units/conditions and cite comparison headers plus both baseline and target rows. Supplied
@@ -186,10 +191,17 @@ candidate implementations is not the evaluation set. If a necessary condition
 is missing, the dependent finding is withheld. The final review assesses each
 paragraph as written; it does not salvage individual sentences from a rejected one.
 
-**Unreleased:** When a text-based result lacks a necessary condition, the comparison
+**v1.0.3:** When a text-based result lacks a necessary condition, the comparison
 stays out. A separate, approved method or limitation paragraph can survive if it
 explicitly covers its supporting facts and those facts are independent of the
 evaluation. This does not relax table checks or reinstate rejected paragraphs.
+
+**Unreleased:** An unresolved table with no bound observations need not
+block a separately verified statement from its caption, such as which
+latencies were assumed rather than measured. The source, location and quote
+must match. Missing prerequisites and conflicting evidence still block the
+claim. The paragraph needs its own final review; the caption cannot supply
+missing cells or authorize a comparison.
 
 The Verifier checks the entire assertion, including method/model, baseline, metric,
 conditions, aggregation and outcome stage where relevant. Table extraction labels do
