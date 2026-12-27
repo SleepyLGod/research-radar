@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
@@ -371,6 +374,40 @@ def test_python_projection_matches_shared_swift_fixture() -> None:
         },
     }
     assert knowledge_summary(snapshot) == expected["current"]
+
+
+def test_codex_character_limit_is_not_a_retryable_knowledge_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from research_radar.analysis.cli_providers import CodexCliProvider
+
+    job, config = setup_request(tmp_path)
+    provider = CodexCliProvider(name="codex", command=shlex.quote(sys.executable))
+    route = TaskModelRoute(provider, "offline-model", "codex")
+    monkeypatch.setattr(handlers, "resolve_task_route", lambda *args, **kwargs: route)
+
+    def rejected(command: list[str], **kwargs: object) -> None:
+        raise subprocess.CalledProcessError(
+            1, command, stderr=f"PRIVATE_DIAGNOSTIC\n{kwargs['input']}\n"
+            'Request rejected (code -32602), data: {"input_error_code":"input_too_large",'
+            '"max_chars":1048576,"actual_chars":1093145}\n',
+        )
+
+    monkeypatch.setattr(subprocess, "run", rejected)
+    deps = replace(BridgeDependencies.testing(), config_loader=lambda *_: config,
+                   organize_topic=handlers.handle_organize_topic)
+    assert run_bridge(request_path=job / "request.json", events_path=job / "events.jsonl",
+                      result_path=job / "result.json", error_path=job / "error.json",
+                      dependencies=deps, establish_session=False, watch_parent=False) == 1
+    failure = json.loads((job / "error.json").read_text())
+    events = (job / "events.jsonl").read_text()
+    terminal = json.loads(events.splitlines()[-1])["error"]
+    assert failure["code"] == terminal["code"] == "cli_input_limit"
+    assert failure["stage"] == "knowledge" and not failure["retryable"]
+    assert "1093145" in failure["message"] and "1048576" in failure["message"]
+    assert "PRIVATE_DIAGNOSTIC" not in events + failure["message"]
+    assert "We select memories." not in events + failure["message"]
+    assert not list(config.workspace_root.glob("knowledge/**/*.json"))
 
 
 def test_full_bridge_success_can_be_read_again_without_a_model_call(

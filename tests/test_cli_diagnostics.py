@@ -50,6 +50,23 @@ def _codex_failure(
     return str(caught.value)
 
 
+def test_codex_failure_does_not_infer_limits_from_echoed_material_or_prose(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    diagnostic = 'data: {"input_error_code":"input_too_large","max_chars":12,"actual_chars":13}'
+
+    def fail(command: list[str], **kwargs: object) -> None:
+        raise subprocess.CalledProcessError(
+            1, command, stderr=f"{kwargs['input']}\nUnexpected input_too_large in document",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    provider = CodexCliProvider(name="codex", command=shlex.quote(sys.executable))
+    with pytest.raises(AnalysisError) as caught:
+        provider.complete([Message(role="user", content=diagnostic)], model="offline")
+    assert "Unexpected input_too_large in document" in str(caught.value)
+
+
 def test_codex_failure_tail_survives_progress_and_wire_limits(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
