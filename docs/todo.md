@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased · Topic synthesis and Codex input limits
+### [v1.0.4 · build 13](releases/v1.0.4.md) · Feature freeze, not published
 
 - **Input:** `topic-knowledge:16` maps each short fact ID to its text and excerpt
   IDs instead of repeating field names for every fact. Topic synthesis and
@@ -21,6 +21,15 @@ describe their own revisions, not today's backlog.
   matched. Both saved responses (735 and 955 citations) resolved to their original
   references. This checks attribution, not whether the conclusions follow.
   A larger collection can still exceed the CLI limit.
+- **Build 13:** 2,848 Python tests plus three opt-in frozen-engine tests and
+  37 targeted Swift tests passed. The mounted DMG matched staging. The signed
+  production engine passed offline preflight and both tokenizer checks. An
+  isolated App copy with a test engine ran one scheduled brief and preserved
+  its index across restart without repeating simulated delivery.
+- **Distribution:** same local signing certificate as v1.0.3, no Apple
+  notarization. Local Gatekeeper assessment rejected the mounted App. See
+  [verification limits](releases/v1.0.4.md#verification-limits). Public
+  downloads still point to v1.0.3.
 
 ### [v1.0.3 · build 12](releases/v1.0.3.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)
 

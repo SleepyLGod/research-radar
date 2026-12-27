@@ -5,17 +5,17 @@
 ResearchRadar App 把搜索论文、阅读全文、核验证据和阅读报告放进 macOS 菜单栏。
 第一次使用先做一件事：**生成一份本地报告。微信、邮件和定时任务稍后再配。**
 
-**[v1.0.2 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.2)**
+**[v1.0.3 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)**
 适用于 **macOS 26、Apple Silicon（arm64）**。**仅本地签名，未经 Apple 公证。本机 Gatekeeper 评估结果为拒绝。**
-macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.2.md)。
+macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.3.md)。
 
 ## 1. 打开 App
 
-1. [下载 v1.0.2 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/ResearchRadar-v1.0.2-macos26-arm64.dmg)。
-   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.2/SHA256SUMS)，
-   [发布说明](releases/v1.0.2.md)也记录了预期校验值。
+1. [下载 v1.0.3 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/ResearchRadar-v1.0.3-macos26-arm64.dmg)。
+   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/SHA256SUMS)，
+   [发布说明](releases/v1.0.3.md)也记录了预期校验值。
 2. 打开 DMG，把 `ResearchRadar.app` 复制到选定位置，例如「应用程序」。打开镜像不会自动替换已有 App；
-   升级前先退出旧版，备份 App 和工作区。v1.0.2 与 v1.0.1 等旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
+   升级前先退出旧版，备份 App 和工作区。新旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
    回退时请恢复升级前的备份。部分日报发信中断时，请先核对收件箱再决定是否重发。
 3. 打开复制出的 App，在顶栏找图标。若 macOS 拦截，请先核对来源并让维护者检查签名；
    不要关闭 Gatekeeper 或移除隔离属性来绕过。
@@ -239,7 +239,7 @@ App 无法独立核实代理最终连接的 IP。代理出错时不会自动改�
 两种操作都可能产生费用。App 会一次发送所选范围内全部符合条件的事实和引句，包括来自本地 PDF
 或部分完成报告的材料。不会重新搜索、精读或投递，也不会按本地估算截断输入。
 
-**未发布**：如果提示超出 Codex CLI 字符上限，换用上下文更大的模型也无法提高这一上限。
+**v1.0.4**：如果提示超出 Codex CLI 字符上限，换用上下文更大的模型也无法提高这一上限。
 需要缩小研究范围时，可以选几篇论文做「定向研究」，不会覆盖全主题综述。
 
 已有综述时，打开「论文」即可阅读当时的研究问题、综合判断和待验证问题。
