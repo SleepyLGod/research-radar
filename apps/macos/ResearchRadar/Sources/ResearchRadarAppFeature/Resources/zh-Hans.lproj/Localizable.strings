@@ -609,6 +609,7 @@
 "setting.reader_budget_help" = "内置模型已有预设，保存的值优先。估算仅用于统计和安排核验批次。未填写或预计超出容量都不会阻止研究，也不会截短原文。";
 "setting.budget_preset" = "使用内置预设";
 "setting.restore_budget" = "恢复内置预设";
+"error.cli_input_limit" = "请求超出 Codex CLI 的字符上限。换用上下文更大的模型也不会提高此上限。";
 "error.context_limit" = "模型服务拒绝了请求：内容超出上下文容量。请换用上下文容量更大的模型。";
 "error.reader_input_incomplete" = "未能提取可读正文，请检查原文。";
 "error.reader_context_unknown" = "旧版因未设置模型容量而停止。当前版本无需手动设置即可重试。";

@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 from research_radar.analysis.providers import Message, ModelResponse
-from research_radar.exceptions import AnalysisError
+from research_radar.exceptions import AnalysisError, ProviderTransportError
 from research_radar.security.redaction import redact_text
 
 _MAX_COMMAND_ERROR_CHARS = 500
@@ -266,7 +266,7 @@ def _run_command(
             message += " " + _codex_progress(exc.stdout)
         raise AnalysisError(redact_text(message)) from None
     except subprocess.CalledProcessError as exc:
-        raise AnalysisError(_command_error_message(provider_name, exc, prompt=prompt)) from None
+        raise _command_error(provider_name, exc, prompt=prompt) from None
 
 
 def _codex_progress(output: str | bytes | None) -> str:
@@ -291,9 +291,31 @@ def _codex_progress(output: str | bytes | None) -> str:
     return "Codex events: " + (", ".join(f"{k}={v}" for k, v in counts.items()) or "none observed")
 
 
-def _command_error_message(
+def _codex_input_limit(stderr: str) -> ProviderTransportError | None:
+    """Use the CLI's reported character limit, not a model token estimate."""
+    for line in stderr.split("\n"):
+        _, marker, payload = line.rpartition("data: ")
+        if not marker:
+            continue
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict) or data.get("input_error_code") != "input_too_large":
+            continue
+        actual, limit = data.get("actual_chars"), data.get("max_chars")
+        if type(actual) is int and type(limit) is int and actual > limit > 0:
+            return ProviderTransportError(
+                f"Codex CLI input exceeds the character limit ({actual} > {limit}).",
+                {"provider_error_kind": "cli_input_limit", "retryable": False,
+                 "actual_chars": actual, "max_chars": limit},
+            )
+    return None
+
+
+def _command_error(
     provider_name: str, error: subprocess.CalledProcessError, *, prompt: str | None,
-) -> str:
+) -> AnalysisError:
     """Keep redacted exit diagnostics useful under downstream prefix limits."""
     header = f"{redact_text(provider_name)[:80]} command failed (exit {error.returncode})"
     echoed = prompt.replace("\r\n", "\n").strip() if prompt else None
@@ -302,6 +324,8 @@ def _command_error_message(
         cleaned = (output or "").replace("\r\n", "\n")
         if echoed:
             cleaned = cleaned.replace(echoed, "[input omitted]")
+            if name == "stderr" and (limit := _codex_input_limit(cleaned)):
+                return limit
             # Wrappers can redirect JSONL to either stream alongside plain errors.
             lines = cleaned.split("\n")
             plain = [line for line in lines if not line.lstrip().startswith("{")]
@@ -311,7 +335,7 @@ def _command_error_message(
         if cleaned:
             streams.append((name, cleaned))
     if not streams:
-        return header
+        return AnalysisError(header)
     budget = (
         _MAX_COMMAND_ERROR_CHARS - len(header) - sum(len(name) + 3 for name, _ in streams)
     ) // len(streams)
@@ -323,4 +347,4 @@ def _command_error_message(
             tail = budget - head - len(marker)
             output = output[:head] + marker + output[-tail:]
         parts.append(f"\n{name}: {output}")
-    return "".join(parts)
+    return AnalysisError("".join(parts))

@@ -609,6 +609,7 @@
 "setting.reader_budget_help" = "Saved values override built-in presets. Estimates guide review batching only. Missing or exceeded estimates never block research or shorten the source.";
 "setting.budget_preset" = "Using built-in preset";
 "setting.restore_budget" = "Restore built-in preset";
+"error.cli_input_limit" = "The request exceeds the Codex CLI character limit. A larger model context window won’t change this limit.";
 "error.context_limit" = "The provider rejected this request because it exceeded the context window. Choose a model with a larger context window.";
 "error.reader_input_incomplete" = "No readable text was extracted. Check the source document.";
 "error.reader_context_unknown" = "An earlier version stopped because model capacity was not set. You can now retry without setting it.";
