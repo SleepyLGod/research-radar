@@ -229,6 +229,13 @@ and `--web-search disabled`. ResearchRadar runs in a temporary directory and rea
 final answer from the last-message file. Timeout diagnostics count known events without
 recording their payloads. A silent interval alone does not end the call.
 
+**Unreleased:** A structured Codex CLI `input_too_large` rejection with valid
+`actual_chars` and `max_chars` counts maps to `cli_input_limit`. The diagnostic
+reports the counts, not the prompt or raw command output. The limit comes from
+the CLI, not a hard-coded threshold or a token estimate. A provider rejection
+for exceeding the model's context window remains `context_limit`. Neither is
+automatically retried.
+
 `reasoning_effort` accepts `medium`, `high`, or `xhigh`. To use a different effort for a
 specific route, define another named `codex_cli` provider instance and route that task to it.
 
