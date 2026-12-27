@@ -115,7 +115,7 @@ class OfflineModel:
                                     "name": "Mechanism",
                                     "value": "Memory selection",
                                     "basis": "source_statement",
-                                    "ref_ids": [r["ref_id"] for r in paper["references"]],
+                                    "ref_ids": list(paper["references"]),
                                 }
                             ],
                         }
@@ -296,7 +296,7 @@ def test_saved_relation_read_reaches_wire_without_secret_or_provider_access(
                 "source": a["paper_key"], "target": b["paper_key"],
                 "kind": kind, "basis": "synthesis",
                 "reason": "离线关系验收样例，不是模型研究结论。 " + kind,
-                "ref_ids": [r["ref_id"] for p in (a, b) for r in p["references"]],
+                "ref_ids": [*a["references"], *b["references"]],
             } for kind in (
                 "shared_problem", "related_mechanism", "different_assumption", "shared_evaluation"
             )]
