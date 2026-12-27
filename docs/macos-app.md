@@ -6,16 +6,16 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v1.0.3](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)**
+**[v1.0.4](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. The local Gatekeeper assessment rejected the App.** macOS
-may block it. See the [release notes](releases/v1.0.3.md) for verification limits.
+may block it. See the [release notes](releases/v1.0.4.md) for verification limits.
 
 ## 1. Open the App
 
-1. [Download the v1.0.3 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/ResearchRadar-v1.0.3-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/SHA256SUMS);
-   the [release notes](releases/v1.0.3.md) record the expected hash.
+1. [Download the v1.0.4 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/ResearchRadar-v1.0.4-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/SHA256SUMS);
+   the [release notes](releases/v1.0.4.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
    do not run two copies together, as these versions share the `ResearchRadar-Dev` data folder.

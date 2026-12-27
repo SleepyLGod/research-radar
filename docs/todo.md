@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### [v1.0.4 · build 13](releases/v1.0.4.md) · Feature freeze, not published
+### [v1.0.4 · build 13](releases/v1.0.4.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)
 
 - **Input:** `topic-knowledge:16` maps each short fact ID to its text and excerpt
   IDs instead of repeating field names for every fact. Topic synthesis and
@@ -28,8 +28,8 @@ describe their own revisions, not today's backlog.
   its index across restart without repeating simulated delivery.
 - **Distribution:** same local signing certificate as v1.0.3, no Apple
   notarization. Local Gatekeeper assessment rejected the mounted App. See
-  [verification limits](releases/v1.0.4.md#verification-limits). Public
-  downloads still point to v1.0.3.
+  [verification limits](releases/v1.0.4.md#verification-limits). The public DMG
+  and SHA256SUMS matched the local files byte for byte after download.
 
 ### [v1.0.3 · build 12](releases/v1.0.3.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)
 

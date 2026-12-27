@@ -11,13 +11,13 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="A radar finds papers, a passage points to a table row, and related papers branch out from the page.">
 </p>
 
-**[Download v1.0.3](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v1.0.3.md)
+**[Download v1.0.4](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)** · Apple Silicon, macOS 26 · [Release and upgrade notes](docs/releases/v1.0.4.md)
 
 **Locally signed, not notarized by Apple.** The local Gatekeeper assessment
-rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.3.md#verification-limits).
+rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.4.md#verification-limits).
 Quit older copies and back up your App and workspace before upgrading.
 
-**[v1.0.4 · build 13 · not yet released](docs/releases/v1.0.4.md)**
+**[v1.0.4 · build 13](docs/releases/v1.0.4.md)**
 Topic synthesis and focused studies send shorter requests without dropping
 facts or passages. If Codex CLI rejects a request for too many characters,
 the App now distinguishes that limit from the model’s context window.
@@ -75,7 +75,7 @@ lets you inspect a model’s interpretation; it does not independently verify it
 
 | Entry point | What you need |
 | --- | --- |
-| [Download macOS v1.0.3](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/ResearchRadar-v1.0.3-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v1.0.3.md). |
+| [Download macOS v1.0.4](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/ResearchRadar-v1.0.4-macos26-arm64.dmg) | Apple Silicon, macOS 26. Includes Python. Locally signed, not notarized. Read the [installation notes](docs/macos-app.md) and [checksum](docs/releases/v1.0.4.md). |
 | [Build from source](docs/macos-app.md#build-from-source) | Use this checkout for the workspace shown above. |
 | [CLI setup](docs/usage.md#setup) | Git, Python 3.12+ and `uv`. The CLI and App have separate settings. |
 

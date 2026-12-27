@@ -5,15 +5,15 @@
 ResearchRadar App 把搜索论文、阅读全文、核验证据和阅读报告放进 macOS 菜单栏。
 第一次使用先做一件事：**生成一份本地报告。微信、邮件和定时任务稍后再配。**
 
-**[v1.0.3 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.3)**
+**[v1.0.4 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)**
 适用于 **macOS 26、Apple Silicon（arm64）**。**仅本地签名，未经 Apple 公证。本机 Gatekeeper 评估结果为拒绝。**
-macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.3.md)。
+macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.4.md)。
 
 ## 1. 打开 App
 
-1. [下载 v1.0.3 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/ResearchRadar-v1.0.3-macos26-arm64.dmg)。
-   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.3/SHA256SUMS)，
-   [发布说明](releases/v1.0.3.md)也记录了预期校验值。
+1. [下载 v1.0.4 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/ResearchRadar-v1.0.4-macos26-arm64.dmg)。
+   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/SHA256SUMS)，
+   [发布说明](releases/v1.0.4.md)也记录了预期校验值。
 2. 打开 DMG，把 `ResearchRadar.app` 复制到选定位置，例如「应用程序」。打开镜像不会自动替换已有 App；
    升级前先退出旧版，备份 App 和工作区。新旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
    回退时请恢复升级前的备份。部分日报发信中断时，请先核对收件箱再决定是否重发。
