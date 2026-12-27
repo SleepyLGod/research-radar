@@ -23,6 +23,19 @@ def numeric_row(line: str) -> tuple[str, list[str]] | None:
     return label, re.findall(_CELL, cells)
 
 
+def is_table_caption(text: str, label: str) -> bool:
+    """Identify a cited caption without accepting a combined caption and grid."""
+    lines = text.strip().splitlines()
+    captions = [line.strip().casefold() for line in lines if _CAPTION.match(line.strip())]
+    if len(captions) != 1 or not captions[0].startswith((label.casefold() + ".",
+                                                       label.casefold() + ":")):
+        return False
+    # Rows containing units need not parse as numeric rows. A wrapped caption
+    # must end in prose, not an unterminated grid or a fragment of the next block.
+    return (not any(numeric_row(line) for line in lines)
+            and (len(lines) == 1 or lines[-1].endswith((".", "?", "!"))))
+
+
 def table_source_context(
     text: str, start: int, end: int, *, limit: int = 1200,
 ) -> dict[str, object] | None:

@@ -145,6 +145,11 @@ def prose_scope(
             if result.source_kind == "table":
                 # A shared metric alone does not select every comparison using it.
                 findings = {cid for cid in findings if uses[cid] == 1}
+                if missing <= outcomes:
+                    # Keep the verified statement, not the unbound comparison.
+                    bound.update(u.claim_id for u in reading.claim_units
+                                 if u.claim_id in findings and u.claim_id in approved
+                                 and result.is_caption_only(u))
             if not findings or result.binding_status != "text_bound":
                 continue
             # Offer the full table comparison for review. Only the verifier
