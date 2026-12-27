@@ -118,9 +118,9 @@ class ReplayProvider:
         assert self.request is None, "One operation must not add another model stage"
         self.request = json.loads(messages[1].content)
         aliases = {
-            original: ref["ref_id"]
+            original: alias
             for p in self.request["papers"]
-            for original, ref in zip(self.papers[p["paper_key"]], p["references"], strict=True)
+            for original, alias in zip(self.papers[p["paper_key"]], p["references"], strict=True)
         }
         return ModelResponse(json.dumps(remap(self.response, aliases), ensure_ascii=False), model)
 

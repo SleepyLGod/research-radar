@@ -116,7 +116,7 @@ def organization(papers: list[dict]) -> dict:
 
 def request_papers(messages: list[Message]) -> list[dict]:
     return [
-        {"paper_key": p["paper_key"], "ref_ids": [r["ref_id"] for r in p["references"]]}
+        {"paper_key": p["paper_key"], "ref_ids": list(p["references"])}
         for p in json.loads(messages[1].content)["papers"]
     ]
 
@@ -673,23 +673,26 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
     provider = OfflineProvider()
     result = run(tmp_path, [first, second], provider)
     request = json.loads(provider.messages[1].content)
-    by_version = {p["version"]: p["references"] for p in request["papers"]}
+    by_version = {
+        p["version"]: [ids for _, ids in p["references"].values()] for p in request["papers"]
+    }
     a, b = by_version["v1"]
     c, = by_version["v2"]
     assert sum(len(p["excerpts"]) for p in request["papers"]) == 3
-    assert a["excerpt_ids"][0] == b["excerpt_ids"][1] != c["excerpt_ids"][0]
+    assert a[0] == b[1] != c[0]
     saved = {r["ref_id"]: r for r in result.snapshot["inputs"]["references"]}
     restored_papers = result.snapshot["organization"]["papers"]
     for paper, restored in zip(request["papers"], restored_papers, strict=True):
         ids = restored["keywords"][0]["ref_ids"]
-        for ref, full_id in zip(paper["references"], ids, strict=True):
+        for alias, full_id in zip(paper["references"], ids, strict=True):
+            text, excerpt_ids = paper["references"][alias]
             original = saved.pop(full_id)
-            assert len(ref["ref_id"]) < len(full_id)
+            assert len(alias) < len(full_id)
             assert full_id not in provider.messages[1].content
             assert paper["paper_key"] == original["paper_key"]
-            assert ref["text"] == original["text"]
+            assert text == original["text"]
             passages = []
-            for key in ref["excerpt_ids"]:
+            for key in excerpt_ids:
                 passage = paper["excerpts"][key].copy()
                 if "source_url" not in passage:
                     passage["source_url"], = paper["source_urls"]
@@ -706,7 +709,8 @@ def test_large_request_is_measured_and_sent_whole_even_over_estimate(tmp_path: P
     provider.reader_contexts = {"offline-model": ReaderContextBudget(4096, 512, 128)}
     result = run(tmp_path, [item], provider)
     assert provider.calls == 1
-    assert json.loads(provider.messages[1].content)["papers"][0]["references"][0]["text"] == text
+    refs = json.loads(provider.messages[1].content)["papers"][0]["references"]
+    assert refs == {"r1": [text, ["e1"]]}
     estimate = result.snapshot["inference_settings"]["input"]
     assert estimate["status"] == "exceeds_estimate"
     assert estimate["input_tokens_estimate"] > 0

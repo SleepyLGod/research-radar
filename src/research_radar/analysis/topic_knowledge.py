@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:15"
+PROMPT_VERSION = "topic-knowledge:16"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -74,6 +74,7 @@ Write for a colleague who hasn't read the papers.
 Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
 
 Evidence selection:
+- references maps each ref_id to [text, excerpt_ids].
 - Read each fact with its paper's excerpts via excerpt_ids. A passage without source_url
   uses the paper's sole URL. Copy the fact's ref_id exactly, not the excerpt IDs.
 - Cite supplied ref_ids for each factual clause, including the premises of open questions.
@@ -147,7 +148,7 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
             "title": paper["title"],
             "source_urls": paper["source_urls"],
             **({"limitations": paper["limitations"]} if "limitations" in paper else {}),
-            "references": [],
+            "references": {},
             "excerpts": {},
         }
         for paper in materials.papers
@@ -165,9 +166,7 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
                     del passage["source_url"]
                 paper["excerpts"][ids[key]] = passage
             excerpt_ids.append(ids[key])
-        paper["references"].append(
-            {"ref_id": alias, "text": ref["text"], "excerpt_ids": excerpt_ids}
-        )
+        paper["references"][alias] = [ref["text"], excerpt_ids]
     return {"papers": list(papers.values())}
 
 
