@@ -24,9 +24,9 @@ LIST_TERMS = {
     "list",
     "lists",
     "resources",
-    "survey",
-    "surveys",
 }
+
+SURVEY_TERMS = {"survey", "surveys"}
 
 BENCHMARK_TERMS = {
     "benchmark",
@@ -50,13 +50,15 @@ IMPLEMENTATION_TERMS = {
 def classify_source_role(candidate: SourceCandidate) -> SourceCandidate:
     """Attach source-role metadata used for deep-reading priority."""
 
-    text = _normalized_text(candidate)
-    tokens = set(_tokens(text))
+    title = _tokens(candidate.title)
+    tokens = title | _tokens(candidate.summary or "") | _tokens(candidate.source_name)
+    # An abstract can describe a list operation without the paper being a list.
+    list_signals = title if candidate.source_type == SourceType.PAPER else tokens
 
-    if tokens & LIST_TERMS:
+    if tokens & SURVEY_TERMS or list_signals & LIST_TERMS:
         role = "survey_or_list"
         priority = SURVEY_OR_LIST_PRIORITY
-        reason = "resource-list wording"
+        reason = "survey or resource-list wording"
     elif candidate.source_type == SourceType.PAPER and tokens & BENCHMARK_TERMS:
         role = "benchmark_paper"
         priority = BENCHMARK_PAPER_PRIORITY
@@ -99,16 +101,5 @@ def classify_source_role(candidate: SourceCandidate) -> SourceCandidate:
     )
 
 
-def _normalized_text(candidate: SourceCandidate) -> str:
-    return " ".join(
-        [
-            candidate.title.lower(),
-            (candidate.summary or "").lower(),
-            candidate.source_name.lower(),
-            candidate.source_type.value.lower(),
-        ]
-    )
-
-
-def _tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text)
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))

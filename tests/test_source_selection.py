@@ -15,6 +15,32 @@ from research_radar.discovery.wide_scan import build_source_selection_report
 from research_radar.models import SourceCandidate, SourceType
 
 
+def test_research_brief_distinguishes_query_examples_from_resource_lists() -> None:
+    paper = _candidate(
+        "Query Processing over Dialogues",
+        SourceType.PAPER,
+        "Users can ask the engine to list distinct outcomes across a collection of dialogues.",
+        relevance=0.8,
+    )
+    resource_list = _candidate(
+        "A Curated List of Query Engines",
+        SourceType.PAPER,
+        "We compare existing query engines.",
+        relevance=0.9,
+    )
+    survey = _candidate(
+        "Query Processing: A Review",
+        SourceType.PAPER,
+        "This survey compares existing query engines.",
+        relevance=0.9,
+    )
+
+    assert paper.metadata["source_role"]["role"] == "primary_paper"
+    assert ranked_deep_candidates(
+        [survey, resource_list, paper], source_intent=RESEARCH_BRIEF,
+    ) == [paper]
+
+
 def test_research_brief_selects_paper_over_comparable_repo() -> None:
     paper = _candidate(
         "Careful Agent Memory Paper",

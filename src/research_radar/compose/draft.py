@@ -298,7 +298,7 @@ def _long_form_labels(language: str) -> dict[str, str]:
             "summary": "今日摘要",
             "deep_reads": "今日精读",
             "other_sources": "其他新增 / 更新来源",
-            "seen_before": "已读过的相关来源",
+            "seen_before": "历史相关来源",
             "evidence_notes": "参考资料",
             "no_deep_reads": "今天没有新论文进入精读。",
             "no_other_sources": "没有其他新增或更新来源通过报告门槛。",
