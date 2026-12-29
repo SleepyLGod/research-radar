@@ -16,7 +16,7 @@ from research_radar.analysis.source_references import (
 )
 from research_radar.evidence.pdf_tables import table_context_for_match
 from research_radar.evidence.quotes import QuoteMatch, find_quote
-from research_radar.evidence.tables import is_table_caption
+from research_radar.evidence.tables import TABLE_NUMBER, is_table_caption
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Artifact, Claim, EvidenceAnchor, dataclass_to_dict
 
@@ -49,6 +49,11 @@ class ExperimentalResult:
     source_label: str
     physical_page: int | None
     binding_status: str
+
+    @property
+    def table_labels(self) -> list[str]:
+        """Return the table numbers explicitly named by this result."""
+        return [f"Table {n}" for n in re.findall(TABLE_NUMBER, self.source_label)]
 
     @property
     def allows_independent_outcomes(self) -> bool:
@@ -191,7 +196,7 @@ def _source_evidence(
     """Expose unchanged spans and cells; anchor indexes address result.evidence, not row order."""
     spans = []
     selections: dict[tuple[str, str], dict] = {}
-    labels = re.findall(r"\bTable \d+\b", result.source_label)
+    labels = result.table_labels
     context = " ".join(f"{label}:" for label in labels)
     for anchor_index, anchor in enumerate(result.evidence):
         if anchor.source_url != artifact.source.url:

@@ -90,6 +90,16 @@ class ModelReviewResult:
     omitted_sections: dict[str, list[str]] = field(default_factory=dict)
     missing_coverage: dict[str, list[str]] = field(default_factory=dict)
     unconfirmed_results: dict[str, set[str]] = field(default_factory=dict)
+    table_facts: dict[tuple[str, str], set[str]] = field(default_factory=dict)
+
+    def with_table_evidence(self, reading: PaperReading, available: set[str]) -> PaperReading:
+        """Restore original columns for verification only, never as publishable results."""
+        url = reading.source_url
+        present = {r.result_id for r in reading.experimental_results}
+        extra = [r for source in self.readings if source.source_url == url
+                 for r in source.experimental_results if r.result_id not in present
+                 and not available.isdisjoint(self.table_facts.get((url, r.result_id), ()))]
+        return replace(reading, experimental_results=[*reading.experimental_results, *extra])
 
     def fact_receipt(self, provider: LLMProvider, model: str) -> dict | None:
         """Only same-route structured fact receipts can supply prior decisions."""
@@ -131,12 +141,46 @@ def _fact_binding(claim: Claim) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _with_fact_receipt(claim: Claim, provider: LLMProvider, model: str) -> Claim:
+    """Bind an explicit verifier decision to the exact fact and evidence it reviewed."""
+    decision = claim.metadata.get("model_review", {})
+    if "requested_status" not in decision:
+        return claim
+    return replace(claim, metadata={**claim.metadata, "fact_review": {
+        **decision, "binding_sha256": _fact_binding(claim),
+        "provider": provider.name, "model": model,
+    }})
+
+
 def fact_is_reviewed(claim: Claim) -> bool:
     """Require an explicit factual decision for this exact text and source evidence."""
     decision = claim.metadata.get("fact_review", {})
     return (claim.is_publishable() and decision.get("status") == "supported"
             and decision.get("requested_status") == "supported"
             and decision.get("binding_sha256") == _fact_binding(claim))
+
+
+def _confirmed_table_facts(feedback: dict) -> dict[tuple[str, str], set[str]]:
+    """Match actual citations, not just membership in a proposed comparison."""
+    audit = feedback.get("structured_review", {})
+    selected = audit.get("selected_evidence", {})
+    columns = {}
+    for decision in feedback.get("comparison_decisions", []):
+        key = decision["target_id"]
+        if decision["status"] != "supported" or key not in selected:
+            continue
+        unit, = audit["targets"][key]["direct_evidence"].values()
+        if unit["metric_binding"] == "exact":
+            for ref in selected[key]:
+                columns[ref] = (decision["source_url"], decision["result_id"])
+    facts: dict[tuple[str, str], set[str]] = {}
+    for key, target in audit.get("targets", {}).items():
+        if target["kind"] != "fact":
+            continue
+        for ref in selected.get(key, ()):
+            if ref in columns:
+                facts.setdefault(columns[ref], set()).add(target["claim_id"])
+    return facts
 
 
 def review_publication_facts(
@@ -171,17 +215,15 @@ def review_publication_facts(
         for before, c in zip(claims, result.claims, strict=True) if before.is_publishable()
     ):
         raise AnalysisError("Publication fact review returned incomplete or invalid decisions.")
-    reviewed = [replace(c, metadata={**c.metadata, "fact_review": {
-        **c.metadata["model_review"], "binding_sha256": _fact_binding(c),
-        "provider": provider.name, "model": model,
-    }}) if (before.is_publishable()
-            and "requested_status" in c.metadata.get("model_review", {})) else c
+    reviewed = [_with_fact_receipt(c, provider, model) if before.is_publishable() else c
         for before, c in zip(claims, result.claims, strict=True)]
+    feedback = _parse_payload(result.raw_feedback or "")
+    approved = [c for c in reviewed if fact_is_reviewed(c)]
     return replace(result, claims=reviewed,
+        table_facts=_confirmed_table_facts(feedback) if structured and feedback else {},
         source_hashes=review_source_hashes(artifacts),
-        readings=[replace(r, method_flow=
-        apply_method_decisions(r.method_flow, [c for c in reviewed if fact_is_reviewed(c)],
-            _parse_payload(result.raw_feedback or ""), source_url=r.source_url)) for r in readings])
+        readings=[replace(r, method_flow=apply_method_decisions(
+            r.method_flow, approved, feedback, source_url=r.source_url)) for r in readings])
 
 
 def reviewed_analysis_claims(original: list[Claim], reviewed: list[Claim]) -> list[Claim]:
@@ -325,6 +367,7 @@ def model_review(
     previous_review: dict | None = None,
     reviewed_facts: set[tuple[str, str]] | None = None,
     setup_facts: set[tuple[str, str]] | None = None,
+    outcome_facts: set[tuple[str, str]] | None = None,
     source_packets: dict[str, PaperReadingPacket] | None = None,
 ) -> tuple[list[Claim], list[ReviewFinding], str, list[VerificationAction]]:
     """Run a model review pass and apply structured claim decisions."""
@@ -338,7 +381,8 @@ def model_review(
         # With a reusable receipt, preserve the original fact targets for exact matching.
         contract = build_review_targets(claims, reading_context, method_sources=method_sources,
             recheck_facts=previous_review is None,
-            source_claims=source_claims, reviewed_facts=reviewed_facts, setup_facts=setup_facts)
+            source_claims=source_claims, reviewed_facts=reviewed_facts,
+            setup_facts=setup_facts, outcome_facts=outcome_facts)
         reused = contract.reuse_supported(previous_review) if previous_review is not None else {}
         pending = contract.select(contract.targets.keys() - reused.keys())
         batches = (_plan_review_batches(pending, reading_context, provider, model=model,
@@ -470,6 +514,10 @@ def model_review_publishable_claims(
                               withheld=withheld.get(r.source_url)) for r in drafts]
         binding_readings = [replace(original, reader_explanation=r.reader_explanation)
                             for original, (r, _) in zip(drafts, scoped, strict=True)]
+        if fact_review and fact_review.table_facts:
+            binding_readings = [fact_review.with_table_evidence(
+                r, set(required_coverage[r.source_url].get("experiment_interpretation", ())))
+                for r in binding_readings]
         readings = [r for r, _ in scoped]
         required_coverage = {r.source_url: coverage for r, coverage in scoped}
         if any(withheld.values()) and all(r.reader_explanation == ReaderExplanation()
@@ -510,10 +558,17 @@ def model_review_publishable_claims(
         reviewed_facts=reviewed_facts,
         setup_facts={(r.source_url, cid) for r in readings or [] for cid in exclusive_roles(r)[0]}
             if require_fact_receipts else None,
+        outcome_facts={(r.source_url, cid) for r in readings or [] for cid in exclusive_roles(r)[1]}
+            if require_fact_receipts else None,
     )
     reviewed = list(claims)
-    for subset_index, original_index in enumerate(review_indexes):
-        reviewed[original_index] = reviewed_subset[subset_index]
+    for original_index, claim in zip(review_indexes, reviewed_subset, strict=True):
+        # English reports review facts and prose together, without a separate fact pass.
+        if final_review and not require_fact_receipts and all(
+            anchor.source_url in source_urls for anchor in claim.evidence
+        ):
+            claim = _with_fact_receipt(claim, provider, model)
+        reviewed[original_index] = claim
     feedback = _parse_payload(raw_feedback)
     unconfirmed: dict[str, set[str]] = {}
     if getattr(provider, "supports_response_schema", False):

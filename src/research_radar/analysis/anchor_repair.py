@@ -712,12 +712,28 @@ def _positioned_cells(positioned: dict) -> list[tuple[dict, set[str]]]:
         if cell["cell_id"] not in selected:
             continue
         numbers = set(_numbers(cell["value"]))
-        percent = caption_percent or any(map(_declares_percent, cell["column_headers"]))
+        percent = caption_percent or any(map(
+            _declares_percent, cell["row_headers"] + cell["column_headers"]))
         if (table["complete_grid"] and percent and cell["value"] in numbers
                 and not cell["value"].endswith("%")):
             numbers.add(cell["value"] + "%")
         cells.append((cell, numbers))
     return cells
+
+
+def table_binds_measurements(claim: Claim, cells: list[dict]) -> bool:
+    """Locate numbers only in this assertion's bound observations, not neighboring rows."""
+    values = _table_values(claim.text)
+    bound = {(c["table_id"], c["cell_id"]) for c in cells}
+    if not values or not bound:
+        return False
+    located = set()
+    for context in claim.metadata.get("anchor_resolution", {}).get("evidence_contexts", []):
+        if positioned := context.get("positioned"):
+            for cell, numbers in _positioned_cells(positioned):
+                if (positioned["table"]["table_id"], cell["cell_id"]) in bound:
+                    located.update(numbers)
+    return values <= located
 
 
 def _numeric_anchor_failure(
@@ -780,16 +796,16 @@ def _numeric_anchor_failure(
         }
         if missing <= versions:
             return _AnchorIssue("version notation requires semantic review", True)
-        # A caption can supply a unit, not establish which metric the author meant.
+        # A caption or header can supply a unit, not establish the intended metric.
         percentages = {n for r in resolutions if r.table and (p := r.table.get("positioned"))
                        for _, values in _positioned_cells(p) for n in values if n.endswith("%")}
         if missing <= percentages:
             return _AnchorIssue("table percentage unit requires semantic review", True)
         if not any(r.table and r.table.get("positioned") for r in resolutions):
-            # A spelled-out percentage is a candidate, not a literal numeric match.
+            # Match the phrase, not the last word of a compound number.
             written = {word for r in resolutions for word in re.findall(
-                r"(?<![\w-])((?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|point)"
-                r"\s+)?[a-z]+)\s+percent\b",
+                r"(?<![\w\-\u2010-\u2015])((?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+                r"ninety|point|hundred|thousand|million|billion|trillion)\s+(?:and\s+)?)?[a-z]+)\s+percent\b",
                 (r.quote or "").lower())}
             if missing <= {f"{n}%" for n, word in enumerate(_SMALL_CARDINALS) if word in written}:
                 return _AnchorIssue("percentage notation requires semantic review", True)

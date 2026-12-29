@@ -9,7 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from research_radar.exceptions import AnalysisError, OperationCancelled
+from research_radar.analysis.review import fact_is_reviewed
+from research_radar.compose.draft import public_claim_entry
+from research_radar.compose.draft_io import claim_from_dict
+from research_radar.exceptions import AnalysisError, OperationCancelled, PublishError
 from research_radar.storage.paper_ledger import (
     LedgerReport,
     paper_identity,
@@ -94,6 +97,7 @@ def build_knowledge_input(
             if draft.get("topic_id") != topic_id or not isinstance(draft.get("sections"), list):
                 raise KnowledgeError("Knowledge report topic or sections do not match.")
             gaps = _report_gaps(report.run_dir, draft)
+            reviewed = _reviewed_facts(draft)
             start = len(references)
             for si, section in enumerate(draft["sections"]):
                 metadata = section.get("metadata") if isinstance(section, dict) else None
@@ -104,13 +108,13 @@ def build_knowledge_input(
                     raise KnowledgeError("Knowledge deep reads must be a list.")
                 for ei, entry in enumerate(entries):
                     _include_entry(entry, si, ei, report, digest, papers, references, coverage,
-                                   paper_keys, gaps)
+                                   paper_keys, gaps, reviewed)
             if paper_keys is None or len(references) > start:
                 manifests.append(
                     {"report_id": report.report_id, "report_date": report.report_date,
                      "sha256": digest}
                 )
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, PublishError) as exc:
         raise KnowledgeError("Could not read a safe knowledge report.") from exc
     if paper_keys is not None and (not paper_keys or papers.keys() != paper_keys):
         raise KnowledgeError("Selected paper versions no longer have usable evidence.")
@@ -148,6 +152,27 @@ def _report_gaps(run: Path, draft: dict[str, Any]) -> dict[str, Any] | None:
     return None if isinstance(metadata, dict) and metadata.get("partial") else {}
 
 
+def _fact_key(text: str, evidence: list[dict[str, Any]]) -> str:
+    """Match public facts by content and ordered anchors, not by position or rationale."""
+    return fingerprint([text, [(e["source_url"], e["location"], e["quote"]) for e in evidence]])
+
+
+def _reviewed_facts(draft: dict[str, Any]) -> set[str]:
+    """Use the original fact receipt; the public reading alone is not a review."""
+    metadata = draft.get("metadata")
+    language = metadata.get("language") if isinstance(metadata, dict) else None
+    reviewed = set()
+    claims = draft.get("claims", [])
+    if not isinstance(claims, list):
+        raise KnowledgeError("Knowledge report claims must be a list.")
+    for row in claims:
+        claim = claim_from_dict(row)
+        if isinstance(claim.metadata.get("fact_review"), dict) and fact_is_reviewed(claim):
+            public = public_claim_entry(claim, language=language or "en")
+            reviewed.add(_fact_key(public["text"], public["evidence"]))
+    return reviewed
+
+
 def _include_entry(
     entry: object,
     section: int,
@@ -159,6 +184,7 @@ def _include_entry(
     coverage: dict[str, int],
     paper_keys: frozenset[str] | None,
     gaps: dict[str, Any] | None,
+    reviewed: set[str],
 ) -> None:
     if not isinstance(entry, dict) or not isinstance(entry.get("source"), dict):
         raise KnowledgeError("Knowledge reading must identify its paper.")
@@ -204,6 +230,9 @@ def _include_entry(
             public_evidence.append(
                 {"source_url": item["source_url"], "quote": quote, "location": location}
             )
+        if _fact_key(text, public_evidence) not in reviewed:
+            coverage["excluded_claims"] += 1
+            continue
         pointer = f"/sections/{section}/metadata/deep_reads/{index}/claims/{ci}"
         ref_id = fingerprint([report.report_id, digest, pointer])
         references.append(

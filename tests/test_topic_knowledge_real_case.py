@@ -23,6 +23,7 @@ from research_radar.app_bridge.knowledge_projection import project_knowledge
 from research_radar.application.topic_knowledge import load_current_knowledge, organize_topic
 from research_radar.security.secrets import KeychainSecretBackend
 from research_radar.storage.paper_ledger import LedgerReport
+from tests.test_topic_knowledge import reviewed_claims
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ def real_case(tmp_path: Path) -> RealCase:
         )
     draft = {
         "topic_id": saved["topic_id"],
+        "claims": reviewed_claims(entries),
         "sections": [
             {
                 "metadata": {

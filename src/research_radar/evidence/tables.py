@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import re
 
+# Only integer table identifiers are supported. Never bind Table 5.1 to Table 5.
+TABLE_NUMBER = r"\bTable\s+(\d+)\b(?![.:]\d)"
+TABLE_CAPTION = re.compile(rf"{TABLE_NUMBER}[.:]", re.IGNORECASE)
 _CELL = r"[+−-]?\d+(?:[.,]\d+)*(?:[eE][+-]?\d+)?%?"
 _CAPTION = re.compile(r"(?i)^table\s+\d+\b")
+_QUANTITY = re.compile(rf"\s[^\w\s]?{_CELL}(?:\s?[A-Za-z]+)?$")
 
 
 def numeric_row(line: str) -> tuple[str, list[str]] | None:
@@ -25,15 +29,34 @@ def numeric_row(line: str) -> tuple[str, list[str]] | None:
 
 def is_table_caption(text: str, label: str) -> bool:
     """Identify a cited caption without accepting a combined caption and grid."""
-    lines = text.strip().splitlines()
-    captions = [line.strip().casefold() for line in lines if _CAPTION.match(line.strip())]
-    if len(captions) != 1 or not captions[0].startswith((label.casefold() + ".",
-                                                       label.casefold() + ":")):
+    lines = [line.strip() for line in text.strip().splitlines()]
+    captions = [i for i, line in enumerate(lines) if _CAPTION.match(line)]
+    if len(captions) != 1:
         return False
-    # Rows containing units need not parse as numeric rows. A wrapped caption
-    # must end in prose, not an unterminated grid or a fragment of the next block.
-    return (not any(numeric_row(line) for line in lines)
-            and (len(lines) == 1 or lines[-1].endswith((".", "?", "!"))))
+    title = captions[0]
+    match = TABLE_CAPTION.match(lines[title])
+    if not match or f"table {match[1]}" != label.casefold():
+        return False
+    endings = (".", "?", "!")
+    if len(lines) > 1 and not lines[-1].endswith(endings):
+        return False
+    # A lone measurement can wrap mid-sentence. Never join separate cells
+    # or carry a finished caption into a following data row.
+    for i, line in enumerate(lines):
+        if i == title:
+            continue
+        row = numeric_row(line)
+        value = _QUANTITY.search(line)
+        if row and (len(row[1]) > 1 or (not value and not line.endswith(","))):
+            return False
+        if not value:
+            continue
+        if i < title or _QUANTITY.search(line[:value.start()]):
+            return False
+        if (lines[i - 1].endswith(endings) or _QUANTITY.search(lines[i - 1])
+                or not lines[i + 1][:1].islower()):
+            return False
+    return True
 
 
 def table_source_context(

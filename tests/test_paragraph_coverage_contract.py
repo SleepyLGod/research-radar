@@ -255,7 +255,27 @@ def test_verified_caption_can_be_reviewed_without_an_unresolved_grid(status: str
     with pytest.raises(AnalysisError, match="Missing experimental result coverage"):
         prose_scope(replace(reading, evaluation_context=EvaluationContext(claim_references={
             "available_inputs": ["baseline"], "outcome_measurement": ["timing"]})), catalog)
+    for text in ("Table 1. Latency in 2 of 3 trials\nassuming $0.003 per minute.",
+                 "Table 1. Measured latency\nwas 264 ms\nper image.",
+                 "Table 1: Error\nwhen averaged\nover 25 draws\nof the labels.",
+                 "Table 1. Prices\nas of Sept. 11,\n2026, per minute.",
+                 "Table 1: Results averaged\nover 25 draws\nof the labels.",
+                 "Table 1: Results averaged\nover 25\ndraws of the labels."):
+        wrapped = EvidenceAnchor(url, text)
+        assert replace(table, evidence=[wrapped]).is_caption_only(
+            replace(units[0], evidence=[wrapped]))
+    grid = "\nsystem price time\nalpha $10.35 242 min\nbeta $20.50 342 min"
     for quote in (caption + "\n" + row, caption + "\nSystem Price Time\nBase $10.35 242 min",
+                  caption + grid + "\nLower is better.",
+                  "Table 1: Latency" + grid + "\nLower is better.",
+                  caption + "\nBaseline 242 ms\nLower is better.",
+                  caption + "\nBaseline 7\nmeasured locally.",
+                  "Table 1: Latency\nalpha 7 ms\nbeta 8 ms\nmeasured locally.",
+                  "Table 1: Latency\nBaseline 7 12\nmeasured locally.",
+                  caption + "\nSystem Latency\nBaseline 242 ms\nLower is better.",
+                  "Table 1: Latency\nSystem Latency\nBaseline 242 ms\nLower is better.",
+                  "Table 1: Latency\nBase 7 12\nLower is better.",
+                  "Table 1.2: Latency.",
                   "Table 1 shows the baseline is fastest."):
         mixed = EvidenceAnchor(url, quote)
         assert not replace(table, evidence=[mixed]).is_caption_only(

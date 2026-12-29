@@ -293,12 +293,22 @@ def plan_publication_reading(
 def scope_paper_publication(
     reading: PaperReading, reviewed: list[Claim], plan: PublicationReadingPlan,
     gaps: dict[str, tuple[str, ...]],
+    *, table_facts: dict[tuple[str, str], set[str]] | None = None,
 ) -> tuple[PaperReading, list[Claim], dict[str, list[str]]]:
     """Remove unsupported result groups from the ordinary writing and final review inputs."""
     results = [r for r in reading.experimental_results if r.result_id not in plan.missing_results]
     shared = {i for result in results for i in result.supporting_claim_ids}
-    withheld = {i for result in reading.experimental_results
-                if result.result_id in plan.missing_results for i in result.supporting_claim_ids}
+    _, outcomes = exclusive_roles(reading)
+    withheld = set()
+    for result in reading.experimental_results:
+        if result.result_id not in plan.missing_results:
+            continue
+        ids = set(result.supporting_claim_ids)
+        # Only peer measurements can stand alone. Never detach a setup or a mixed role.
+        if (table_facts and result.source_kind == "table" and result.binding_status == "text_bound"
+                and ids <= outcomes):
+            ids.difference_update(table_facts.get((reading.source_url, result.result_id), ()))
+        withheld.update(ids)
     withheld.update(i for ids in reading.rejected_experiments.values() for i in ids)
     claims = [c for c in reviewed if {a.source_url for a in c.evidence} == {reading.source_url}]
     flow = reading.method_flow

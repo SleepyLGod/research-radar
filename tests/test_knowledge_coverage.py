@@ -11,7 +11,7 @@ from research_radar.application.knowledge_coverage import knowledge_coverage
 from research_radar.application.topic_knowledge import list_studies, load_current_knowledge
 from research_radar.exceptions import OperationCancelled
 from research_radar.storage.paper_ledger import LedgerReport, build_paper_ledger
-from tests.test_topic_knowledge import change_entry, report, run
+from tests.test_topic_knowledge import change_entry, report, reviewed_claims, run
 
 
 def coverage(root: Path, reports: list[LedgerReport], snapshot=None, **kwargs):
@@ -57,7 +57,9 @@ def test_new_paper_and_new_occurrence_are_different(tmp_path: Path) -> None:
     assert set(value["papers"][0]["report_ids"]) == {"one", "repeat"}
     other = report(tmp_path, "other")
     path = other.run_dir / "article_draft.json"
-    path.write_text(path.read_text().replace("2601.01234", "2601.99999"))
+    draft = json.loads(path.read_text().replace("2601.01234", "2601.99999"))
+    draft["claims"] = reviewed_claims(draft["sections"][0]["metadata"]["deep_reads"])
+    path.write_text(json.dumps(draft))
     value = coverage(tmp_path, [first, other], snapshot)
     assert sorted(p["status"] for p in value["papers"]) == ["included", "new_paper"]
 

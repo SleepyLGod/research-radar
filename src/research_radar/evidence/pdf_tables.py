@@ -13,11 +13,11 @@ from statistics import median
 from research_radar.analysis.figures import PdfPageBbox, PdfPageBboxReader, PdfTextWord
 from research_radar.evidence.pdf_rulings import PageRulings, read_rulings
 from research_radar.evidence.quotes import QuoteMatch
+from research_radar.evidence.tables import TABLE_CAPTION as _CAPTION
 from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
-_CAPTION = re.compile(r"^Table\s+(\d+)[.:](?!\d)", re.IGNORECASE)
-_TABLE_EVIDENCE_VERSION = 9
+_TABLE_EVIDENCE_VERSION = 10
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -238,6 +238,43 @@ def _header_spans(
     return spans
 
 
+def _ruled_groups(
+    lines: list[list[PdfTextWord]], block: list[int], split: int, rulings: PageRulings,
+) -> tuple[dict[int, list[PdfTextWord]], float] | None:
+    """A printed band must contain one left stub and only the accounted data rows."""
+    left, _, right, _ = _box([w for i in block for w in lines[i]])
+    rules = sorted((y, x0, x1) for x0, y, x1 in rulings.strokes if x0 < left and right < x1)
+    first, last = _middle(lines[block[0]]), _middle(lines[block[-1]])
+    above = [r for r in rules if r[0] < first]
+    below = [r for r in rules if r[0] > last]
+    middle = [r for r in rules if first < r[0] < last]
+    if not above or not middle or not below:
+        return None
+    edges = [above[-1], *middle, below[0]]
+    groups = {}
+    for (top, x0, x1), (bottom, lo, hi) in zip(edges, edges[1:], strict=False):
+        if (x0, x1) != (lo, hi):
+            return None
+        rows = []
+        labels = []
+        for i, line in enumerate(lines):
+            if not top < _middle(line) < bottom:
+                continue
+            stub = [w for w in line if round(w.x_min) < split]
+            if stub:
+                if stub[0].x_min < x0 or stub[-1].x_max >= split:
+                    return None
+                labels.append(stub)
+            if i in block:
+                rows.append(i)
+            elif stub != line:
+                return None
+        if len(labels) != 1 or not rows:
+            return None
+        groups.update(dict.fromkeys(rows, labels[0]))
+    return (groups, below[0][0]) if len(groups) == len(block) else None
+
+
 def _bind_grid(
     record: dict, lines: list[list[PdfTextWord]], block: list[int], caption: int,
     rulings: PageRulings,
@@ -339,15 +376,22 @@ def _bind_grid(
     groups = [lines[i] for i in range(block[0], block[-1] + 1)
               if i not in block and i not in titles and max(w.x_max for w in lines[i]) < label_left]
     group_centers = [(_box(g)[1] + _box(g)[3]) / 2 for g in groups]
-    # PDFKit can put a spanning label on the first row of its group. Only split
-    # at an explicit second stub column shared by the header and every row.
+    # The row-name column must be printed in the header and every data row.
     split = None
-    if not titles and not groups and header_indices:
+    ruled_groups = {}
+    if not titles and header_indices:
         starts = {round(labels[0].x_min) for labels, _ in rows}
         header = {round(w.x_min) for w in lines[header_indices[-1]]}
-        if (len(starts) == 2 and starts <= header
-                and all(max(starts) in {round(w.x_min) for w in labels} for labels, _ in rows)):
-            split = max(starts)
+        stub = max(starts)
+        if (len(starts) > 1 and stub in header
+                and all(stub in {round(w.x_min) for w in labels} for labels, _ in rows)):
+            ruled = _ruled_groups(lines, block, stub, rulings)
+            if ruled:
+                ruled_groups, bottom = ruled
+                record = {**record, "body_bottom": bottom}
+                split = stub
+            elif not groups and len(starts) == 2 and starts <= header:
+                split = stub
     group = []
     cells = []
     for row_index, (labels, values) in zip(block, rows, strict=True):
@@ -359,13 +403,13 @@ def _bind_grid(
             group = titles.get(row_index - 1, group)
         elif split is not None:
             left = [w for w in labels if round(w.x_min) < split]
-            group = left or group
+            group = ruled_groups.get(row_index, left or group)
             if row_index == first and not group:
                 return {**record, "reason": "missing row group"}
             labels = labels[len(left):]
         row_headers = [_text(labels)]
         row_boxes = [{"text": _text(labels), "box": _box(labels)}]
-        if groups:
+        if groups and not ruled_groups:
             middle = (_box(lines[row_index])[1] + _box(lines[row_index])[3]) / 2
             nearest = min(range(len(groups)), key=lambda n: abs(middle - group_centers[n]))
             group = groups[nearest]
@@ -417,7 +461,7 @@ def attach_table_evidence(
         for table in positioned_tables(page, physical_page=page_number,
                                        rulings=rulings.get(page_number)):
             if table["binding"] == "positioned":
-                original_rows = _original_grid_rows(table, artifact.text)
+                original_rows = _original_grid_rows(table, artifact.text, page)
                 if original_rows is None:
                     table = {**table, "binding": "unresolved", "complete_grid": False, "cells": [],
                              "reason": "positioned grid and original text rows disagree"}
@@ -453,7 +497,34 @@ def _restore_header_spacing(table: dict, before_rows: str) -> None:
     table["header_lines"] = original
 
 
-def _original_grid_rows(table: dict, text: str) -> list[dict] | None:
+def _printed_below(table: dict, page: PdfPageBbox, extra: list[str]) -> bool:
+    """Account for chart text before its legend, never a prefix of a printed word."""
+    left, right = table.get("column_bounds", (0, page.width))
+    words = [w for w in page.words if w.y_min > table["body_bottom"]
+             and left <= w.x_min and w.x_max <= right]
+    # Chart labels can run vertically in PDF order or horizontally in visual order.
+    used = set()
+    for line in [words, *_lines(replace(page, words=words))]:
+        for start in range(len(line)):
+            text = ""
+            for end in range(start, len(line)):
+                if line[end] in used:
+                    break
+                text += "".join(line[end].text.split())
+                if text in extra:
+                    used.update(line[start:end + 1])
+                    extra.remove(text)
+                    if not extra:
+                        return True
+                    break
+                if not any(s.startswith(text) for s in extra):
+                    break
+    return False
+
+
+def _original_grid_rows(
+    table: dict, text: str, page: PdfPageBbox | None = None,
+) -> list[dict] | None:
     """Account for every original body line, including lines no numeric parser can read."""
     markers = list(re.finditer(r"(?m)^\[page (\d+)\]\s*\n", text))
     pages = [i for i, marker in enumerate(markers)
@@ -491,19 +562,31 @@ def _original_grid_rows(table: dict, text: str) -> list[dict] | None:
     rows: dict[tuple[str, ...], list[tuple[int, dict]]] = {}
     for i, cell in enumerate(table["cells"], 1):
         rows.setdefault(tuple(cell["row_headers"]), []).append((i, cell))
-    groups = {"".join(group.split()) for row in rows for group in row[:-1]}
-    original = [i for i in range(first, end)
-                if lines[i].strip() and "".join(lines[i].split()) not in groups]
-    if len(original) != len(rows):
-        return None
+    original = iter(i for i in range(first, end) if lines[i].strip())
+    previous_group = (table["first_group"],) if "first_group" in table else ()
     result = []
-    for i, (row, cells) in zip(original, rows.items(), strict=True):
+    for row, cells in rows.items():
+        i = next(original, None)
+        if i is None:
+            return None
+        group = row[:-1]
+        if group and group != previous_group and lines[i].split() == " ".join(group).split():
+            previous_group = group
+            i = next(original, None)
+            if i is None:
+                return None
         values = [cell["value"] for _, cell in cells]
-        expected = {"".join(" ".join([*parts, *values]).split()) for parts in (row, [row[-1]])}
+        choices = (row,) if group != previous_group else (row, row[-1:])
+        expected = {"".join(" ".join([*parts, *values]).split()) for parts in choices}
         if "".join(lines[i].split()) not in expected:
             return None
+        previous_group = group
         result.append({"start": spans[i][0], "end": spans[i][1], "text": lines[i],
                        "row_headers": list(row), "cell_ids": [f"c{n}" for n, _ in cells]})
+    extra = ["".join(lines[i].split()) for i in original]
+    if extra and not (page and "body_bottom" in table and table["caption_above"]
+                      and end < following and _printed_below(table, page, extra)):
+        return None
     return result
 
 
@@ -511,7 +594,7 @@ def table_context_for_match(
     artifact: Artifact, match: QuoteMatch, context: str, page: int | None,
 ) -> dict | None:
     """Read cells inside an already located source span, on the same page and table."""
-    labels = {f"Table {m[1]}" for m in re.finditer(r"\bTable\s+(\d+)[.:]", context)}
+    labels = {f"Table {m[1]}" for m in _CAPTION.finditer(context)}
     # A ragged grid can inform the Reader without displacing the original text
     # anchors or presenting an incomplete comparison as a closed evidence unit.
     candidates = [t for t in artifact.metadata.get("table_evidence", [])
