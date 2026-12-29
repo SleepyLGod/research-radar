@@ -156,14 +156,15 @@ struct PaperLedgerView: View {
     }
 
     private var paperList: some View {
-        VStack(spacing: 0) {
+        let papers = model.papers
+        return VStack(spacing: 0) {
             // A saved study can predate the first whole-topic synthesis.
             if knowledge.graph(for: topicID) == nil,
                !knowledge.studies(for: topicID).isEmpty || store.selectedTopicOrganization != nil {
                 researchScope
             }
-            ledgerFilters.controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
-            paperResults
+            ledgerFilters(count: papers.count).controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
+            paperResults(papers)
         }
     }
 
@@ -172,9 +173,9 @@ struct PaperLedgerView: View {
         return Set(graph.references.filter { model.evidenceTarget(reference: $0, graph: graph) != nil }.map(\.id))
     }
 
-    private var ledgerFilters: some View {
+    private func ledgerFilters(count: Int) -> some View {
         HStack(spacing: 12) {
-            Text("\(localization.text("ledger.all_papers")) · \(model.snapshot?.papers.count ?? 0)")
+            Text(localization.paperCount(count))
                 .font(.radar(13, bold: true)).fixedSize()
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
@@ -200,18 +201,18 @@ struct PaperLedgerView: View {
         }.labelsHidden()
     }
 
-    private var paperResults: some View {
+    private func paperResults(_ papers: [LedgerPaperV1]) -> some View {
         Group {
             if model.loading && model.snapshot == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.papers.isEmpty {
+            } else if papers.isEmpty {
                 WorkspaceEmptyState(title: localization.text("ledger.empty"), symbol: "books.vertical",
                     clearTitle: localization.text("action.clear_filters"), clearFilters: model.query.isEmpty && model.filter == .all ? nil : {
                         model.setQuery(""); model.setFilter(.all)
                     })
             } else {
                 let order = Dictionary(uniqueKeysWithValues: references.enumerated().map { ($1.reportID, $0) })
-                List(model.papers) { paper in
+                List(papers) { paper in
                     paperRow(paper, reading: paper.latestReading(reportOrder: order))
                 }.listStyle(.inset)
             }

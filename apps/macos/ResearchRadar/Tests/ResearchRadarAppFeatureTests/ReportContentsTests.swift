@@ -5,6 +5,31 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 struct ReportContentsTests {
+    @Test func dailyGapsBelongOnlyToTheCitedPaper() throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let report = fixture.report
+        let partial = ReportRecordV1(topicID: report.topicID, reportDate: report.reportDate,
+            runDirectory: report.runDirectory, articleDraftPath: report.articleDraftPath,
+            reportHTMLPath: report.reportHTMLPath, title: report.title, summary: "Paper A only",
+            sourceCount: 2, deepReadCount: 2, publishableClaimCount: 2, deliveries: [], createdAt: Date(),
+            partial: true)
+        try paperDraft().write(to: URL(fileURLWithPath: report.articleDraftPath))
+        let path = fixture.root.appending(path: "publication_gaps.json")
+        func gaps(_ record: ReportRecordV1) throws -> [[ReadingLimitationV1]] {
+            try ReportContents.load(report: record, workspaceRoot: fixture.workspaceRoot).papers.map(\.limitations)
+        }
+        #expect(try gaps(partial) == [[.partialReport], [.partialReport]])
+        let data = Data(#"{"https://example.org/paper":{"missing_result_ids":["r1"],"uncovered_claim_ids":["c2"]}}"#.utf8)
+        try data.write(to: path)
+        #expect(try gaps(partial) == [[.comparison, .explanation], []])
+        #expect(try gaps(report) == [[], []])
+        let other = fixture.root.appending(path: "other.json")
+        try FileManager.default.moveItem(at: path, to: other)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: other)
+        #expect(try gaps(partial) == [[.partialReport], [.partialReport]])
+    }
+
     @Test func paragraphCitationsKeepReviewedGroupsAndPaperLocalOrder() throws {
         let data = paperDraft(overrides: [
             "claims": (0...2).map { ["text": "Fact \($0)", "evidence": [["quote": "Source \($0)"]]] as [String: Any] },

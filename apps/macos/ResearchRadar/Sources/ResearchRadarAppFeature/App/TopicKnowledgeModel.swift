@@ -65,9 +65,14 @@ import ResearchRadarCore
         selections[topicID, default: .init()].mode = mode
         if mode == .synthesis { selections[topicID]?.synthesisReady = false }
     }
-    func rememberSynthesis(_ position: SynthesisPosition, topicID: String, snapshotID: String) {
+    func rememberSynthesis(_ position: KnowledgeReadingPosition, topicID: String, snapshotID: String) {
         guard graph(for: topicID)?.snapshotID == snapshotID else { return }
         selections[topicID, default: .init()].synthesisPosition = position
+    }
+    func rememberDetail(_ position: KnowledgeReadingPosition, topicID: String, snapshotID: String,
+                        focus: KnowledgeGraphSelection.Focus?) {
+        guard graph(for: topicID)?.snapshotID == snapshotID, let focus, selections[topicID]?.focus == focus else { return }
+        selections[topicID]?.detailPosition = position
     }
     func setGroupsExpanded(_ expanded: Bool, topicID: String) {
         selections[topicID, default: .init()].groupsExpanded = expanded
@@ -174,11 +179,14 @@ import ResearchRadarCore
 struct KnowledgeGraphSelection {
     enum Mode: Hashable { case synthesis, explore, ledger }
     enum Focus: Hashable { case paper(String), group(String), relation(String) }
-    var path: [Focus] = []
+    var path: [Focus] = [] {
+        didSet { if oldValue.last != focus { detailPosition = .init() } }
+    }
+    var detailPosition = KnowledgeReadingPosition()
     var focus: Focus? { path.last }
     var mode = Mode.explore
     var synthesisReady = false
-    var synthesisPosition = SynthesisPosition()
+    var synthesisPosition = KnowledgeReadingPosition()
     var groupsExpanded = false
     var facetID: String?
     var query = ""

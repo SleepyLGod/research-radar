@@ -119,7 +119,7 @@ struct KnowledgeRelationCanvas: View {
                 }
                 .overlay(alignment: .bottom) {
                     Text(paper.graphTitle).font(.radar(small ? 12 : 13, bold: true))
-                        .lineLimit(layout.titleLines).multilineTextAlignment(.center)
+                        .lineLimit(layout.titleLines).truncationMode(.middle).multilineTextAlignment(.center)
                         .background(Color(nsColor: .textBackgroundColor))
                         .frame(width: layout.nodeWidth).fixedSize()
                         .alignmentGuide(.bottom) { $0[.top] - (small ? 1 : 5) }

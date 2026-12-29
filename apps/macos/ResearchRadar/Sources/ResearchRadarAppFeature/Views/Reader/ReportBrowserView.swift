@@ -115,8 +115,8 @@ struct ReportBrowserView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             if let paper = browser.selectedPaper {
-                                if report.partial == true || (report.isPaper && store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess) {
-                                    Label(report.readingSummary, systemImage: "exclamationmark.circle")
+                                if let notice = partialNotice(for: paper) {
+                                    Label(notice, systemImage: "exclamationmark.circle")
                                         .font(.radar(13)).foregroundStyle(.secondary)
                                 }
                                 PaperDetailView(paper: paper, figures: selectedFigures, localization: localization,
@@ -206,6 +206,15 @@ struct ReportBrowserView: View {
         .controlSize(.small)
         .buttonStyle(.plain)
         .padding(.horizontal, 20).padding(.vertical, 10)
+    }
+
+    private func partialNotice(for paper: ReportContents.Paper) -> String? {
+        if report.isPaper {
+            let partial = report.partial == true || store.jobs.first(where: { $0.id == report.id })?.state == .partialSuccess
+            return partial ? report.readingSummary : nil
+        }
+        guard !paper.limitations.isEmpty else { return nil }
+        return paper.limitations.map { localization.text("study.gap.\($0.rawValue)") }.joined(separator: " · ")
     }
 
     @ViewBuilder private var overview: some View {

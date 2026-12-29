@@ -1,9 +1,45 @@
 import ResearchRadarCore
 import SwiftUI
 
-struct SynthesisPosition {
+struct KnowledgeReadingPosition {
     var offset: CGFloat = 0
     var expanded: Set<String> = []
+
+    subscript(_ key: String) -> Bool {
+        get { expanded.contains(key) }
+        set { if newValue { expanded.insert(key) } else { expanded.remove(key) } }
+    }
+}
+
+struct KnowledgeReadingScroll<Content: View>: View {
+    @Binding var position: KnowledgeReadingPosition
+    let remember: (KnowledgeReadingPosition) -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var scroll = ScrollPosition()
+    @State private var currentOffset: CGFloat = 0
+
+    var body: some View {
+        ScrollView { content() }
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height > 0 && geometry.containerSize.height > 0
+            } action: { _, ready in
+                if ready, position.offset > 0 { scroll.scrollTo(y: position.offset) }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in currentOffset = y }
+            .onDisappear { remember(.init(offset: currentOffset, expanded: position.expanded)) }
+    }
+}
+
+struct KnowledgeDisclosureButton: View {
+    let title: String
+    @Binding var expanded: Bool
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            Label(title, systemImage: expanded ? "chevron.down" : "chevron.right")
+        }.buttonStyle(.borderless).accessibilityAddTraits(expanded ? .isSelected : [])
+    }
 }
 
 /// Read the snapshot independently of graph filters and relation endpoints.
@@ -14,16 +50,14 @@ struct KnowledgeSynthesisView: View {
     let localization: LocalizationStore
     let availableReferences: Set<String>
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
-    @State var position: SynthesisPosition
-    let remember: (SynthesisPosition) -> Void
-    @State private var scroll = ScrollPosition()
-    @State private var currentOffset: CGFloat = 0
+    @State var position: KnowledgeReadingPosition
+    let remember: (KnowledgeReadingPosition) -> Void
 
     var body: some View {
         let focused = isStudy && graph.synthesis.contains { $0.role != nil }
         let basis = graph.synthesis.first?.basis
         let commonBasis = graph.synthesis.allSatisfy { $0.basis == basis } ? basis : nil
-        ScrollView {
+        KnowledgeReadingScroll(position: $position, remember: remember) {
             VStack(alignment: .leading, spacing: focused ? 16 : 24) {
                 header(commonBasis)
                 if focused {
@@ -36,30 +70,17 @@ struct KnowledgeSynthesisView: View {
                     }
                 }
                 if !graph.openQuestions.isEmpty {
-                    if focused {
-                        Divider()
-                        DisclosureGroup(isExpanded: expansion("questions")) {
-                            VStack(alignment: .leading, spacing: 24) { questions }.padding(.top, 12)
-                        } label: {
-                            Text("\(localization.text("graph.open_questions")) · \(graph.openQuestions.count)")
-                                .font(.radar(16, bold: true))
-                        }
-                    } else {
-                        heading("graph.open_questions")
-                        questions
+                    Divider()
+                    DisclosureGroup(isExpanded: $position["questions"]) {
+                        VStack(alignment: .leading, spacing: 24) { questions }.padding(.top, 12)
+                    } label: {
+                        Text("\(localization.text("graph.open_questions")) · \(graph.openQuestions.count)")
+                            .font(.radar(16, bold: true))
                     }
                 }
             }
             .frame(maxWidth: 720, alignment: .leading).padding(28).frame(maxWidth: .infinity)
         }
-        .scrollPosition($scroll)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentSize.height > 0 && geometry.containerSize.height > 0
-        } action: { _, ready in
-            if ready, position.offset > 0 { scroll.scrollTo(y: position.offset) }
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in currentOffset = y }
-        .onDisappear { remember(.init(offset: currentOffset, expanded: position.expanded)) }
     }
 
     private func header(_ basis: KnowledgeBasisV1?) -> some View {
@@ -74,7 +95,7 @@ struct KnowledgeSynthesisView: View {
             ReadingTypography.text(graph.researchQuestion, size: isStudy ? 15 : 21, role: isStudy ? .body : .title)
                 .foregroundStyle(isStudy ? Color.secondary : Color.primary)
                 .lineSpacing(4).textSelection(.enabled)
-            DisclosureGroup(isExpanded: expansion("materials")) {
+            DisclosureGroup(isExpanded: $position["materials"]) {
                 VStack(alignment: .leading, spacing: 8) {
                     if let summary { Text(summary.model).foregroundStyle(.secondary) }
                     Text(localization.text("graph.synthesis_scope"))
@@ -103,7 +124,7 @@ struct KnowledgeSynthesisView: View {
         }
         if !tests.isEmpty {
             Divider()
-            DisclosureGroup(isExpanded: expansion("tests")) {
+            DisclosureGroup(isExpanded: $position["tests"]) {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(tests, id: \.offset) { index, item in
                         studyStatement(item, index: index, showBasis: showBasis)
@@ -133,14 +154,11 @@ struct KnowledgeSynthesisView: View {
             }
             ReadingTypography.text(item.text, size: item.role == .answer ? 21 : 16, role: .title)
                 .lineSpacing(5).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-            if let detail = item.detail {
-                if item.role == .finding {
-                    analysis(detail, key: "statement:\(index)", label: "study.analysis")
-                } else {
-                    ReadingTypography.text(detail, size: 15).lineSpacing(6).textSelection(.enabled)
-                }
+            if let detail = item.detail, item.role != .finding {
+                ReadingTypography.text(detail, size: 15).lineSpacing(6).textSelection(.enabled)
             }
-            sources(item.refIDs, key: "statement:\(index)")
+            supportingMaterial(item.refIDs, key: "statement:\(index)", detail: item.role == .finding ? item.detail : nil,
+                               label: "study.analysis")
         }
     }
 
@@ -149,12 +167,6 @@ struct KnowledgeSynthesisView: View {
             Text(localization.text(key)).font(.radar(16, bold: true)).fixedSize()
             Rectangle().fill(.separator).frame(height: 1)
         }.padding(.top, 6)
-    }
-
-    private func expansion(_ key: String) -> Binding<Bool> {
-        Binding(
-            get: { position.expanded.contains(key) },
-            set: { if $0 { position.expanded.insert(key) } else { position.expanded.remove(key) } })
     }
 
     private func entry(_ index: Int, text: String, detail: String?, basis: KnowledgeBasisV1?,
@@ -168,41 +180,40 @@ struct KnowledgeSynthesisView: View {
                 }
                 ReadingTypography.text(text, size: 16).lineSpacing(6).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                if let detail {
-                    analysis(detail, key: key, label: section == "statement" ? "graph.analysis" : "graph.proposed_test")
-                }
-                sources(ids, key: key)
+                supportingMaterial(ids, key: key, detail: detail,
+                                   label: section == "statement" ? "graph.analysis" : "graph.proposed_test")
             }
         }
     }
 
-    private func analysis(_ detail: String, key: String, label: String) -> some View {
-        DisclosureGroup(isExpanded: expansion(key)) {
+    @ViewBuilder private func supportingMaterial(_ ids: [String], key: String, detail: String?, label: String) -> some View {
+        let sources = graph.referencesByPaper(for: ids)
+        let evidenceKey = "sources:\(key)"
+        HStack(spacing: 20) {
+            if detail != nil {
+                KnowledgeDisclosureButton(title: localization.text(label), expanded: $position[key])
+            }
+            if !sources.isEmpty {
+                KnowledgeDisclosureButton(title: "\(localization.text("paper.evidence")) · \(localization.paperCount(sources.count))",
+                                          expanded: $position[evidenceKey])
+            }
+        }.font(.radar(13))
+        if let detail, position[key] {
             ReadingTypography.text(detail, size: 15).lineSpacing(5).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
-        } label: {
-            Text(localization.text(label)).font(.radar(13)).foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func sources(_ ids: [String], key: String) -> some View {
-        let references = graph.referencesByPaper(for: ids)
-        return ForEach(graph.papers) { paper in
-            if let refs = references[paper.id] {
-                let expanded = expansion("\(key):\(paper.id)")
-                KnowledgeReferencesView(references: refs, localization: localization,
-                    label: !expanded.wrappedValue ? paper.graphTitle : paper.title,
-                    detail: sourceDetail(paper, refs), expansion: expanded,
-                    availableReferences: availableReferences, openEvidence: openEvidence)
-                    .fixedSize(horizontal: false, vertical: true)
+        if position[evidenceKey] {
+            ForEach(graph.papers) { paper in
+                if let refs = sources[paper.id] {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text([paper.title, paper.version].compactMap { $0 }.joined(separator: " · "))
+                            .font(.radar(14, bold: true)).fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        KnowledgeReferencesView(references: refs, localization: localization,
+                            position: $position, key: key, availableReferences: availableReferences, openEvidence: openEvidence)
+                    }.padding(.vertical, 4)
+                }
             }
         }
-    }
-
-    private func sourceDetail(_ paper: KnowledgePaperV1, _ refs: [KnowledgeReferenceV1]) -> String {
-        let pages = Set(refs.flatMap(\.evidence).compactMap(\.location.evidencePage))
-        let labels = pages.sorted().map { String(format: localization.text("paper.page"), $0) }
-        return ([paper.version].compactMap { $0 } + labels).joined(separator: " · ")
     }
 }

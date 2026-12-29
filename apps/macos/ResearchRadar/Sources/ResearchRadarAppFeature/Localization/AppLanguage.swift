@@ -82,6 +82,10 @@ public final class LocalizationStore {
         languageBundle.localizedString(forKey: key, value: key, table: nil)
     }
 
+    func paperCount(_ count: Int) -> String {
+        "\(count) \(text(count == 1 ? "knowledge.paper" : "knowledge.papers"))"
+    }
+
     public func refresh() {
         let resolved = AppLanguageResolver.resolve(
             preference: preference,
