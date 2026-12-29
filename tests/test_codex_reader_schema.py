@@ -92,11 +92,11 @@ def test_fact_verifier_reuses_codex_with_its_own_schema_not_the_reader_schema(mo
     reading, claim = candidates()
     artifact = replace(_artifact(), source=replace(_artifact().source, url=reading.source_url),
                        text=claim.evidence[0].quote)
-    contract = build_review_targets([claim], "")
-    calls = fake_execution(monkeypatch, json.dumps({"decisions": {key: {
+    contract = build_review_targets([claim], "").for_request()
+    target, = contract.targets.values()
+    calls = fake_execution(monkeypatch, json.dumps({"decisions": {"t1": {
         "status": "supported", "reason": "Offline source fixture.",
-        "evidence_refs": list(target["direct_evidence"])}
-        for key, target in contract.targets.items()}}))
+        "evidence_refs": list(target["direct_evidence"])}}}))
     reviewed = review_publication_facts([claim], instance, model="fake-reviewer",
         readings=[reading], artifacts=[artifact])
     assert reviewed.claims[0].is_publishable()

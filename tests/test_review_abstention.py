@@ -114,7 +114,7 @@ def test_nonpublic_fact_blocks_only_dependent_paragraph_and_keeps_raw_judgment(s
     audit = json.loads(result.raw_feedback)["structured_review"]
     assert audit["raw_response"] == provider.answers[0]
     raw = json.loads(audit["raw_response"])["decisions"]
-    target = next(k for k, t in audit["targets"].items() if t.get("paragraph_id")
+    target = next(k for k, t in provider.requests[0][2].items() if t.get("paragraph_id")
                   == "p1.experiment_interpretation.1")
     assert raw[target]["status"] == "supported"
     assert len(provider.requests) == 1

@@ -277,6 +277,7 @@ def _plan_source_batches(
     """Split only review targets, and only when that can help the estimated fit."""
 
     def request(batch: ReviewTargets, *, split: bool = False) -> _ReviewBatch:
+        batch = batch.for_request()
         scoped = batch.context_for_batch(context) if split else context
         payload = batch.presentation(json.dumps(scoped, ensure_ascii=False),
                                      share_source_parts=split)

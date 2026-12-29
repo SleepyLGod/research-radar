@@ -104,13 +104,16 @@ def test_oversize_review_splits_targets_without_losing_full_context_or_evidence(
     reviewed, _, raw, _ = model_review(claims, provider, model="offline", reading_context=text)
     assert len(provider.requests) == 2
     offered = {}
-    for messages, _, targets in provider.requests:
-        assert not offered.keys() & targets.keys()
-        offered.update(targets)
+    receipts = json.loads(raw)["structured_review"]["receipts"]
+    for (messages, _, targets), receipt in zip(provider.requests, receipts, strict=True):
+        assert list(targets) == ["t1"]
+        identity, = receipt["structured_review"]["target_order"]
+        assert identity not in offered
+        offered[identity] = targets["t1"]
         assert _context(messages[-1].content)["source_context"] == context
     assert offered == expand_presentation(expected.presentation(text))["targets"]
     assert all(claim.status == ClaimStatus.SUPPORTED for claim in reviewed)
-    assert len(json.loads(raw)["structured_review"]["receipts"]) == 2
+    assert len(receipts) == 2
 
 
 def test_indivisible_target_is_kept_in_its_own_batch() -> None:
@@ -162,7 +165,7 @@ def test_packing_reuses_shared_table_across_nonadjacent_targets(
     batches = review._plan_review_batches(contract, raw, Provider(), model="offline",
                                           topic_id=None, queries=None)
     assert [list(b.targets.targets) for b in batches] == [ids[::2], ids[1::2]]
-    assert all(b.targets == contract.select(set(b.targets.targets)) for b in batches)
+    assert all(b.targets == contract.select(set(b.targets.targets)).for_request() for b in batches)
 
 
 def test_batch_keeps_cross_paragraph_scope_and_complete_referenced_table() -> None:

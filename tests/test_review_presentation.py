@@ -327,8 +327,10 @@ def test_shared_production_review_sends_compact_payload_but_saves_canonical_audi
     wire = json.loads(content.split("REVIEW TARGETS (JSON):\n")[1])
     assert all(isinstance(ref, str) for t in wire.values() for ref in t["direct_evidence"].values())
     audit = json.loads(feedback)["structured_review"]
-    assert audit["targets"] == manifest == build_review_targets([claim], "").targets
-    assert schema == build_review_targets([claim], "").schema
+    expected = build_review_targets([claim], "")
+    assert audit["targets"] == expected.targets
+    assert manifest == {"t1": next(iter(expected.targets.values()))}
+    assert schema == expected.for_request().schema
     assert isinstance(next(iter(audit["targets"].values()))["direct_evidence"], dict)
 
 

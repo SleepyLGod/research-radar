@@ -288,9 +288,7 @@ def test_initial_batched_receipts_and_nested_reuse_keep_original_provenance() ->
     from research_radar.analysis.review_targets import ReviewTargets
 
     artifact, initial, reviewer, reviser = setup_review()
-    saved = json.loads(initial.raw_feedback)["structured_review"]
-    contract = ReviewTargets(saved["targets"], saved["evidence_bindings"])
-    answers = json.loads(saved["raw_response"])["decisions"]
+    contract, answers = ReviewTargets._read_receipt(json.loads(initial.raw_feedback))
     keys = list(contract.targets)
     groups = [keys[:len(keys) // 2], keys[len(keys) // 2:]]
     receipts = [json.loads(contract.select(set(group)).normalize(json.dumps({

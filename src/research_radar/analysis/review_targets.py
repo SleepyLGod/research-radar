@@ -7,7 +7,7 @@ import json
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from research_radar.analysis.anchor_repair import table_binds_measurements
 from research_radar.analysis.experimental_results import (
@@ -16,6 +16,7 @@ from research_radar.analysis.experimental_results import (
     states_setup_values,
     table_comparison_unit,
 )
+from research_radar.analysis.providers import request_ids
 from research_radar.exceptions import AnalysisError
 from research_radar.models import Claim, dataclass_to_dict
 
@@ -319,6 +320,16 @@ class ReviewTargets:
 
     targets: dict[str, dict]
     evidence_bindings: dict[str, dict[str, str]] = field(default_factory=dict)
+    aliases: dict[str, str] = field(default_factory=dict)
+
+    def for_request(self) -> ReviewTargets:
+        """Number only this batch; evidence choices and internal identities stay intact."""
+        return replace(self, aliases=request_ids("t", self.targets))
+
+    def _wire(self, items: dict) -> dict:
+        if not self.aliases:
+            return items
+        return {alias: items[key] for alias, key in self.aliases.items()}
 
     def presentation(self, reading_context: str, *, share_source_parts: bool = False) -> dict:
         """Share exact evidence records on input without changing audited targets or decisions."""
@@ -462,7 +473,7 @@ class ReviewTargets:
         for identity, record in original_records:
             if identity not in factored_records:
                 factored_records[identity] = factor_record(record)
-        payload = {"source_context": context, "targets": targets,
+        payload = {"source_context": context, "targets": self._wire(targets),
                    "source_records": factored_records}
         return _pack_source_rows(_share_source_values(payload)) if share_source_parts else payload
 
@@ -507,11 +518,15 @@ class ReviewTargets:
                     else REVIEW_SCHEMA_ID if self.evidence_bindings else LEGACY_EVIDENCE_SCHEMA_ID
                     if any("direct_evidence" in t for t in self.targets.values())
                     else "urn:research-radar:review-targets:v1")
-        return {"$id": identity, **_object({"decisions": _object(properties)})}
+        return {"$id": identity, **_object({"decisions": _object(self._wire(properties))})}
 
     def validate(self, raw: str) -> dict:
         """Validate target decisions. Coverage is assessed on the surviving report."""
-        payload = validate_review_response(raw, self.schema, targets=self.targets)
+        payload = validate_review_response(raw, self.schema, targets=self._wire(self.targets))
+        if self.aliases:
+            # Both decisions and citation issues are keyed by the validated request IDs.
+            payload = {name: {self.aliases[k]: v for k, v in group.items()}
+                       for name, group in payload.items()}
         # Batch selection preserves the same request-local references. Re-evaluate
         # dependencies on the assembled receipt, including reused decisions.
         denied, confirmed = set(), []
@@ -558,6 +573,8 @@ class ReviewTargets:
         payload = self.validate(raw)
         result = self._normalized_payload(payload)
         result["structured_review"]["raw_response"] = raw
+        if self.aliases:
+            result["structured_review"]["target_order"] = list(self.aliases.values())
         return result, payload["decisions"]
 
     def select(self, identities: set[str]) -> ReviewTargets:
@@ -719,7 +736,14 @@ class ReviewTargets:
                     if rebuilt == receipt:
                         return prior, answers
                 raise ReviewContractError("review_receipt_changed")
-            rebuilt, decisions = prior._validated_receipt(saved["raw_response"])
+            # A JSON round trip can sort the target map independently of the request.
+            request = prior
+            if "target_order" in saved:
+                order = saved["target_order"]
+                if len(order) != len(prior.targets) or set(order) != prior.targets.keys():
+                    raise ReviewContractError("review_receipt_changed")
+                request = replace(prior, targets={k: prior.targets[k] for k in order}).for_request()
+            rebuilt, decisions = request._validated_receipt(saved["raw_response"])
             if rebuilt != receipt:
                 raise ReviewContractError("review_receipt_changed")
             return prior, decisions
@@ -1065,9 +1089,10 @@ def build_review_targets(
     for key, target in targets.items():
         if "direct_evidence" in target:
             proofs = target["direct_evidence"]
-            bindings[key] = {references[identity]: identity for identity in proofs}
-            target["direct_evidence"] = {references[identity]: value
-                                         for identity, value in proofs.items()}
+            # The schema hashes the evidence enum in order, even after JSON key sorting.
+            bindings[key] = dict(sorted((references[identity], identity) for identity in proofs))
+            target["direct_evidence"] = {ref: proofs[identity]
+                                         for ref, identity in bindings[key].items()}
             for field_name in ("comparison_units", "standalone_units"):
                 if field_name in target:
                     target[field_name] = [references[identity] for identity in target[field_name]]

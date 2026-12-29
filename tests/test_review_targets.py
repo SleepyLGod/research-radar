@@ -138,6 +138,46 @@ def test_same_local_claim_id_in_two_papers_is_two_distinct_targets():
     assert len(left.targets) == 2 and left.targets.keys() == right.targets.keys()
 
 
+def test_ordered_request_ids_round_trip_out_of_order_decisions_and_evidence():
+    from research_radar.analysis.review_targets import build_review_targets
+
+    _, claim = candidates()
+    claims = [
+        replace(claim, text=f"Fact {i}", evidence=[
+            replace(claim.evidence[0], quote=f"Proof {i}.{j}") for j in range(2)
+        ])
+        for i in range(10)
+    ]
+    contract = build_review_targets(claims, "")
+    wire = contract.for_request()
+    ids = [f"t{i:02}" for i in range(1, 11)]
+    assert list(wire.presentation("")["targets"]) == ids
+    assert sorted(wire.schema["properties"]["decisions"]["properties"]) == ids
+    answers = selection_reply(contract)["decisions"]
+    decisions = dict(zip(ids, answers.values(), strict=True))
+    decisions["t01"]["reason"] = "Literal t02 and e1 are not identifiers here."
+    raw = json.dumps({"decisions": dict(reversed(decisions.items()))})
+    receipt = json.loads(wire.normalize(raw))
+    audit = receipt["structured_review"]
+    assert audit["target_order"] == list(contract.targets)
+    assert audit["raw_response"] == raw
+    assert contract.reuse_supported(json.loads(json.dumps(receipt, sort_keys=True))) == answers
+
+    decisions["t01"]["evidence_refs"] = decisions["t02"]["evidence_refs"]
+    foreign = json.dumps({"decisions": decisions})
+    assert not wire.cacheable(foreign)
+    rejected = json.loads(wire.normalize(foreign))
+    first, *others = contract.targets
+    assert rejected["structured_review"]["invalid_facts"] == {first: "foreign_reference"}
+    assert set(contract.reuse_supported(rejected)) == set(others)
+    decisions["t1"] = decisions.pop("t01")
+    with pytest.raises(AnalysisError, match="review_target_set_mismatch"):
+        wire.normalize(json.dumps({"decisions": decisions}))
+    audit["target_order"][0] = audit["target_order"][1]
+    with pytest.raises(AnalysisError, match="review_receipt_changed"):
+        contract.reuse_supported(receipt)
+
+
 def test_explicit_fact_recheck_does_not_skip_previously_approved_method_targets():
     from method_contract_controls import control
 
