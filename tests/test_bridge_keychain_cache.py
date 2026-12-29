@@ -194,9 +194,9 @@ def _assert_report(job: Path, requests: list[tuple[str, str]], value: str) -> No
     assert result["status"] == "succeeded"
     assert not (job / "error.json").exists()
     assert requests == [
-        ("fixture-gist", f"Bearer {value}"),
         ("fixture-reader", f"Bearer {value}"),
         ("fixture-verifier", f"Bearer {value}"),
+        ("fixture-gist", f"Bearer {value}"),
     ]
     reports = list((job.parent.parent / "workspace").rglob("article_draft.json"))
     assert len(reports) == 1

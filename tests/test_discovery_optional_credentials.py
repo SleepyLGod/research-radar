@@ -13,7 +13,7 @@ from keyring.errors import KeyringLocked
 from research_radar import exceptions
 from research_radar.analysis.providers import StaticProvider
 from research_radar.config import TopicConfig
-from research_radar.discovery import arxiv, github, openalex, semantic_scholar
+from research_radar.discovery import arxiv, github, openalex, paper_search, semantic_scholar
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.discovery.orchestrator import DiscoveryOrchestrator
 from research_radar.evaluation.topic_smoke import DEFAULT_TOPIC_SMOKE_SPECS
@@ -83,8 +83,8 @@ def test_optional_resolution_once_per_connector_and_new_connector_fresh(
     monkeypatch.setattr(keyring, "get_password", get_password)
     monkeypatch.setattr(module, "urlopen", open_response)
     waits = []
-    monkeypatch.setattr(semantic_scholar, "monotonic", lambda: 100.0)
-    monkeypatch.setattr(semantic_scholar, "sleep", waits.append)
+    monkeypatch.setattr(paper_search, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(paper_search, "sleep", waits.append)
     connector = connector_type(SecretManager(KeychainSecretBackend()))
     context = DiscoveryContext(TopicConfig(id="test", queries=["one", "two"]), limit=1)
     connector.discover(context)
@@ -225,25 +225,32 @@ def test_orchestrator_promotes_credentials_and_http_failures(
         assert summary["skipped_query_count"] == 10 - expected_requests
 
 
+@pytest.mark.parametrize("module,connector_type", [
+    (semantic_scholar, semantic_scholar.SemanticScholarConnector),
+    (openalex, openalex.OpenAlexConnector),
+])
 @pytest.mark.parametrize("retry_after,waits", [
     ("2", [2]), ("Thu, 01 Jan 1970 00:00:02 GMT", [2]), ("3600", []), ("invalid", []),
 ])
-def test_semantic_scholar_keeps_results_and_honors_short_cooldown_once(
+def test_paper_search_keeps_results_and_honors_short_cooldown_once(
     monkeypatch: pytest.MonkeyPatch, retry_after: str, waits: list[int],
+    module: ModuleType, connector_type: Any,
 ) -> None:
     calls, slept = [], []
 
     def response(request: Any, **kwargs: Any) -> io.BytesIO:
         calls.append(request.full_url)
         if len(calls) == 1:
+            if module is openalex:
+                return io.BytesIO(b'{"results":[{"title":"First","id":"https://openalex.org/W1"}]}')
             return io.BytesIO(b'{"data":[{"title":"First","url":"https://example.org/1"}]}')
         raise HTTPError(request.full_url, 429, "private", {"Retry-After": retry_after}, None)
 
-    monkeypatch.setattr(semantic_scholar, "urlopen", response)
-    monkeypatch.setattr(semantic_scholar, "time", lambda: 0)
-    monkeypatch.setattr(semantic_scholar, "monotonic", lambda: 100.0)
-    monkeypatch.setattr(semantic_scholar, "sleep", slept.append)
-    connector = semantic_scholar.SemanticScholarConnector()
+    monkeypatch.setattr(module, "urlopen", response)
+    monkeypatch.setattr(paper_search, "time", lambda: 0)
+    monkeypatch.setattr(paper_search, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(paper_search, "sleep", slept.append)
+    connector = connector_type()
     papers = connector.discover(DiscoveryContext(
         TopicConfig(id="test", queries=["one", "two", "three", "four"]), limit=1,
     ))
@@ -251,7 +258,22 @@ def test_semantic_scholar_keeps_results_and_honors_short_cooldown_once(
     assert slept == waits
     assert len(calls) == len(set(calls)) == 2 + len(waits)
     assert connector.diagnostics["failed_query_count"] == len(calls) - 1
+    assert connector.diagnostics["skipped_query_count"] == 4 - len(calls)
     assert "private" not in json.dumps(connector.diagnostics)
+
+
+def test_openalex_stops_on_first_429_without_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    def limited(request: Any, **kwargs: Any) -> io.BytesIO:
+        raise HTTPError(request.full_url, 429, "private", {}, None)
+
+    monkeypatch.setattr(openalex, "urlopen", limited)
+    result = DiscoveryOrchestrator([openalex.OpenAlexConnector()]).discover(
+        TopicConfig(id="test", queries=["one", "two"]), limit=1,
+    )
+    summary = result.summary()["connector_diagnostics"]["openalex"]
+    assert summary["failed"] and summary["failed_query_count"] == 1
+    assert summary["skipped_query_count"] == summary["query_count"] - 1
+    assert "private" not in repr(result.findings)
 
 
 @pytest.mark.parametrize("status,expected", [(503, 503), (99, None), (600, None),

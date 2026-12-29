@@ -19,6 +19,7 @@ from reader_fixtures import (
 from research_radar.config import parse_config
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import AnalysisError, DiscoveryError, IngestionError
+from research_radar.ingestion import pdf
 from research_radar.ingestion.pdf import pdf_filename
 from research_radar.models import Artifact, SourceCandidate, SourceType
 from research_radar.pipeline import daily
@@ -207,11 +208,135 @@ def test_daily_ranks_on_topic_title_not_scattered_abstract_words(
     assert not rejected["attempted_for_deep_reading"]
 
 
+def test_only_visible_sources_get_a_gist_in_the_report_language(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = parse_config({"topics": [{
+        "id": "semantic", "queries": ["LLM semantic query processing"],
+        "display_name": "Semantic Query Processing",
+    }]})
+    paper = SourceCandidate(
+        "An Efficient Semantic Filter", "https://arxiv.org/abs/2601.00001",
+        SourceType.PAPER, "arxiv", summary="LLM filters for semantic query processing.",
+    )
+    noise = replace(paper, title="Machine Manuals", url="https://arxiv.org/abs/2601.00002",
+                    summary="LLM assistance for processing a query")
+    connector = FakeConnector()
+    monkeypatch.setattr(connector, "discover", lambda context: [noise, paper])
+    ingest = Mock(side_effect=IngestionError("Offline fixture"))
+    monkeypatch.setattr(daily, "ingest_source", ingest)
+    gist = SequenceProvider([json.dumps({"gists": [{"index": 1, "gist": "语义过滤研究。"}]})])
+    run = daily.run_daily(
+        tmp_path, config, "semantic", [connector], deep_limit=1, language="zh",
+        deep_reader=SequenceProvider([]), gist_provider=gist,
+        localizer=SequenceProvider([]), localization_model="unused",
+    )
+    ingest.assert_called_once()
+    assert ingest.call_args.args[0].url == paper.url
+    prompt = gist.messages[0][-1].content
+    assert paper.title in prompt and noise.title not in prompt
+    assert len(read_jsonl(run / "sources.jsonl")) == 2
+    draft = read_json(run / "article_draft.json")
+    sources = next(s["metadata"]["sources"] for s in draft["sections"]
+                   if s["metadata"]["kind"] == "new_updated_sources")
+    assert [(s["url"], s["gist"]) for s in sources] == [(paper.url, "语义过滤研究。")]
+
+
 def _pdf_fixture(source: SourceCandidate, directory: Path, data: bytes) -> Artifact:
     directory.mkdir(exist_ok=True)
     path = directory / pdf_filename(source.canonical_id or source.title)
     path.write_bytes(data)
     return Artifact(source, _complete_paper_fixture_text(), str(path), "application/pdf")
+
+
+@pytest.mark.parametrize("known_pdf", [False, True])
+def test_web_pdf_fills_only_an_open_reading_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, known_pdf: bool,
+) -> None:
+    class Links(VersionsConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            paper, = super().discover(context)
+            link = replace(paper, title="Agent memory retrieval", source_type=SourceType.WEB,
+                           url="https://example.org/download", canonical_id=None)
+            return [link, paper]
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    connector = Links(1)
+    old = b"%PDF-old"
+    monkeypatch.setattr(daily, "ingest_source", lambda s, d: _pdf_fixture(s, d, old))
+    download = Mock(return_value=b"%PDF-new")
+    monkeypatch.setattr(pdf, "download_public", download)
+    monkeypatch.setattr(pdf, "extract_pdf", lambda s, p: Artifact(
+        s, _complete_paper_fixture_text(), str(p), "application/pdf",
+    ))
+    # Listing a web result is not a read. A successful PDF reading at that URL is.
+    daily.run_daily(tmp_path, config, "memory", [connector])
+    download.assert_not_called()
+    reader = SequenceProvider([_deep_reading_json()])
+    digests = frozenset({hashlib.sha256(old).hexdigest()} if known_pdf else set())
+    run = daily.run_daily(
+        tmp_path, config, "memory", [connector], deep_reader=reader, deep_limit=1,
+        read_pdf_digests=digests, verifier=supporting_verifier(),
+    )
+    assert len(reader.messages) == 1
+    chosen, = read_json(run / "source_selection.json")["selected_sources"]
+    if known_pdf:
+        assert chosen["url"] == "https://example.org/download"
+        progress = read_jsonl(run / "run_progress.jsonl")
+        assert any(e["stage"] == "paper_text_quality" and e["status"] == "passed"
+                   and e["source_title"] == chosen["title"] for e in progress)
+        assert all(s["source_type"] == "paper" for s in read_jsonl(run / "sources.jsonl"))
+        daily.run_daily(
+            tmp_path, config, "memory", [connector], deep_reader=reader, deep_limit=1,
+            read_pdf_digests=digests, verifier=supporting_verifier(),
+        )
+        download.assert_called_once_with("https://example.org/download")
+        assert len(reader.messages) == 1
+    else:
+        download.assert_not_called()
+        assert chosen["url"].endswith("2604.01707v1")
+
+
+def test_web_checks_require_full_paper_and_skip_read_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Links(FakeConnector):
+        def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
+            paper, = super().discover(context)
+            return [
+                replace(paper, title=f"Agent memory {name}", source_type=SourceType.WEB,
+                        url=f"https://example.org/{name}")
+                for name in ("post.pdf", "short", "mirror", "unavailable", "survey")
+            ]
+
+    config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    responses = {"post.pdf": b"<html>post</html>", "short": b"%PDF-short", "mirror": b"%PDF-old"}
+
+    def fetch(url: str) -> bytes:
+        if url.endswith("/unavailable"):
+            raise IngestionError("Offline fixture")
+        return responses[url.rsplit("/", 1)[1]]
+
+    download = Mock(side_effect=fetch)
+    monkeypatch.setattr(pdf, "download_public", download)
+    monkeypatch.setattr(pdf, "extract_pdf", lambda s, p: Artifact(
+        s, "Abstract" if s.url.endswith("short") else _complete_paper_fixture_text(),
+        str(p), "application/pdf",
+    ))
+    reader = SequenceProvider([])
+    run = daily.run_daily(
+        tmp_path, config, "memory", [Links()], deep_reader=reader, deep_limit=1,
+        read_pdf_digests=frozenset({hashlib.sha256(b"%PDF-old").hexdigest()}),
+    )
+    assert not reader.messages and download.call_count == 4
+    probes = [e for e in read_jsonl(run / "run_progress.jsonl") if e["stage"] == "ingestion"]
+    assert any(e["status"] == "failed" for e in probes)
+    assert not any(e.get("source_title") for e in probes)
+    assert all(s["source_type"] == "web" for s in read_jsonl(run / "sources.jsonl"))
+    selection = read_json(run / "source_selection.json")
+    assert not any(s["deep_selection_eligible"] for s in selection["ranked_sources"])
+    assert not any(s["attempted_for_deep_reading"] for s in selection["ranked_sources"])
+    assert not selection["selected_sources"]
 
 
 @pytest.mark.parametrize(("url", "identifier"), [
@@ -305,6 +430,8 @@ def test_only_known_pdf_is_no_new_content_not_a_new_success(
         tmp_path, config, "memory", [VersionsConnector(1, 2)],
         read_pdf_digests=frozenset({hashlib.sha256(content).hexdigest()}),
         deep_reader=SequenceProvider([]), deep_limit=1,
+        gist_provider=SequenceProvider([]), language="zh",
+        localizer=SequenceProvider([]), localization_model="unused",
     )
     outcome = read_json(run / "manifest.json")["metadata"]["research_outcome"]
     assert outcome["status"] == "no_new_content"

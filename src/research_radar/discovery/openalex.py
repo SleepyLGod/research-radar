@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.discovery.dedupe import priority_score
+from research_radar.discovery.paper_search import REQUEST_TIMEOUT, search_papers
 from research_radar.discovery.query_diagnostics import QueryDiagnostics
 from research_radar.exceptions import DiscoveryError
 from research_radar.models import SourceCandidate, SourceType
@@ -22,10 +23,11 @@ class OpenAlexConnector:
     def discover(self, context: DiscoveryContext) -> list[SourceCandidate]:
         """Return OpenAlex work candidates for configured queries."""
 
-        candidates: list[SourceCandidate] = []
-        diagnostics = QueryDiagnostics(self.name, len(context.topic.queries))
+        queries = context.topic.queries
+        diagnostics = QueryDiagnostics(self.name, len(queries))
         self.diagnostics = diagnostics.snapshot(0)
-        for query in context.topic.queries:
+
+        def fetch(query: str) -> list[SourceCandidate]:
             params = urlencode(
                 {
                     "search": query,
@@ -34,14 +36,11 @@ class OpenAlexConnector:
                 }
             )
             request = Request(f"{self.endpoint}?{params}", headers=_headers())
-            try:
-                with urlopen(request, timeout=20) as response:
-                    payload = json.loads(response.read().decode("utf-8"))
-            except OSError as exc:
-                diagnostics.failure(exc)
-                continue
-            candidates.extend(self._parse(payload, context))
-            diagnostics.succeeded += 1
+            with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            return self._parse(payload, context)
+
+        candidates = search_papers(queries, fetch, diagnostics)
         self.diagnostics = diagnostics.snapshot(len(candidates))
         if diagnostics.failed and not diagnostics.succeeded:
             raise DiscoveryError(

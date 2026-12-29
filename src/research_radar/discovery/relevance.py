@@ -278,6 +278,18 @@ def _topic_terms(topic: TopicConfig) -> set[str]:
     return {token for token in _tokens(text) if token not in STOPWORDS}
 
 
+def matches_topic_name(candidate: SourceCandidate, topic: TopicConfig) -> bool:
+    """Recognize a complete topic phrase shared by a search and the paper itself."""
+    name = _normalize(topic.display_name)
+    if len(set(_query_phrase(name).split())) < 2:
+        return False
+    phrase = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
+    queries = (*topic.queries, *topic.paper_queries)
+    if not any(phrase.search(_normalize(q)) for q in queries):
+        return False
+    return any(phrase.search(_normalize(s)) for s in (candidate.title, candidate.summary or ""))
+
+
 def _topic_phrases(topic: TopicConfig) -> set[str]:
     phrases = set()
     for raw in [topic.id, *topic.queries, *topic.paper_queries]:

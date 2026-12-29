@@ -39,6 +39,7 @@ class QueryDiagnostics:
             "query_count": self._query_count,
             "successful_query_count": self.succeeded,
             "failed_query_count": self.failed,
+            "skipped_query_count": self._query_count - self.succeeded - self.failed,
             "candidate_count": candidate_count,
             "queries": list(self._failures),
             "warnings": warnings or [],

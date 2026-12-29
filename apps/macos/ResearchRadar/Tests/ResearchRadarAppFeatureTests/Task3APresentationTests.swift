@@ -81,7 +81,7 @@ import ResearchRadarCore
 
     @Test func exactStageMappingAndTerminalStatuses() throws {
         let mapping: [(EngineStage, ResearchStage?)] = [
-            (.discovery, .discover), (.sourceGist, .discover), (.acquisition, .reading),
+            (.discovery, .discover), (.sourceGist, .composing), (.acquisition, .reading),
             (.deepReading, .reading), (.anchorRepair, .reading), (.verifier, .verifying),
             (.localization, .composing), (.compose, .composing), (.preflight, nil),
             (.topicBootstrap, nil), (.wechatDraft, nil), (.email, nil), (.complete, nil)
@@ -98,7 +98,7 @@ import ResearchRadarCore
     @Test(arguments: [JobState.failed, .interrupted, .cancelled])
     func stoppedResearchRetainsOnlyItsActualPublicStage(state: JobState) throws {
         let stages: [(EngineStage?, ResearchStage?)] = [
-            (.sourceGist, .discovery), (.anchorRepair, .reading),
+            (.discovery, .discovery), (.sourceGist, .composition), (.anchorRepair, .reading),
             (.verifier, .verification), (.localization, .composition),
             (.complete, nil), (.preflight, nil), (nil, nil)
         ]
