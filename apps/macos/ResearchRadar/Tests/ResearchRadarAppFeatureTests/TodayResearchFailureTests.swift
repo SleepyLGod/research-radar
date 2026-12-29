@@ -42,7 +42,7 @@ import Testing
         #expect(model.status == .failed)
         #expect(model.job?.id == failed.id)
         #expect(model.failureCode == "model_response_retry_exhausted")
-        #expect(model.stage == .discovery)
+        #expect(model.stage == .composition)
         #expect(model.latestResearchJob?.completedAt == Date(timeIntervalSince1970: 22))
         #expect(model.latestResearchJob?.error == nil)
         #expect(model.latestReport?.id == report.id)

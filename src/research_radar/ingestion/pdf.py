@@ -21,10 +21,15 @@ if TYPE_CHECKING:
     from pypdf import PageObject
 
 
+def _pdf_response(url: str) -> bytes | None:
+    data = download_public(url)
+    return data if data.startswith(b"%PDF-") else None
+
+
 def download_pdf(url: str) -> bytes:
     """Verify the response before persisting it as a paper."""
-    data = download_public(url)
-    if not data.startswith(b"%PDF-"):
+    data = _pdf_response(url)
+    if data is None:
         raise IngestionError("HTTP 200 but not a PDF")
     return data
 
@@ -51,9 +56,23 @@ def pdf_digest(path: Path) -> str | None:
 def ingest_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact:
     """Download and extract text from a PDF source."""
 
-    ensure_dir(artifact_dir)
     data = download_pdf(_pdf_url(source))
-    path = artifact_dir / pdf_filename(source.canonical_id or source.title)
+    return _store_pdf(source, artifact_dir, source.canonical_id or source.title, data)
+
+
+def ingest_web_pdf(source: SourceCandidate, artifact_dir: Path) -> Artifact | None:
+    """Check the link itself; a non-PDF response is normal for a web result."""
+    data = _pdf_response(source.url)
+    if data is None:
+        return None
+    return _store_pdf(source, artifact_dir, hashlib.sha256(source.url.encode()).hexdigest(), data)
+
+
+def _store_pdf(
+    source: SourceCandidate, artifact_dir: Path, identifier: str, data: bytes,
+) -> Artifact:
+    ensure_dir(artifact_dir)
+    path = artifact_dir / pdf_filename(identifier)
     try:
         path.write_bytes(data)
     except OSError as exc:

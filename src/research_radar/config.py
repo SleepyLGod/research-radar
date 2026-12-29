@@ -29,6 +29,7 @@ class TopicConfig:
     priority_sources: list[str] = field(default_factory=list)
     source_intent: str = "research_brief"
     report_language: str = "en"
+    display_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -218,6 +219,7 @@ def parse_config(data: dict[str, Any], *, require_topics: bool = True) -> AppCon
                 ),
                 source_intent=_source_intent(item_map.get("source_intent", "research_brief")),
                 report_language=_report_language(item_map.get("report_language", "en")),
+                display_name=_optional_string(item_map.get("display_name"), "display_name") or "",
             )
         )
 

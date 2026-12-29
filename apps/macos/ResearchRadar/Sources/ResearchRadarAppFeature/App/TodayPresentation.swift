@@ -19,10 +19,10 @@ public enum PublicResearchStage: String, CaseIterable, Equatable, Sendable {
 
     public init?(engineStage: EngineStage) {
         switch engineStage {
-        case .discovery, .sourceGist: self = .discover
+        case .discovery: self = .discover
         case .acquisition, .deepReading, .anchorRepair: self = .reading
         case .verifier: self = .verifying
-        case .localization, .compose: self = .composing
+        case .localization, .sourceGist, .compose: self = .composing
         default: return nil
         }
     }

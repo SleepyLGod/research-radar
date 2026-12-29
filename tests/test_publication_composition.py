@@ -75,6 +75,7 @@ def test_facts_composition_and_final_review_use_the_production_entry(
     else:
         run = daily.run_daily(tmp_path, config, "memory", [FakeConnector()],
             deep_reader=reader, deep_model="fake-reader", deep_limit=1,
+            gist_provider=OfflineProvider([], order, "gist"),
             figure_extractor=lambda *_args, **_kwargs: [], **options)
         public = (run / "wechat.html").read_text()
     assert order == ["reader", "verifier", "writer", "verifier"]

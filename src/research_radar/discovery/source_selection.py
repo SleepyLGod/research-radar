@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from research_radar.config import TopicConfig
-from research_radar.discovery.relevance import score_source
+from research_radar.discovery.relevance import matches_topic_name, score_source
 from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.storage.source_history import (
@@ -50,6 +50,7 @@ def paper_on_topic(source: SourceCandidate, topic: TopicConfig) -> bool:
     if not narrowed and (
         relevance.get("matched_phrases") or relevance.get("required_phrase_matches")
         or relevance.get("concept_gate", {}).get("passed")
+        or matches_topic_name(source, topic)
     ):
         return True
     title = score_source(replace(source, summary=""), topic)

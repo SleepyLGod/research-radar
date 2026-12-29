@@ -18,10 +18,11 @@ import Testing
 
     @Test func knownStageIsTheHeadlineWithoutASecondDescription() throws {
         let stages: [(EngineStage, String)] = [
-            (.discovery, "progress.discover"), (.sourceGist, "progress.discover"),
+            (.discovery, "progress.discover"),
             (.acquisition, "progress.reading"), (.deepReading, "progress.reading"),
             (.anchorRepair, "progress.reading"), (.verifier, "progress.verifying"),
-            (.localization, "progress.composing"), (.compose, "progress.composing")
+            (.localization, "progress.composing"), (.sourceGist, "progress.composing"),
+            (.compose, "progress.composing")
         ]
         for (stage, headline) in stages {
             let progress = projection(jobs: [try job(state: .running, stage: stage)]).researchProgress

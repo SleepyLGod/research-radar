@@ -115,6 +115,27 @@ def test_other_papers_need_more_than_scattered_words_in_an_abstract() -> None:
     assert select_public_report_sources([noise, relevant], [], topic=topic) == [relevant]
 
 
+def test_complete_topic_name_must_be_supported_by_both_query_and_paper() -> None:
+    topic = TopicConfig("graphs", ["efficient dynamic graph indexing"],
+                        display_name="Dynamic Graph Indexing")
+    paper = _candidate("Updating large networks", SourceType.PAPER, role="primary_paper")
+    paper = replace(paper, summary="We study dynamic-graph indexing under updates.")
+    scored = score_source(paper, topic)
+    assert scored.metadata["relevance"]["status"] == "relevant"
+    assert not scored.metadata["relevance"]["matched_phrases"]
+    assert scored == score_source(paper, replace(topic, display_name=""))
+    assert paper_on_topic(scored, topic)
+    assert not paper_on_topic(scored, replace(topic, display_name=""))
+    assert not paper_on_topic(scored, replace(topic, display_name="Under updates"))
+    assert not paper_on_topic(scored, replace(topic, display_name="Indexing"))
+    for text in ("Dynamic indexing for graph updates", "Dynamic graph indexings"):
+        assert not paper_on_topic(score_source(replace(paper, summary=text), topic), topic)
+    narrow = replace(scored, metadata={
+        **scored.metadata, "source_centrality": {"negative_signals": ["domain_specific"]},
+    })
+    assert not paper_on_topic(narrow, topic)
+
+
 def test_incidental_domain_in_summary_does_not_veto_a_relevant_title() -> None:
     topic = TopicConfig("memory", ["agent memory"])
     paper = SourceCandidate(

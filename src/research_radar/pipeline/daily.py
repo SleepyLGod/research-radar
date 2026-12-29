@@ -53,7 +53,7 @@ from research_radar.compose.wechat import render_wechat_html
 from research_radar.config import AppConfig, TopicConfig
 from research_radar.discovery.base import DiscoveryConnector
 from research_radar.discovery.orchestrator import DiscoveryOrchestrator
-from research_radar.discovery.relevance import gate_relevant_sources
+from research_radar.discovery.relevance import gate_relevant_sources, score_source
 from research_radar.discovery.source_centrality import score_source_centrality
 from research_radar.discovery.source_quality import (
     paper_coverage_diagnostics,
@@ -73,7 +73,7 @@ from research_radar.discovery.wide_scan import (
 from research_radar.evidence.ledger import write_claims, write_evidence
 from research_radar.exceptions import AnalysisError, IngestionError, ResearchRadarError
 from research_radar.ingestion.paper_quality import paper_text_quality
-from research_radar.ingestion.pdf import has_pdf_signal, pdf_digest
+from research_radar.ingestion.pdf import has_pdf_signal, ingest_web_pdf, pdf_digest
 from research_radar.ingestion.router import ingest_source
 from research_radar.models import (
     ArticleDraft,
@@ -106,6 +106,34 @@ from research_radar.storage.source_history import (
 )
 
 ANALYSIS_LANGUAGE = "en"
+
+
+def _classify(source: SourceCandidate, topic: TopicConfig) -> SourceCandidate:
+    return score_source_centrality(score_source_quality(classify_source_role(source)), topic)
+
+
+def _rank_for_reading(
+    sources: list[SourceCandidate], topic: TopicConfig,
+) -> list[SourceCandidate]:
+    ranked = ranked_deep_candidates(
+        [source for source in sources if paper_on_topic(source, topic)],
+        source_intent=topic.source_intent,
+    )
+    # Stable sort preserves the quality ranking within each group.
+    return sorted(ranked, key=lambda source: not is_reportable_source(source))
+
+
+def _web_paper_candidates(
+    sources: list[SourceCandidate], topic: TopicConfig,
+) -> dict[str, SourceCandidate]:
+    """Rank possible papers without changing discovery records before full-text checks."""
+    if topic.source_intent != "research_brief":
+        return {}
+    papers = [
+        _classify(score_source(replace(source, source_type=SourceType.PAPER), topic), topic)
+        for source in sources if source.source_type == SourceType.WEB
+    ]
+    return {paper.url: paper for paper in _rank_for_reading(papers, topic)}
 
 
 def run_daily(
@@ -193,13 +221,7 @@ def run_daily(
     )
     progress.record("relevance", "started", candidate_count=len(candidates))
     candidates, relevant_candidates, relevance_findings = gate_relevant_sources(candidates, topic)
-    candidates = [
-        score_source_centrality(
-            score_source_quality(classify_source_role(candidate)),
-            topic,
-        )
-        for candidate in candidates
-    ]
+    candidates = [_classify(candidate, topic) for candidate in candidates]
     progress.record(
         "relevance",
         "completed",
@@ -236,57 +258,15 @@ def run_daily(
         if is_reportable_source(candidate) and _passes_daily_report_gate(candidate)
     ]
     progress.record(
-        "source_gist",
-        "started",
-        source_count=len(reportable_candidates),
-        provider=gist_provider.name if gist_provider is not None else "local",
-        model=gist_model or config.models.scout,
-    )
-    gist_cache_before = provider_cache_stats(gist_provider)
-    try:
-        reportable_candidates = attach_source_gists(
-            reportable_candidates,
-            provider=gist_provider,
-            model=gist_model or config.models.scout,
-            language=report_language,
-        )
-    except AnalysisError as exc:
-        progress.record(
-            "source_gist",
-            "failed",
-            provider=gist_provider.name if gist_provider is not None else "local",
-            model=gist_model or config.models.scout,
-            error_type=type(exc).__name__,
-            error=str(exc),
-        )
-        raise
-    gist_cache_delta = provider_cache_delta(gist_cache_before, gist_provider)
-    progress.record(
-        "source_gist",
-        "completed",
-        source_count=len(reportable_candidates),
-        **gist_cache_delta,
-    )
-    progress.record(
         "reportable_sources",
         "completed",
         reportable_count=len(reportable_candidates),
     )
-    candidates = _replace_candidates(candidates, reportable_candidates)
-    relevant_candidates = _replace_candidates(relevant_candidates, reportable_candidates)
     selection_candidates = [
         candidate for candidate in relevant_candidates
         if _passes_daily_report_gate(candidate) and is_deep_read_eligible(candidate)
     ]
-    deep_candidate_pool = ranked_deep_candidates(
-        [source for source in selection_candidates if paper_on_topic(source, topic)],
-        source_intent=topic.source_intent,
-    )
-    # Stable sort preserves the quality ranking within each group.
-    deep_candidate_pool.sort(key=lambda source: not is_reportable_source(source))
-    deep_candidate_pool = annotate_deep_selection_dedupe(deep_candidate_pool)
-    selection_candidates = _replace_candidates(selection_candidates, deep_candidate_pool)
-    candidates = _replace_candidates(candidates, deep_candidate_pool)
+    deep_candidate_pool = _rank_for_reading(selection_candidates, topic)
     findings.extend(relevance_findings)
     summary_artifacts = [
         Artifact(
@@ -320,7 +300,8 @@ def run_daily(
             candidate_count=len(deep_candidate_pool),
         )
         selected_families = SourceFamilies()
-        for candidate in deep_candidate_pool:
+        web_papers = _web_paper_candidates(selection_candidates, topic)
+        for candidate in [*deep_candidate_pool, *web_papers.values()]:
             if len(selected_deep_candidates) >= deep_limit:
                 break
             family_keys = source_family_keys(candidate)
@@ -328,27 +309,36 @@ def run_daily(
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 continue
             # Pending content checks are not yet reading attempts in the desktop UI.
-            checking_pdf = bool(read_pdf_digests or pdf_digests_by_url) and has_pdf_signal(
-                candidate
+            probe = candidate.url in web_papers
+            title = None if probe else candidate.title
+            checking_pdf = (
+                bool(read_pdf_digests or pdf_digests_by_url) and has_pdf_signal(candidate)
             )
             progress.record(
                 "ingestion",
                 "started",
-                source_title=None if checking_pdf else candidate.title,
+                source_title=None if checking_pdf else title,
                 source_url=candidate.url,
             )
             try:
-                artifact = ingest_source(candidate, run_dir / "artifacts")
+                ingest = ingest_web_pdf if probe else ingest_source
+                artifact = ingest(candidate, run_dir / "artifacts")
+                if artifact is None:
+                    progress.record("ingestion", "skipped", source_url=candidate.url,
+                                    reason="not_pdf")
+                    continue
             except IngestionError as exc:
-                deep_reading_status_by_url[candidate.url] = "ingestion_failed"
                 progress.record(
                     "ingestion",
                     "failed",
-                    source_title=candidate.title,
+                    source_title=title,
                     source_url=candidate.url,
                     error_type=type(exc).__name__,
                     error=str(exc),
                 )
+                if probe:
+                    continue
+                deep_reading_status_by_url[candidate.url] = "ingestion_failed"
                 findings.append(
                     ReviewFinding(
                         severity="warning",
@@ -364,23 +354,24 @@ def run_daily(
             if digest and (digest in read_pdf_digests or digest in pdf_digests_by_url.values()):
                 deep_reading_status_by_url[candidate.url] = "deduped_duplicate"
                 progress.record(
-                    "ingestion", "skipped", source_title=candidate.title,
+                    "ingestion", "skipped", source_title=title,
                     source_url=candidate.url, reason="already_read_pdf",
                 )
                 continue
-            deep_artifacts.append(artifact)
             progress.record(
                 "ingestion",
                 "succeeded",
-                source_title=candidate.title,
+                source_title=title,
                 source_url=candidate.url,
                 content_type=artifact.content_type,
             )
             text_quality = paper_text_quality(artifact)
-            if (
-                topic.source_intent == "research_brief"
-                and text_quality.get("status") != "pass"
-            ):
+            if topic.source_intent == "research_brief" and text_quality["status"] != "pass":
+                if probe:
+                    progress.record("paper_text_quality", "skipped", source_url=candidate.url,
+                                    reason=text_quality["reason"])
+                    continue
+                deep_artifacts.append(artifact)
                 deep_reading_status_by_url[candidate.url] = "insufficient_full_text"
                 progress.record(
                     "paper_text_quality",
@@ -408,6 +399,9 @@ def run_daily(
                     )
                 )
                 continue
+            if probe:
+                deep_candidate_pool.append(candidate)
+            deep_artifacts.append(artifact)
             progress.record(
                 "paper_text_quality",
                 "passed",
@@ -518,13 +512,18 @@ def run_daily(
             anchor_resolutions.extend(deep_result.anchor_resolutions)
             anchor_repairs.extend(deep_result.anchor_repairs)
             reader_attempts.extend(deep_result.reader_attempts)
+    deep_candidate_pool = annotate_deep_selection_dedupe(deep_candidate_pool)
+    selection_candidates = _replace_candidates(selection_candidates, deep_candidate_pool)
+    candidates = _replace_candidates(candidates, deep_candidate_pool)
+    if deep_required:
         _mark_successful_duplicate_statuses(
             selection_candidates,
             selected_families,
             deep_reading_status_by_url,
         )
         selected_deep_candidates = [
-            selected_families.resolved(source) for source in selected_deep_candidates
+            selected_families.resolved(source)
+            for source in _replace_candidates(selected_deep_candidates, deep_candidate_pool)
         ]
         findings.extend(
             _deep_selection_findings(
@@ -647,9 +646,6 @@ def run_daily(
 
     display_readings = readings
     display_claims = claims
-    display_sources = list({source.url: source for source in [
-        *reportable_candidates, *selected_deep_candidates,
-    ]}.values())
     localization_attempts = []
     if report_language == "zh":
         write_jsonl(run_dir / "readings.jsonl", [reading_to_dict(item) for item in readings])
@@ -666,7 +662,7 @@ def run_daily(
         localization = localize_report_content(
             readings=readings,
             claims=claims,
-            sources=display_sources,
+            sources=[],
             provider=localizer,
             model=localization_model,
             language=report_language,
@@ -675,7 +671,6 @@ def run_daily(
         )
         display_readings = localization.readings
         display_claims = localization.claims
-        display_sources = localization.sources
         localization_attempts = localization.attempts
         write_jsonl(run_dir / "publication_candidates.jsonl",
                     [reading_to_dict(item) for item in localization.readings])
@@ -805,8 +800,44 @@ def run_daily(
         list(report_source_pool.values()), selected_deep_candidates, topic=topic,
         listed_titles=listed_titles, duplicate_urls=duplicate_urls,
     )
-    display_deep_sources = _replace_candidates(selected_deep_candidates, display_sources)
-    display_sources = _replace_candidates(public_reportable_candidates, display_sources)
+    # Reviewed prose replaces the gist. Generate the rest directly in the report language.
+    reviewed_urls = {source.url for source in public_deep_sources} if verified_facts else set()
+    gist_sources = [s for s in public_reportable_candidates if s.url not in reviewed_urls]
+    if gist_sources:
+        progress.record(
+            "source_gist",
+            "started",
+            source_count=len(gist_sources),
+            provider=gist_provider.name if gist_provider is not None else "local",
+            model=gist_model or config.models.scout,
+        )
+        gist_cache_before = provider_cache_stats(gist_provider)
+        try:
+            gist_sources = attach_source_gists(
+                gist_sources,
+                provider=gist_provider,
+                model=gist_model or config.models.scout,
+                language=report_language,
+            )
+        except AnalysisError as exc:
+            progress.record(
+                "source_gist",
+                "failed",
+                provider=gist_provider.name if gist_provider is not None else "local",
+                model=gist_model or config.models.scout,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+            raise
+        gist_cache_delta = provider_cache_delta(gist_cache_before, gist_provider)
+        progress.record(
+            "source_gist",
+            "completed",
+            source_count=len(gist_sources),
+            **gist_cache_delta,
+        )
+    display_sources = _replace_candidates(public_reportable_candidates, gist_sources)
+    display_deep_sources = _replace_candidates(selected_deep_candidates, gist_sources)
 
     if gaps_by_url:
         by_url = {source.url: source for source in selected_deep_candidates}

@@ -298,13 +298,21 @@ The command prints `Created run: <RUN_DIR>`. Use that exact directory for later 
 publish commands. Each attempt gets its own timestamped directory, even when the topic is rerun on
 the same day; the manifest stores the report date separately from the attempt ID.
 
-**Discovery diagnostics (unreleased).** An empty response is not a failed query.
-OpenAlex and Semantic Scholar record success and failure counts, HTTP status and
-error category without copying response bodies. Semantic Scholar also counts skipped
-queries. With an API key, request starts are at least one second apart. After HTTP 429,
-the connector honors one positive `Retry-After` of up to 20 seconds before the next
-query. Otherwise it stops that source for this run. It retains earlier results and
-does not retry the failed query or stop other sources.
+**Discovery diagnostics (unreleased).** OpenAlex and Semantic Scholar distinguish
+successful queries (including empty results), failures and skipped queries. They record
+HTTP status and error category, not response bodies. After HTTP 429, each connector
+can honor one positive `Retry-After` of up to 20 seconds before the next query.
+Otherwise it stops that source for this run, retaining earlier results. It neither
+retries the failed query nor stops other sources. Only authenticated Semantic Scholar
+requests have the additional one-second minimum interval between starts.
+
+**Reading selection (unreleased).** A complete multiword topic name shared by a
+query and the paper title or abstract can establish topic fit after relevance
+screening. Scattered words do not count. Research briefs try ranked papers first.
+If a slot remains, an eligible web link must yield a PDF through the same public
+downloader and pass content and full-text checks before reading. A failed probe
+is logged, not counted as a failed paper reading. Source gists are generated in
+the report language only for displayed sources that need them.
 
 Useful outputs under the run directory:
 
