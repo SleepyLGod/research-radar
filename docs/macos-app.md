@@ -343,6 +343,12 @@ grouped by paper; expand a fact's excerpts to check the wording. Returning from
 the source report restores your reading position. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
+**Unreleased:** When refreshing the whole topic, the app can omit a judgment
+with an empty citation list and keep the other cited judgments and graph.
+If every proposed judgment lacks citations or a citation points to an unknown
+fact, the update fails and the previous snapshot stays available. Focused
+studies still require citations for every judgment.
+
 **Explore (v0.6)** combines the separate Classification and Relations views
 in v0.5.0. Expand the classification tray to show group numbers. Choose a dimension and select a group to
 highlight its members and their saved connections. A paper can have several group numbers;

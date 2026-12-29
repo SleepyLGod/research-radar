@@ -6,6 +6,21 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased
+
+- [Topic synthesis](macos-app.md#organize-saved-papers): omit an otherwise valid
+  judgment with an empty citation list only if another cited judgment survives.
+  Keep focused studies and saved snapshots strict.
+- [Structured review](reader-input-evidence.md#reusing-verified-facts): use short
+  target IDs within each request. Preserve evidence bindings, raw responses
+  and compatibility with earlier receipts.
+- Offline replay: inserting one uncited judgment left all nine cited judgments
+  and 18 relations intact across 20 papers. Six saved review batches replayed
+  with the same 736 decisions. These checks establish attribution and replay
+  behavior, not the accuracy of the model's reasoning.
+- Next: review the branch before deciding on a release. The published build
+  below does not include these changes.
+
 ### [v1.0.5 · build 14](releases/v1.0.5.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5) · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
 
 - [Daily reports](macos-app.md#papers-across-reports): check paper titles for
