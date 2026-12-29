@@ -479,7 +479,6 @@
 "paper_progress.boundary" = "Only papers that started processing are listed. Reading complete does not mean evidence verification passed.";
 "nav.papers" = "Papers";
 "ledger.refresh" = "Refresh library";
-"ledger.all_papers" = "All papers";
 "ledger.back" = "Back to library";
 "ledger.search" = "Search papers";
 "ledger.filter" = "Paper filter";
@@ -545,6 +544,7 @@
 "knowledge.interrupted" = "Interrupted; check the saved snapshot before retrying";
 "knowledge.failed" = "Organization failed; previous snapshot retained";
 "knowledge.load_failed" = "Could not read the saved snapshot. Refresh after the current task ends.";
+"knowledge.paper" = "paper";
 "knowledge.papers" = "papers";
 "knowledge.groups" = "groups";
 "knowledge.relations" = "relations";
@@ -560,6 +560,7 @@
 "graph.within_group" = "Within this group";
 "graph.features" = "Paper features";
 "graph.group_reason" = "Why this group";
+"graph.excerpt_page" = "Excerpt · p. %ld";
 "graph.excerpts" = "Excerpts: %ld";
 "graph.relation_total" = "%ld relations";
 "graph.ledger" = "Library";

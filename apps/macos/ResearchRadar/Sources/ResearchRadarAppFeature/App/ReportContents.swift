@@ -102,6 +102,7 @@ struct ReportContents: Sendable {
         let title: String
         let summary: String
         let source: Source?
+        let limitations: [ReadingLimitationV1]
         var sourceURL: URL? { source?.sourceURL }
         var version: String? { source?.version }
         let paragraphs: [Paragraph]
@@ -119,10 +120,27 @@ struct ReportContents: Sendable {
             let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             guard actual == expectedSHA256 else { throw ReportReaderPolicy.Failure.invalidReport }
         }
-        return try decode(data, topicID: report.topicID)
+        let partialDaily = !report.isPaper && report.partial == true
+        return try decode(data, topicID: report.topicID, gaps: partialDaily ? dailyGaps(policy) : [:])
     }
 
-    static func decode(_ data: Data, topicID: String) throws -> Self {
+    // Keep the same public categories as knowledge inputs, never raw review messages.
+    private static func dailyGaps(_ policy: ReportReaderPolicy) -> [String: [ReadingLimitationV1]]? {
+        guard let gaps = try? JSONDecoder().decode([String: [String: [String]]].self,
+                                                   from: policy.publicationGapData()),
+              !gaps.isEmpty else { return nil }
+        return gaps.mapValues { detail in
+            let fields = detail.filter { !$0.value.isEmpty }
+            var limits: [ReadingLimitationV1] = []
+            if fields["missing_result_ids"] != nil || fields["invalid_result_bindings"] != nil { limits.append(.comparison) }
+            if fields["unscoped_evaluation_claim_ids"] != nil { limits.append(.evaluation) }
+            if fields["method_flow"] != nil { limits.append(.method) }
+            if fields["uncovered_claim_ids"] != nil || fields["final_prose_sections"] != nil { limits.append(.explanation) }
+            return limits.isEmpty ? [.partialReport] : limits
+        }
+    }
+
+    static func decode(_ data: Data, topicID: String, gaps: [String: [ReadingLimitationV1]]? = [:]) throws -> Self {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let draft = try decoder.decode(Draft.self, from: data)
@@ -184,7 +202,9 @@ struct ReportContents: Sendable {
             }
             return Paper(id: index, claimsPath: claimsPath, title: entry.title,
                 summary: explanation["core_thesis"] ?? nonempty(entry.essence) ?? entry.claims[0].text,
-                source: entry.source,
+                source: entry.source, limitations: gaps.map { details in
+                    details.first { entry.source?.matches($0.key) == true }?.value ?? []
+                } ?? [.partialReport],
                 paragraphs: paragraphs, claims: entry.claims,
                 figures: (entry.figures ?? []).filter(\.isPublicFigure))
         }

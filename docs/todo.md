@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased · Daily selection and evidence review
+### Unreleased · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22) · Discovery, evidence and reading
 
 - [Daily reports](macos-app.md#papers-across-reports): check paper titles for
   resource-list wording without treating a query example in the abstract as
@@ -22,10 +22,28 @@ describe their own revisions, not today's backlog.
   result, but the Writer did not include it in the prose. The multimodal
   timing caveat survived final review. All 37 approved paragraphs matched
   on offline replay. The separate appendix gap remains unresolved.
-- **Offline checks:** 2,864 Python tests, the 456-test Swift suite and three
-  separately enabled integration checks passed. The isolated App retained
-  the report index across restart. Ruff, privacy scan and local signing checks
-  passed. The published download remains v1.0.4.
+- [Discovery](usage.md#daily-research-run): share bounded rate-limit handling
+  across OpenAlex and Semantic Scholar. Recognize a complete topic phrase in
+  both a query and a paper. Check web links for full PDFs only after ranked
+  papers leave slots open. Skip unnecessary gists. On 44 saved candidates,
+  two known PDFs matched prior readings; the first web candidate qualified
+  for a PDF check, not an automatic reading.
+- [Tables](reader-input-evidence.md#targeted-reader-and-verifier-instructions):
+  bind multi-line headers and table boundaries to printed evidence. Retain
+  independently verified measurements without displaying incomplete comparisons.
+- [Knowledge](reader-input-evidence.md#reusing-verified-facts-unreleased):
+  `topic-knowledge:17` sends verified facts, not a second copy of their source
+  excerpts. Existing snapshots remain readable. Offline reconstruction matched
+  the saved fingerprint: 18 papers, 2,664 facts and 4,786 evidence links.
+  The 86 facts without matching receipts stayed out. Links for eight judgments
+  and 15 relations resolved; this is not independent semantic verification.
+- [Reading](macos-app.md#organize-saved-papers): separate analysis from grouped
+  evidence, expand excerpts on demand and return from reports without losing
+  position. Scope partial-report gaps to each paper and count filtered results.
+- **Offline checks:** 2,917 Python tests and 458 Swift tests across 77 suites
+  passed, including frozen-engine checks and a separately loaded historical
+  Chinese report. Ruff, privacy scan, local signing and engine preflight passed.
+  The published download remains v1.0.4.
 
 ### [v1.0.4 · build 13](releases/v1.0.4.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)
 

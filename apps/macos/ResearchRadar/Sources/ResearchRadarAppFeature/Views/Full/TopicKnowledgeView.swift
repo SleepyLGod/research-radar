@@ -31,7 +31,7 @@ struct TopicKnowledgeView: View {
                 studyMenu
             }
             if let summary {
-                Text("\(summary.paperCount) \(localization.text("knowledge.papers"))")
+                Text(localization.paperCount(summary.paperCount))
                     .foregroundStyle(.secondary).fixedSize()
                 if exploring {
                     Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
@@ -108,7 +108,7 @@ struct TopicKnowledgeView: View {
                 Text(localization.text("study.all")).tag(String?.none)
                 ForEach(studies) { item in
                     let date = TopicKnowledgePresentation.localDate(item.createdAt, time: .shortened)
-                    Text("\(date) · \(item.paperCount) \(localization.text("knowledge.papers")) · \(item.researchQuestion)")
+                    Text("\(date) · \(localization.paperCount(item.paperCount)) · \(item.researchQuestion)")
                         .tag(Optional(item.id))
                 }
             }.pickerStyle(.inline)
@@ -168,7 +168,7 @@ struct TopicKnowledgeNotice: View {
         if status != nil || errorCode != nil || model.error(for: topicID) != nil || unknown {
             VStack(alignment: .leading, spacing: 6) {
                 if progress.isActive, let study = progress.job?.organization?.study {
-                    Text("\(localization.text(store.cancellationRequested ? "today.cancelling" : "study.running")) · \(study.papers.count) \(localization.text("knowledge.papers")) · \(study.model)")
+                    Text("\(localization.text(store.cancellationRequested ? "today.cancelling" : "study.running")) · \(localization.paperCount(study.papers.count)) · \(study.model)")
                 } else if let status {
                     Text(localization.text(store.cancellationRequested && progress.isActive ? "today.cancelling" : status))
                 }

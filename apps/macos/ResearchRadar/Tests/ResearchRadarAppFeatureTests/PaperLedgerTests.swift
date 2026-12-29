@@ -144,6 +144,14 @@ import Testing
         var calls = 0
         await model.load(topicID: "memory", reports: [reference]) { _, _ in calls += 1; return first }
         #expect(model.papers.count == 2)
+        model.setFilter(.sourceOnly)
+        #expect(model.papers.map(\.id) == [first.papers[1].id])
+        model.setQuery("memory")
+        #expect(model.papers.isEmpty)
+        model.setFilter(.all)
+        #expect(model.papers.map(\.id) == [first.papers[0].id])
+        model.setQuery("")
+        #expect(model.papers.count == 2)
         model.select(first.papers[0].id); model.setQuery("Memory")
         model.setFilter(.publicReading)
         #expect(model.papers.count == 1 && model.selectedPaper?.hasPublicReading == true)

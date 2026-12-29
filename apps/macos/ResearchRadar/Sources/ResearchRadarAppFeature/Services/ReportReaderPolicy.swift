@@ -127,6 +127,10 @@ struct ReportReaderPolicy: Sendable {
         return try read(parts: path.dropFirst(runPath.count + 1).split(separator: "/").map(String.init))
     }
 
+    func publicationGapData() throws -> Data {
+        try read(parts: ["publication_gaps.json"])
+    }
+
     private func read(parts: [String]) throws -> Data {
         // Every read starts from the pinned trusted workspace, not a pathname
         // validated earlier. Run roots and their ancestors cannot follow links.

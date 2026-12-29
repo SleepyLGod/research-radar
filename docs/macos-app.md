@@ -300,6 +300,11 @@ survey wording still counts in abstracts. Relevance and ranking still determine
 which eligible papers get a reading. **Seen Before** means a source appeared
 earlier, not that it was read. Check **Library** for saved readings.
 
+If reading slots remain, a web link can qualify when it leads directly to a
+complete PDF. Checking the link is not a reading attempt. The Library count
+follows the active search and filters. In a partial daily report, the reader
+shows gaps for the selected paper when available, not another paper's gaps.
+
 The ledger reads existing report metadata on demand without models, searches, credentials, or
 delivery. It can be rebuilt after restart; it does not rewrite reports or keep a second copy of
 their prose. Reading the ledger does not generate classifications or relationships.
@@ -319,16 +324,23 @@ Reopen a study from the scope menu by question and local time. Synthesis and Exp
 follow the selection. The ledger always shows the entire topic. New readings do not
 rewrite saved answers. Updating the topic synthesis does not rerun studies.
 
-Both actions can incur charges. The App sends all eligible facts and passages in
-the selected scope together, including material from local PDFs or partial reports.
-It does not search, reread papers, deliver reports or trim input to fit an estimate.
+Both actions can incur charges. **v1.0.4** sends eligible facts and passages
+together, including material from local PDFs or partial reports.
+
+**Unreleased:** New requests send the question, paper details, source URLs,
+known gaps and all facts with matching verification records. Original excerpts
+remain available locally instead of being sent separately. Older readings
+without matching records stay readable but do not supply facts to new studies
+or syntheses. Neither action searches, rereads, delivers or trims input to fit.
 
 **v1.0.4:** If Codex CLI rejects the request for exceeding its character
 limit, a larger model context window will not help. To work with fewer papers,
 start a **Focused study**. It leaves your topic synthesis intact.
 
 **Synthesis** opens with the saved research question, judgments and open questions when available.
-Expand a judgment to see the cited papers and passages. These interpretations have not been
+In the unreleased App, expand the analysis or evidence separately. Evidence is
+grouped by paper; expand a fact's excerpts to check the wording. Returning from
+the source report restores your reading position. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
 **Explore (v0.6)** combines the separate Classification and Relations views

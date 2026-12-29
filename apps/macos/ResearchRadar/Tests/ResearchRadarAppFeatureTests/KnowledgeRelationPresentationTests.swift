@@ -26,6 +26,29 @@ import Testing
         #expect(references[edge.target]?.map(\.text) == ["The protocol evaluates conflicts."])
     }
 
+    @Test func reportReturnRestoresOnlyTheSameDetailInTheSameSnapshot() throws {
+        let model = TopicKnowledgeModel(), value = try semanticFixture()
+        let graph = try #require(value.graph), edge = try #require(graph.relations.first)
+        let focus = KnowledgeGraphSelection.Focus.relation(edge.id)
+        model.accept(value)
+        model.inspect(focus, topicID: value.topicID)
+        var position = KnowledgeReadingPosition(offset: 240)
+        position[edge.source] = true
+        model.rememberDetail(position, topicID: value.topicID, snapshotID: graph.snapshotID, focus: focus)
+        model.accept(value, reopening: true)
+        let restored = model.graphSelection(for: value.topicID)
+        #expect(restored.detailPosition.offset == 240)
+        #expect(restored.detailPosition[edge.source])
+        #expect(restored.synthesisPosition.expanded.isEmpty)
+
+        model.inspect(.paper(edge.source), topicID: value.topicID)
+        model.rememberDetail(position, topicID: value.topicID, snapshotID: graph.snapshotID, focus: focus)
+        #expect(model.graphSelection(for: value.topicID).detailPosition.expanded.isEmpty)
+        model.inspect(focus, topicID: value.topicID)
+        model.rememberDetail(position, topicID: value.topicID, snapshotID: "previous", focus: focus)
+        #expect(model.graphSelection(for: value.topicID).detailPosition.offset == 0)
+    }
+
     @Test func relationFilteringDoesNotInventEdgesOrRemoveIsolatedPapers() throws {
         let model = TopicKnowledgeModel(), value = try semanticFixture()
         model.accept(value)
@@ -218,7 +241,16 @@ import Testing
                     }.joined(separator: "\n")
                     for ref in refs {
                         #expect(expanded.contains(ref.text))
-                        #expect(expanded.contains(ref.evidence[0].quote))
+                        #expect(!expanded.contains(ref.evidence[0].quote))
+                    }
+                    let excerpts = relationAccessibility(host).filter { $0.accessibilityIdentifier() == "knowledge.excerpt" }
+                    #expect(excerpts.count == refs.count)
+                    for excerpt in excerpts { #expect(excerpt.accessibilityPerformPress()) }
+                    try await Task.sleep(for: .milliseconds(250))
+                    let quotes = relationAccessibility(host).compactMap { $0.accessibilityValue() as? String }
+                        .joined(separator: "\n")
+                    for ref in refs {
+                        #expect(quotes.contains(ref.evidence[0].quote))
                     }
                 }
                 if let root = environment["RESEARCH_RADAR_RELATION_QA_OUTPUT"] {

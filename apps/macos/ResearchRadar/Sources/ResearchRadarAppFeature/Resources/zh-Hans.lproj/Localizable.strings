@@ -479,7 +479,6 @@
 "paper_progress.boundary" = "这里只列已开始处理的论文。精读完成不等于证据核验已通过。";
 "nav.papers" = "论文";
 "ledger.refresh" = "刷新论文库";
-"ledger.all_papers" = "全部论文";
 "ledger.back" = "返回论文库";
 "ledger.search" = "搜索论文";
 "ledger.filter" = "论文筛选";
@@ -545,6 +544,7 @@
 "knowledge.interrupted" = "整理中断，请核对已有快照后再重试";
 "knowledge.failed" = "整理失败，保留旧快照";
 "knowledge.load_failed" = "暂时无法读取旧快照，可在当前任务结束后刷新。";
+"knowledge.paper" = "篇论文";
 "knowledge.papers" = "篇论文";
 "knowledge.groups" = "个分类";
 "knowledge.relations" = "条关联";
@@ -560,6 +560,7 @@
 "graph.within_group" = "组内关系";
 "graph.features" = "论文特征";
 "graph.group_reason" = "归类依据";
+"graph.excerpt_page" = "原文 · 第 %ld 页";
 "graph.excerpts" = "%ld 处原文";
 "graph.relation_total" = "%ld 条关系";
 "graph.ledger" = "论文库";

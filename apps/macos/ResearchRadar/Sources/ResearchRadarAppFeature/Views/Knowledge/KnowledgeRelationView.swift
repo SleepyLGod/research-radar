@@ -33,7 +33,10 @@ struct KnowledgeRelationView: View {
                     relations: relations, localization: localization, historyPaperIDs: historyPaperIDs,
                     openHistory: openHistory, availableReferences: availableReferences, openEvidence: openEvidence,
                     inspect: { model.inspect($0, topicID: topicID, drillDown: true) },
-                    back: { model.goBack(topicID: topicID) }, close: { model.inspect(nil, topicID: topicID) })
+                    back: { model.goBack(topicID: topicID) }, close: { model.inspect(nil, topicID: topicID) },
+                    position: selection.detailPosition) {
+                        model.rememberDetail($0, topicID: topicID, snapshotID: graph.snapshotID, focus: selection.focus)
+                    }.id(selection.focus)
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         KnowledgeRelationCanvas(papers: papers, relations: relations, sections: sections,
