@@ -6,16 +6,16 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v1.0.4](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)**
+**[v1.0.5](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. The local Gatekeeper assessment rejected the App.** macOS
-may block it. See the [release notes](releases/v1.0.4.md) for verification limits.
+may block it. See the [release notes](releases/v1.0.5.md) for verification limits.
 
 ## 1. Open the App
 
-1. [Download the v1.0.4 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/ResearchRadar-v1.0.4-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.4/SHA256SUMS);
-   the [release notes](releases/v1.0.4.md) record the expected hash.
+1. [Download the v1.0.5 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/ResearchRadar-v1.0.5-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/SHA256SUMS);
+   the [release notes](releases/v1.0.5.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
    do not run two copies together, as these versions share the `ResearchRadar-Dev` data folder.
@@ -294,7 +294,7 @@ If a download exactly matches a previously read PDF or one already read in this 
 it takes no reading slot and does not appear as a new source. Without a matching PDF,
 the normal eligibility checks apply.
 
-**Unreleased:** A paper can describe how to list results in its abstract without
+**v1.0.5:** A paper can describe how to list results in its abstract without
 being classified as a resource list. List wording is checked in paper titles;
 survey wording still counts in abstracts. Relevance and ranking still determine
 which eligible papers get a reading. **Seen Before** means a source appeared
@@ -324,21 +324,21 @@ Reopen a study from the scope menu by question and local time. Synthesis and Exp
 follow the selection. The ledger always shows the entire topic. New readings do not
 rewrite saved answers. Updating the topic synthesis does not rerun studies.
 
-Both actions can incur charges. **v1.0.4** sends eligible facts and passages
-together, including material from local PDFs or partial reports.
+Both actions can incur charges. Eligible facts may come from local PDFs
+or partial reports.
 
-**Unreleased:** New requests send the question, paper details, source URLs,
+**v1.0.5:** New requests send the question, paper details, source URLs,
 known gaps and all facts with matching verification records. Original excerpts
 remain available locally instead of being sent separately. Older readings
 without matching records stay readable but do not supply facts to new studies
 or syntheses. Neither action searches, rereads, delivers or trims input to fit.
 
-**v1.0.4:** If Codex CLI rejects the request for exceeding its character
+If Codex CLI rejects the request for exceeding its character
 limit, a larger model context window will not help. To work with fewer papers,
 start a **Focused study**. It leaves your topic synthesis intact.
 
 **Synthesis** opens with the saved research question, judgments and open questions when available.
-In the unreleased App, expand the analysis or evidence separately. Evidence is
+Expand the analysis or evidence separately. Evidence is
 grouped by paper; expand a fact's excerpts to check the wording. Returning from
 the source report restores your reading position. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.

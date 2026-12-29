@@ -175,7 +175,7 @@ help locate a number, not establish which model, metric or baseline it belongs t
 to the preceding word in PDF text. The claim need not repeat that word. A match
 only sends the value for semantic review; a changed number still fails.
 
-**Unreleased:** A small percentage written in words in a cited passage
+**v1.0.5:** A small percentage written in words in a cited passage
 (for example, `two percent` for `2%`) can also go to the Verifier. This is
 not an approval or a conversion of the source text. It cannot account for
 a different percentage or another missing value in the same claim.
@@ -196,7 +196,7 @@ stays out. A separate, approved method or limitation paragraph can survive if it
 explicitly covers its supporting facts and those facts are independent of the
 evaluation. This does not relax table checks or reinstate rejected paragraphs.
 
-**Unreleased:** An unresolved table with no bound observations need not
+**v1.0.5:** An unresolved table with no bound observations need not
 block a separately verified statement from its caption, such as which
 latencies were assumed rather than measured. The source, location and quote
 must match. Missing prerequisites and conflicting evidence still block the
@@ -212,7 +212,7 @@ An independently supported measurement can survive a missing peer comparison
 only with its own exact, confirmed table evidence. A setup or mixed-role fact
 cannot use this exception. Incomplete comparisons stay out of the report.
 
-### Reusing verified facts (unreleased)
+### Reusing verified facts
 
 New topic syntheses and focused studies match public facts to explicit supported
 decisions bound to the original claim and evidence. A public paragraph alone is

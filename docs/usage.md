@@ -298,7 +298,7 @@ The command prints `Created run: <RUN_DIR>`. Use that exact directory for later 
 publish commands. Each attempt gets its own timestamped directory, even when the topic is rerun on
 the same day; the manifest stores the report date separately from the attempt ID.
 
-**Discovery diagnostics (unreleased).** OpenAlex and Semantic Scholar distinguish
+**Discovery diagnostics (v1.0.5).** OpenAlex and Semantic Scholar distinguish
 successful queries (including empty results), failures and skipped queries. They record
 HTTP status and error category, not response bodies. After HTTP 429, each connector
 can honor one positive `Retry-After` of up to 20 seconds before the next query.
@@ -306,7 +306,7 @@ Otherwise it stops that source for this run, retaining earlier results. It neith
 retries the failed query nor stops other sources. Only authenticated Semantic Scholar
 requests have the additional one-second minimum interval between starts.
 
-**Reading selection (unreleased).** A complete multiword topic name shared by a
+**Reading selection (v1.0.5).** A complete multiword topic name shared by a
 query and the paper title or abstract can establish topic fit after relevance
 screening. Scattered words do not count. Research briefs try ranked papers first.
 If a slot remains, an eligible web link must yield a PDF through the same public

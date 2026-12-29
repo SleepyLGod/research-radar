@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### [v1.0.5 · build 14](releases/v1.0.5.md) · Frozen, not published · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
+### [v1.0.5 · build 14](releases/v1.0.5.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5) · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
 
 - [Daily reports](macos-app.md#papers-across-reports): check paper titles for
   resource-list wording without treating a query example in the abstract as
@@ -31,7 +31,7 @@ describe their own revisions, not today's backlog.
 - [Tables](reader-input-evidence.md#targeted-reader-and-verifier-instructions):
   bind multi-line headers and table boundaries to printed evidence. Retain
   independently verified measurements without displaying incomplete comparisons.
-- [Knowledge](reader-input-evidence.md#reusing-verified-facts-unreleased):
+- [Knowledge](reader-input-evidence.md#reusing-verified-facts):
   `topic-knowledge:17` sends verified facts, not a second copy of their source
   excerpts. Existing snapshots remain readable. Offline reconstruction matched
   the saved fingerprint: 18 papers, 2,664 facts and 4,786 evidence links.
@@ -45,7 +45,7 @@ describe their own revisions, not today's backlog.
   full Swift run covered 458 tests across 77 suites. The read-only DMG matched
   staging. The production engine passed offline preflight and tokenizer checks.
   Local signatures match v1.0.4. Gatekeeper rejected the unnotarized App.
-  Keep downloads on v1.0.4 until publication. See [verification limits](releases/v1.0.5.md#verification-limits).
+  The downloaded DMG matched the published SHA-256 and passed signature checks. See [verification limits](releases/v1.0.5.md#verification-limits).
 
 ### [v1.0.4 · build 13](releases/v1.0.4.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)
 
