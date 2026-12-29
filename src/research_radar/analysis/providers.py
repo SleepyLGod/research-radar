@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Protocol
+
+
+def request_ids[T](prefix: str, items: Collection[T]) -> dict[str, T]:
+    """Keep request order under key sorting; a dropped digit cannot select another item."""
+    width = len(str(len(items)))
+    return {f"{prefix}{i:0{width}d}": item for i, item in enumerate(items, 1)}
 
 
 @dataclass(frozen=True)

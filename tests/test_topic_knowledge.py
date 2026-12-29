@@ -374,6 +374,59 @@ def test_optional_analysis_uses_the_entry_references(tmp_path: Path) -> None:
         validate_organization(json.dumps(data), materials)
 
 
+def test_topic_omits_only_uncited_judgments(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    item = report(tmp_path, "one")
+    materials = build_knowledge_input(tmp_path, "memory", [item])
+    expected = organization(materials.papers)
+    second = "Selection uses a fixed budget."
+
+    def insert_uncited(data: dict) -> None:
+        first = data["synthesis"][0]
+        data["synthesis"].extend([
+            {**first, "text": "Private claim", "detail": "Private detail", "ref_ids": []},
+            {**first, "text": second},
+        ])
+
+    provider = OfflineProvider(insert_uncited)
+    current = run(tmp_path, [item], provider).snapshot
+    expected["synthesis"].append({**expected["synthesis"][0], "text": second})
+    assert current["organization"] == expected
+    assert provider.calls == 1 and load_current_knowledge(tmp_path, "memory") == current
+    assert "synthesis[1]" in caplog.text and "Private" not in caplog.text
+
+    keys = frozenset(p["paper_key"] for p in materials.papers)
+    with pytest.raises(KnowledgeError, match="empty list"):
+        run(tmp_path, [item], OfflineProvider(insert_uncited), paper_keys=keys)
+    assert not list_studies(tmp_path, "memory")
+    current["organization"]["synthesis"][1]["ref_ids"] = []
+    with pytest.raises(KnowledgeError, match="empty list"):
+        validate_organization_value(current["organization"], materials)
+
+
+@pytest.mark.parametrize("failure", ["all_uncited", "unknown", "malformed", "question"])
+def test_omission_does_not_mask_invalid_output(tmp_path: Path, failure: str) -> None:
+    item = report(tmp_path, "one")
+    prior = run(tmp_path, [item])
+
+    def invalidate(data: dict) -> None:
+        first = data["synthesis"][0]
+        data["synthesis"].insert(0, {**first, "ref_ids": []})
+        if failure == "all_uncited":
+            first["ref_ids"] = []
+        elif failure == "unknown":
+            first["ref_ids"] = ["invented"]
+        elif failure == "malformed":
+            data["synthesis"][0]["basis"] = "verified"
+        else:
+            data["open_questions"][0]["ref_ids"] = []
+
+    with pytest.raises(KnowledgeError):
+        run(tmp_path, [item], OfflineProvider(invalidate))
+    assert load_current_knowledge(tmp_path, "memory") == prior.snapshot
+
+
 def test_strict_output_accepts_multilabel_groups_and_explicit_unknown(tmp_path: Path) -> None:
     materials = build_knowledge_input(tmp_path, "memory", [report(tmp_path, "one")])
     data = organization(model_papers(materials))

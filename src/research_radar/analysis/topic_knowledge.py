@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
-from typing import Any
+from typing import Any, Literal
 
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
-from research_radar.analysis.providers import Message
+from research_radar.analysis.providers import Message, request_ids
 
 PROMPT_VERSION = "topic-knowledge:17"
 MAX_RESPONSE_CHARS = 1_048_576
@@ -133,9 +134,7 @@ _STUDY_READING = """\
 
 
 def _model_references(materials: KnowledgeInput) -> dict[str, dict[str, Any]]:
-    """Use fixed-width request IDs so a dropped digit cannot select another fact."""
-    width = len(str(len(materials.references)))
-    return {f"r{i:0{width}d}": ref for i, ref in enumerate(materials.references, 1)}
+    return request_ids("r", materials.references)
 
 
 def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
@@ -181,7 +180,9 @@ def organization_messages(
     return [Message("system", instructions), Message("user", content)]
 
 
-def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, Any]:
+def validate_organization(
+    content: str, materials: KnowledgeInput, *, focused: bool = False
+) -> dict[str, Any]:
     """Decode strictly; resolve citations only at their declared schema locations."""
     if not isinstance(content, str) or len(content) > MAX_RESPONSE_CHARS:
         raise KnowledgeError("Knowledge response exceeds the safe result size.")
@@ -189,7 +190,9 @@ def validate_organization(content: str, materials: KnowledgeInput) -> dict[str, 
         value = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_bad_constant)
     except (ValueError, RecursionError) as exc:
         raise KnowledgeError("Knowledge response must be a strict JSON object.") from exc
-    return validate_organization_value(value, materials, model_output=True)
+    return validate_organization_value(
+        value, materials, model_output="study" if focused else "topic"
+    )
 
 
 def relation_key(relation: dict[str, Any]) -> tuple[str, str, str, str]:
@@ -199,7 +202,10 @@ def relation_key(relation: dict[str, Any]) -> tuple[str, str, str, str]:
 
 
 def validate_organization_value(
-    value: object, materials: KnowledgeInput, *, model_output: bool = False
+    value: object,
+    materials: KnowledgeInput,
+    *,
+    model_output: Literal["topic", "study"] | None = None,
 ) -> dict[str, Any]:
     """Validate either a decoded model response or a saved snapshot organization."""
     data = _object(
@@ -322,6 +328,7 @@ def validate_organization_value(
         if key in relations:
             raise KnowledgeError("Duplicate knowledge relation.")
         relations.add(key)
+    uncited = set()
     for section in ("synthesis", "open_questions"):
         keys = {"text", "basis", "ref_ids"} if section == "synthesis" else {"text", "ref_ids"}
         optional = {"detail", "role"} if section == "synthesis" else {"detail"}
@@ -337,7 +344,17 @@ def validate_organization_value(
                     "answer", "finding", "example", "test", "limit"
                 ):
                     raise KnowledgeError("Unknown synthesis role.")
+                if model_output == "topic" and item["ref_ids"] == []:
+                    uncited.add(i)
+                    continue
             check_refs(item, path, paper_keys)
+    if uncited:
+        # An intentionally empty synthesis is valid; losing every judgment is not.
+        cited = [item for i, item in enumerate(data["synthesis"]) if i not in uncited]
+        data["synthesis"] = _list(cited, "synthesis", nonempty=True)
+        logging.getLogger(__name__).warning(
+            "Omitted %d uncited judgments starting at synthesis[%d]", len(uncited), min(uncited)
+        )
     return data
 
 
