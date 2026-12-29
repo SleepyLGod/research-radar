@@ -70,15 +70,15 @@ def organize_topic(
                                            cancelled=cancelled)
         if not materials.papers:
             raise KnowledgeError("No usable public deep reads are available for organization.")
+        focused = paper_keys is not None
         messages = organization_messages(
-            materials, research_question=research_question, language=language,
-            focused=paper_keys is not None,
+            materials, research_question=research_question, language=language, focused=focused,
         )
         input_estimate = check_reader_input(messages, provider, model=model)
         _check_cancelled(cancelled)
         response = provider.complete(messages, model=model)
         _check_cancelled(cancelled)
-        organization = validate_organization(response.content, materials)
+        organization = validate_organization(response.content, materials, focused=focused)
         snapshot_id = uuid4().hex
         snapshot = {
             "schema_version": 1,
