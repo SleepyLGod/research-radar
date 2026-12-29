@@ -72,6 +72,12 @@ the estimate, send one compact group rather than repeating the source per target
 Unstructured review keeps its single request. Provider failures, truncated answers and
 missing decisions remain failures; an estimate cannot authorize a claim.
 
+**Unreleased:** Structured review uses fixed-width target IDs within each
+batch. The prompt and response schema use the same IDs. The engine validates
+each decision against the evidence offered for that target before restoring
+its content-bound identity. Receipts retain the raw reply and target order;
+earlier receipts with full IDs still replay without a conversion.
+
 The estimator counts complete rendered messages and any response-format constraint
 before adding the declared output and overhead reserves. The audit separates
 `input_utf8_bytes` from `input_tokens_estimate` and identifies the `measurement`:
@@ -223,6 +229,13 @@ quotes, not the position of the fact in a report. Old snapshots remain readable.
 available gap categories and all eligible fact texts under short reference IDs.
 The local snapshot retains the original excerpts and report pointers. Resolving
 a citation checks attribution, not the validity of a cross-paper inference.
+
+**Unreleased:** Only a new whole-topic response may omit an otherwise valid
+`synthesis` entry with an explicit `ref_ids: []`. The engine never supplies
+citations. An originally empty synthesis remains valid, but dropping every
+proposed judgment fails the update. Missing fields, invalid IDs and invalid
+graph or open-question references still fail validation. The exception does
+not apply when reading snapshots or generating focused studies.
 
 The Verifier checks the entire assertion, including method/model, baseline, metric,
 conditions, aggregation and outcome stage where relevant. Table extraction labels do
