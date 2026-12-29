@@ -17,7 +17,7 @@ from research_radar.evidence.tables import TABLE_CAPTION as _CAPTION
 from research_radar.models import Artifact
 
 _VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
-_TABLE_EVIDENCE_VERSION = 10
+_TABLE_EVIDENCE_VERSION = 11
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -526,6 +526,9 @@ def _original_grid_rows(
     table: dict, text: str, page: PdfPageBbox | None = None,
 ) -> list[dict] | None:
     """Account for every original body line, including lines no numeric parser can read."""
+    def compact(*parts: str) -> str:
+        return "".join("".join(parts).split())
+
     markers = list(re.finditer(r"(?m)^\[page (\d+)\]\s*\n", text))
     pages = [i for i, marker in enumerate(markers)
              if int(marker[1]) == table["physical_page"]]
@@ -549,8 +552,8 @@ def _original_grid_rows(
                      len(lines))
     candidates = (range(caption + 1, following) if table["caption_above"]
                   else range(previous + 1, caption))
-    header = "".join(table.get("first_group", table["header_lines"][-1]).split())
-    headers = [i for i in candidates if "".join(lines[i].split()) == header]
+    header = compact(table.get("first_group", table["header_lines"][-1]))
+    headers = [i for i in candidates if compact(lines[i]) == header]
     if len(headers) != 1:
         return None
     first = headers[0] + 1
@@ -558,7 +561,7 @@ def _original_grid_rows(
     footer = "".join(table["footer_prefix"])
     if table["caption_above"] and footer:
         end = next((i for i in range(first, end)
-                    if "".join(lines[i].split()).startswith(footer)), end)
+                    if compact(lines[i]).startswith(footer)), end)
     rows: dict[tuple[str, ...], list[tuple[int, dict]]] = {}
     for i, cell in enumerate(table["cells"], 1):
         rows.setdefault(tuple(cell["row_headers"]), []).append((i, cell))
@@ -570,20 +573,20 @@ def _original_grid_rows(
         if i is None:
             return None
         group = row[:-1]
-        if group and group != previous_group and lines[i].split() == " ".join(group).split():
+        if group and group != previous_group and compact(lines[i]) == compact(*group):
             previous_group = group
             i = next(original, None)
             if i is None:
                 return None
         values = [cell["value"] for _, cell in cells]
         choices = (row,) if group != previous_group else (row, row[-1:])
-        expected = {"".join(" ".join([*parts, *values]).split()) for parts in choices}
-        if "".join(lines[i].split()) not in expected:
+        expected = {compact(*parts, *values) for parts in choices}
+        if compact(lines[i]) not in expected:
             return None
         previous_group = group
         result.append({"start": spans[i][0], "end": spans[i][1], "text": lines[i],
                        "row_headers": list(row), "cell_ids": [f"c{n}" for n, _ in cells]})
-    extra = ["".join(lines[i].split()) for i in original]
+    extra = [compact(lines[i]) for i in original]
     if extra and not (page and "body_bottom" in table and table["caption_above"]
                       and end < following and _printed_below(table, page, extra)):
         return None

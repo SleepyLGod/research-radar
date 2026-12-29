@@ -127,6 +127,25 @@ def test_first_row_group_labels_match_centered_labels(tmp_path):
     assert not any(t["complete_grid"] for t in changed.metadata["table_evidence"])
 
 
+@pytest.mark.parametrize(("label", "matches"), [
+    ("Mistral- 7B", True), ("Mistral7B", False), ("Qwen-7B", False),
+])
+def test_separate_group_line_ignores_only_whitespace(
+    tmp_path: Path, label: str, matches: bool,
+) -> None:
+    def separate_group(case: dict) -> None:
+        case["text"] = case["text"].replace("Mistral-7B FCP", f"{label}\nFCP")
+
+    artifact = positioned("guide3", tmp_path, mutate=separate_group)
+    if matches:
+        grid = table(artifact)
+        assert grid["cells"] == table(positioned("guide3", tmp_path))["cells"]
+        for row in grid["source_rows"]:
+            assert artifact.text[row["start"]:row["end"]] == row["text"]
+    else:
+        assert not any(t["cells"] for t in artifact.metadata["table_evidence"])
+
+
 def ruled_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str = "") -> Artifact:
     """Repeated methods with a centered stub, then a chart in different text order."""
     words = []
