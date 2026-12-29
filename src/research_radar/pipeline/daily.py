@@ -612,7 +612,8 @@ def run_daily(
             gaps = plan.gaps
             coverage = plan.required
             if allow_local_partial:
-                reading, facts, coverage = scope_paper_publication(reading, reviewed, plan, gaps)
+                reading, facts, coverage = scope_paper_publication(
+                    reading, reviewed, plan, gaps, table_facts=fact_review.table_facts)
                 scoped_claims.extend(facts)
             if gaps:
                 gaps_by_url[url] = gaps

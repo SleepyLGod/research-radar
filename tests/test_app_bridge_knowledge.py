@@ -22,6 +22,7 @@ from research_radar.app_bridge.events import EventWriter
 from research_radar.app_bridge.protocol import load_request
 from research_radar.app_bridge.runner import BridgeDependencies, run_bridge
 from research_radar.config import AppConfig, ModelConfig, ProjectConfig, TaskRouteConfig
+from tests.test_topic_knowledge import reviewed_claims
 
 
 def setup_request(root: Path, command: str = "organize_topic") -> tuple[Path, SimpleNamespace]:
@@ -31,38 +32,20 @@ def setup_request(root: Path, command: str = "organize_topic") -> tuple[Path, Si
     run.mkdir(parents=True, exist_ok=True)
     report_id = str(uuid4())
     url = "https://arxiv.org/abs/2601.01234v1"
-    (run / "article_draft.json").write_text(
-        json.dumps(
-            {
-                "topic_id": "memory",
-                "sections": [
-                    {
-                        "metadata": {
-                            "kind": "deep_reads",
-                            "deep_reads": [
-                                {
-                                    "title": "Memory study",
-                                    "source": {"url": url, "version": "v1"},
-                                    "claims": [
-                                        {
-                                            "text": "The method selects relevant memories.",
-                                            "evidence": [
-                                                {
-                                                    "source_url": url,
-                                                    "quote": "We select memories.",
-                                                    "location": "Section 3",
-                                                }
-                                            ],
-                                        }
-                                    ],
-                                }
-                            ],
-                        }
-                    }
-                ],
-            }
-        )
-    )
+    entries = [{
+        "title": "Memory study",
+        "source": {"url": url, "version": "v1"},
+        "claims": [{
+            "text": "The method selects relevant memories.",
+            "evidence": [
+                {"source_url": url, "quote": "We select memories.", "location": "Section 3"}
+            ],
+        }],
+    }]
+    (run / "article_draft.json").write_text(json.dumps({
+        "topic_id": "memory", "claims": reviewed_claims(entries),
+        "sections": [{"metadata": {"kind": "deep_reads", "deep_reads": entries}}],
+    }))
     jobs = root / "jobs"
     jobs.mkdir(mode=0o700, exist_ok=True)
     job = jobs / str(uuid4())
@@ -287,6 +270,7 @@ def test_saved_relation_read_reaches_wire_without_secret_or_provider_access(
         }]}],
     })
     readings[0]["title"] = "离线论文 A: Task utility"
+    draft["claims"] = reviewed_claims(readings)
     draft_path.write_text(json.dumps(draft, ensure_ascii=False))
 
     class OfflineRelationModel(OfflineModel):

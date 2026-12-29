@@ -50,7 +50,7 @@ def load_article_draft(path: Path) -> ArticleDraft:
             digest=_required_string(data, "digest"),
             lede=_required_string(data, "lede"),
             sections=[_section(item) for item in _list(data.get("sections"))],
-            claims=[_claim(item) for item in _list(data.get("claims"))],
+            claims=[claim_from_dict(item) for item in _list(data.get("claims"))],
             created_at=_created_at(data.get("created_at")),
             metadata=_dict(data.get("metadata")),
         )
@@ -64,12 +64,13 @@ def _section(data: object) -> ArticleSection:
     return ArticleSection(
         title=str(data.get("title", "")),
         body=str(data.get("body", "")),
-        claims=[_claim(item) for item in _list(data.get("claims"))],
+        claims=[claim_from_dict(item) for item in _list(data.get("claims"))],
         metadata=_dict(data.get("metadata")),
     )
 
 
-def _claim(data: object) -> Claim:
+def claim_from_dict(data: object) -> Claim:
+    """Restore a saved claim with its evidence and review metadata."""
     if not isinstance(data, dict):
         raise PublishError("Article draft claim must be a JSON object.")
     return Claim(

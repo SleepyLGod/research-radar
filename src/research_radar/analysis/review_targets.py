@@ -9,6 +9,7 @@ from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field
 
+from research_radar.analysis.anchor_repair import table_binds_measurements
 from research_radar.analysis.experimental_results import (
     experimental_assertion_identity,
     named_setup_cells,
@@ -853,6 +854,7 @@ def build_review_targets(
     reviewed_facts: set[tuple[str, str]] | None = None,
     recheck_facts: bool = False,
     setup_facts: set[tuple[str, str]] | None = None,
+    outcome_facts: set[tuple[str, str]] | None = None,
     source_claims: list[Claim] | None = None,
 ) -> ReviewTargets:
     """Generate identities from exact supplied content, never from model reasons or ID suffixes."""
@@ -917,6 +919,7 @@ def build_review_targets(
         anchored_cells = {(p["table_id"], p["cell_id"]) for p in proofs.values()
                           if "cell_id" in p}
         comparisons = []
+        standalone = []
         grouped_tables = set()
         for source in context.get("experimental_result_proposals", []):
             if {a.source_url for a in claim.evidence} != {source["source_url"]}:
@@ -948,6 +951,13 @@ def build_review_targets(
                             continue
                         proofs[reference] = unit
                         comparisons.append(reference)
+                        if (outcome_facts and (source["source_url"], identity) in outcome_facts
+                                and claim.metadata["paper_reading"].get("claim_kind") == "fact"
+                                and not claim.metadata.get("localization", {}).get("original_text")
+                                and unit["complete"] and unit["metric_binding"] == "exact"
+                                and unit["proposal"]["binding_status"] == "text_bound"
+                                and table_binds_measurements(claim, binding["cells"])):
+                            standalone.append(reference)
                         grouped_tables.update(t["table_id"] for t in unit["tables"])
                     experiments.append({"result_id": record["result_id"],
                         "binding_sha256": record["binding_sha256"], "assertion": binding})
@@ -985,6 +995,8 @@ def build_review_targets(
                 "direct_evidence": proofs,
                 **({"setup_cells": True} if setup and anchored_cells and not comparisons else {}),
                 **({"experimental_results": experiments} if experiments else {}),
+                **({"standalone_units": standalone}
+                   if standalone and len(proofs) > len(comparisons) else {}),
                 **({"comparison_units": comparisons} if comparisons else {}),
             },
         )

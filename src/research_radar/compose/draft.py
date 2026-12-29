@@ -432,7 +432,7 @@ def _deep_read_entries(
             "source": source_entry,
             "reader_explanation": reader_explanation,
             "figures": figures_by_source_url.get(source.url, []) if source else [],
-            "claims": [_claim_entry(claim, language=language) for claim in reading_claims],
+            "claims": [public_claim_entry(claim, language=language) for claim in reading_claims],
             "explanation_audit": explanation_audit,
         }
         if citations:
@@ -523,7 +523,8 @@ def _claims_for_reading(
     return matches
 
 
-def _claim_entry(claim: Claim, *, language: str) -> dict[str, Any]:
+def public_claim_entry(claim: Claim, *, language: str) -> dict[str, Any]:
+    """Project a claim into the public reading, including its localized section label."""
     return {
         "text": _localized_claim_text(claim.text, language=language),
         "rationale": claim.rationale or "",

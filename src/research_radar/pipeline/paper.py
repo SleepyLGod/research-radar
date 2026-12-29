@@ -219,7 +219,7 @@ def run_paper(
             unconfirmed_results=fact_review.unconfirmed_results.get(reading.source_url))
         gaps = plan.gaps
         scoped_reading, scoped_claims, coverage = scope_paper_publication(
-            reading, reviewed, plan, gaps,
+            reading, reviewed, plan, gaps, table_facts=fact_review.table_facts,
         )
         required_coverage = {reading.source_url: coverage}
         if gaps:

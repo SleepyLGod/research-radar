@@ -160,6 +160,41 @@ def test_literal_source_pointer_does_not_assert_cell_binding(change: dict) -> No
         assert "原表摘录" not in output and "都下降" in output
 
 
+@pytest.mark.parametrize(("label", "page", "visible"), [
+    ("Table 12 and Section 4", 6, True),
+    ("Table 12 and Section 4.1", 6, True),
+    ("Table 12.1", 6, False),
+    ("Table 1", 6, False),
+    ("Table 12", 7, False),
+])
+def test_shared_block_caption_must_match_the_cited_result(
+    label: str, page: int, visible: bool,
+) -> None:
+    from research_radar.compose.reading import reader_attachments
+
+    reading, claim = comparison()
+    anchor = EvidenceAnchor(URL, "Table 12: Costs.\nThe results in Table 1 show a decrease.",
+                            "page 6; source block example:2")
+    claim = replace(claim, evidence=[anchor])
+    claim.metadata["fact_review"]["binding_sha256"] = _fact_binding(claim)
+    result = replace(reading.experimental_results[0], source_label=label, physical_page=page,
+                     evidence=[anchor], binding_status="unresolved", observations=[])
+    blocks = reader_attachments([result], [claim], {"experiment_interpretation": [[0]]}, [])
+    assert blocks == ({"experiment_interpretation": [{"table_sources": ["Table 12 · p. 6"]}]}
+                      if visible else {})
+
+
+def test_missing_table_pointer_preserves_paragraphs() -> None:
+    reading, claim = comparison()
+    draft = article(reading, claim)
+    entry = next(section.metadata["deep_reads"][0] for section in draft.sections
+                 if section.metadata["kind"] == "deep_reads")
+    entry["reader_explanation"]["experiment_interpretation"] = "First result.\n\nSecond result."
+    entry.pop("reader_attachments")
+    html = render_wechat_html(draft)
+    assert "First result.</p><p>Second result." in html
+
+
 def test_qualified_excerpt_needs_literal_column_rows_and_surviving_conditions() -> None:
     from research_radar.compose.reading import reader_attachments
 

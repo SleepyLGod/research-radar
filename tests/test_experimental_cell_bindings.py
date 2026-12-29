@@ -115,7 +115,9 @@ def test_ambiguous_pairs_variants_metrics_or_values_are_not_guessed(
     assert record["observations"][0]["cell"] is None
 
 
-@pytest.mark.parametrize("change", ["page", "table", "foreign", "stale", "unquoted", "duplicate"])
+@pytest.mark.parametrize("change", [
+    "page", "table", "subtable", "foreign", "stale", "unquoted", "duplicate",
+])
 def test_only_declared_quoted_unique_source_cells_are_available(
     tmp_path: Path, change: str,
 ) -> None:
@@ -124,6 +126,8 @@ def test_only_declared_quoted_unique_source_cells_are_available(
         result = replace(result, physical_page=12)
     elif change == "table":
         result = replace(result, source_label="Table 3")
+    elif change == "subtable":
+        result = replace(result, source_label="Table 5.1")
     elif change == "foreign":
         result = replace(result, evidence=[replace(e, source_url="https://example.org/other")
                                           for e in result.evidence])

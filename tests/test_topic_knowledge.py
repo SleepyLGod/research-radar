@@ -10,6 +10,7 @@ import pytest
 from research_radar.analysis.knowledge_inputs import KnowledgeInput, build_knowledge_input
 from research_radar.analysis.providers import Message, ModelResponse
 from research_radar.analysis.reader_input import ReaderContextBudget
+from research_radar.analysis.review import _fact_binding
 from research_radar.analysis.topic_knowledge import (
     KnowledgeError,
     organization_messages,
@@ -22,8 +23,23 @@ from research_radar.application.topic_knowledge import (
     load_study,
     organize_topic,
 )
+from research_radar.compose.draft_io import claim_from_dict
 from research_radar.exceptions import AnalysisError, OperationCancelled
 from research_radar.storage.paper_ledger import LedgerReport, build_paper_ledger
+
+
+def reviewed_claims(entries: list[dict]) -> list[dict]:
+    """Build offline saved receipts for the public projections in a test report."""
+    rows = []
+    for entry in entries:
+        for public in entry["claims"]:
+            row = {**public, "status": "supported"}
+            row["metadata"] = {"fact_review": {
+                "status": "supported", "requested_status": "supported",
+                "reviewed_text": row["text"], "binding_sha256": _fact_binding(claim_from_dict(row)),
+            }}
+            rows.append(row)
+    return rows
 
 
 def report(
@@ -48,6 +64,7 @@ def report(
     }
     draft = {
         "topic_id": topic,
+        "claims": reviewed_claims([entry]),
         "sections": [{"metadata": {"kind": "deep_reads", "deep_reads": [entry]}}],
     }
     (run / "article_draft.json").write_text(json.dumps(draft), encoding="utf-8")
@@ -58,7 +75,10 @@ def report(
 def change_entry(item: LedgerReport, update: dict) -> None:
     path = item.run_dir / "article_draft.json"
     draft = json.loads(path.read_text())
-    draft["sections"][0]["metadata"]["deep_reads"][0].update(update)
+    entries = draft["sections"][0]["metadata"]["deep_reads"]
+    entries[0].update(update)
+    if "claims" in update:
+        draft["claims"] = reviewed_claims(entries)
     path.write_text(json.dumps(draft), encoding="utf-8")
 
 
@@ -163,6 +183,7 @@ def test_focused_study_preserves_topic_and_isolates_versions_in_one_daily(tmp_pa
     rows = draft["sections"][0]["metadata"]["deep_reads"]
     second = json.loads((other.run_dir / "article_draft.json").read_text())
     rows.extend(second["sections"][0]["metadata"]["deep_reads"])
+    draft["claims"].extend(second["claims"])
     path.write_text(json.dumps(draft))
     (item.run_dir / "publication_gaps.json").write_text(json.dumps({
         rows[0]["source"]["url"]: {
@@ -248,6 +269,64 @@ def test_nonpublic_claim_is_not_promoted_and_empty_input_never_calls_provider(
     with pytest.raises(KnowledgeError, match="usable"):
         run(tmp_path, [item], provider)
     assert provider.calls == 0
+
+
+@pytest.mark.parametrize("change", ["missing", "rejected", "modified", "quote", "binding"])
+def test_public_copy_cannot_replace_a_matching_fact_receipt(tmp_path: Path, change: str) -> None:
+    item = report(tmp_path, "daily")
+    path = item.run_dir / "article_draft.json"
+    draft = json.loads(path.read_text())
+    claim = draft["claims"][0]
+    public = draft["sections"][0]["metadata"]["deep_reads"][0]["claims"][0]
+    if change == "missing":
+        del draft["claims"]
+    elif change == "rejected":
+        claim["metadata"]["fact_review"]["status"] = "needs_review"
+    elif change == "modified":
+        public["text"] = "Another finding from the same passage."
+    elif change == "quote":
+        public["evidence"][0]["quote"] = "A different passage."
+    else:
+        claim["evidence"][0]["location"] = public["evidence"][0]["location"] = "p. 99"
+    path.write_text(json.dumps(draft))
+    provider = OfflineProvider()
+    with pytest.raises(KnowledgeError, match="usable"):
+        run(tmp_path, [item], provider)
+    assert provider.calls == 0
+
+
+def test_no_receipt_preserves_history_but_cannot_silently_shrink_a_study(tmp_path: Path) -> None:
+    a, b = report(tmp_path, "a"), report(tmp_path, "b", version="v2")
+    saved = run(tmp_path, [a, b]).snapshot
+    path = b.run_dir / "article_draft.json"
+    draft = json.loads(path.read_text())
+    del draft["claims"][0]["metadata"]["fact_review"]
+    path.write_text(json.dumps(draft))
+    materials = build_knowledge_input(tmp_path, "memory", [a, b])
+    assert [p["version"] for p in materials.papers] == ["v1"]
+    assert materials.coverage["readings_without_public_claims"] == 1
+    provider = OfflineProvider()
+    keys = frozenset(p["paper_key"] for p in saved["inputs"]["papers"])
+    with pytest.raises(KnowledgeError, match="Selected paper versions"):
+        run(tmp_path, [a, b], provider, paper_keys=keys)
+    assert provider.calls == 0
+    assert load_current_knowledge(tmp_path, "memory") == saved
+
+
+def test_mixed_report_keeps_original_claim_index_and_localized_prefix(tmp_path: Path) -> None:
+    item = report(tmp_path, "daily", claim="Experiment: Only this result is supported.")
+    path = item.run_dir / "article_draft.json"
+    draft = json.loads(path.read_text())
+    draft["metadata"] = {"language": "zh"}
+    claims = draft["sections"][0]["metadata"]["deep_reads"][0]["claims"]
+    claims[0]["text"] = "实验：Only this result is supported."
+    claims.insert(0, {**claims[0], "text": "Unreviewed"})
+    path.write_text(json.dumps(draft))
+    materials = build_knowledge_input(tmp_path, "memory", [item])
+    ref, = materials.references
+    assert ref["text"] == claims[1]["text"]
+    assert ref["json_pointer"].endswith("/claims/1")
+    assert materials.coverage["excluded_claims"] == 1
 
 
 def test_cross_paper_evidence_cannot_become_a_feature_input(tmp_path: Path) -> None:
@@ -656,7 +735,7 @@ def test_dropped_digit_cannot_rebind_an_identical_fact(tmp_path: Path) -> None:
         validate_organization(json.dumps(data), materials)
 
 
-def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Path) -> None:
+def test_request_sends_all_facts_and_keeps_exact_passages_local(tmp_path: Path) -> None:
     first = report(tmp_path, "first")
     second = report(tmp_path, "second", version="v2")
     passage = {
@@ -673,31 +752,21 @@ def test_request_shares_only_exact_passages_within_a_paper_version(tmp_path: Pat
     provider = OfflineProvider()
     result = run(tmp_path, [first, second], provider)
     request = json.loads(provider.messages[1].content)
-    by_version = {
-        p["version"]: [ids for _, ids in p["references"].values()] for p in request["papers"]
-    }
-    a, b = by_version["v1"]
-    c, = by_version["v2"]
-    assert sum(len(p["excerpts"]) for p in request["papers"]) == 3
-    assert a[0] == b[1] != c[0]
+    assert "We use a fixed budget." not in provider.messages[1].content
+    assert all("excerpts" not in p for p in request["papers"])
+    assert result.snapshot["prompt_version"] == "topic-knowledge:17"
     saved = {r["ref_id"]: r for r in result.snapshot["inputs"]["references"]}
     restored_papers = result.snapshot["organization"]["papers"]
     for paper, restored in zip(request["papers"], restored_papers, strict=True):
         ids = restored["keywords"][0]["ref_ids"]
-        for alias, full_id in zip(paper["references"], ids, strict=True):
-            text, excerpt_ids = paper["references"][alias]
+        expected = claims if paper["version"] == "v1" else claims[:1]
+        for alias, full_id, claim in zip(paper["references"], ids, expected, strict=True):
             original = saved.pop(full_id)
             assert len(alias) < len(full_id)
             assert full_id not in provider.messages[1].content
             assert paper["paper_key"] == original["paper_key"]
-            assert text == original["text"]
-            passages = []
-            for key in excerpt_ids:
-                passage = paper["excerpts"][key].copy()
-                if "source_url" not in passage:
-                    passage["source_url"], = paper["source_urls"]
-                passages.append(passage)
-            assert passages == original["evidence"]
+            assert paper["references"][alias] == original["text"] == claim["text"]
+            assert original["evidence"] == claim["evidence"]
             assert original["report_sha256"] not in provider.messages[1].content
     assert not saved
 
@@ -710,7 +779,7 @@ def test_large_request_is_measured_and_sent_whole_even_over_estimate(tmp_path: P
     result = run(tmp_path, [item], provider)
     assert provider.calls == 1
     refs = json.loads(provider.messages[1].content)["papers"][0]["references"]
-    assert refs == {"r1": [text, ["e1"]]}
+    assert refs == {"r1": text}
     estimate = result.snapshot["inference_settings"]["input"]
     assert estimate["status"] == "exceeds_estimate"
     assert estimate["input_tokens_estimate"] > 0

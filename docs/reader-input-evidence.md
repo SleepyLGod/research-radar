@@ -203,6 +203,27 @@ must match. Missing prerequisites and conflicting evidence still block the
 claim. The paragraph needs its own final review; the caption cannot supply
 missing cells or authorize a comparison.
 
+For positioned tables, the printed column starts, row labels and horizontal
+rules must agree before grouping rows. A nearby caption cannot supply another
+table's number. A percent sign in a row or column label can identify the unit,
+not the metric. The Verifier must still confirm the interpretation.
+
+An independently supported measurement can survive a missing peer comparison
+only with its own exact, confirmed table evidence. A setup or mixed-role fact
+cannot use this exception. Incomplete comparisons stay out of the report.
+
+### Reusing verified facts (unreleased)
+
+New topic syntheses and focused studies match public facts to explicit supported
+decisions bound to the original claim and evidence. A public paragraph alone is
+not a receipt. The match uses fact text and ordered source URLs, locations and
+quotes, not the position of the fact in a report. Old snapshots remain readable.
+
+`topic-knowledge:17` sends the question, paper identifiers, titles, source URLs,
+available gap categories and all eligible fact texts under short reference IDs.
+The local snapshot retains the original excerpts and report pointers. Resolving
+a citation checks attribution, not the validity of a cross-paper inference.
+
 The Verifier checks the entire assertion, including method/model, baseline, metric,
 conditions, aggregation and outcome stage where relevant. Table extraction labels do
 not mean semantic approval. Conflicting supplied evidence or insufficient comparison

@@ -28,6 +28,7 @@ from research_radar.analysis.reading_review import (
     build_reading_review_context,
     context_coverage_requirements,
     plan_publication_reading,
+    scope_paper_publication,
 )
 from research_radar.analysis.review import (
     PublicationReviewError,
@@ -129,6 +130,94 @@ def test_a_shared_fact_does_not_certify_or_depend_on_another_column(
     plan = plan_publication_reading(result.claims, reading, source_claims=[pending],
         unconfirmed_results=result.unconfirmed_results.get(reading.source_url))
     assert plan.missing_results == (() if aga_status == "supported" else ("r23",))
+    assert result.table_facts == {(reading.source_url, jga.result_id): {"c51"}}
+
+
+@pytest.mark.parametrize("case", [
+    "measurement", "mixed_role", "extra_number", "interpretation", "conflict", "denied",
+])
+def test_fact_can_cite_its_complete_column_without_repeating_context(
+    tmp_path: Path, case: str,
+) -> None:
+    artifact, reading, original, _ = pending_input(tmp_path)
+    text = "MemGuide* JGA is 0.846 on SGD and 0.879 on the other dataset."
+    note = "it increases JGA from 0.440 to 0.698"
+    if case == "extra_number":
+        text += " " + note
+    claim = replace(original, text=text,
+        evidence=[*original.evidence, replace(original.evidence[0], quote=note, location="")],
+        metadata={"paper_reading": {"claim_id": "c51", "source": "claim_units",
+                  "claim_kind": "interpretation" if case == "interpretation" else "fact"}})
+    checked, _, _ = apply_anchor_resolution([claim], artifact)
+    roles = {"data_construction": [], "available_inputs": ["c51"] if case == "mixed_role" else [],
+             "outcome_measurement": ["c51"]}
+    score, = reading.experimental_results
+    reading = replace(reading, evaluation_context=EvaluationContext(claim_references=roles),
+        experimental_results=[replace(score, binding_status="source_conflict")
+                              if case == "conflict" else score])
+
+    class ColumnReviewer(SchemaReviewer):
+        def complete_with_schema(self, *args, **kwargs):
+            reply = super().complete_with_schema(*args, **kwargs)
+            decisions = json.loads(reply.content)["decisions"]
+            for key, target in self.requests[-1][2].items():
+                if target["kind"] == "fact":
+                    assert any(p.get("quote") == note for p in target["direct_evidence"].values())
+                    decisions[key]["evidence_refs"] = target["comparison_units"]
+                elif target["kind"] == "comparison" and case == "denied":
+                    decisions[key]["status"] = "needs_review"
+            return replace(reply, content=json.dumps({"decisions": decisions}))
+
+    reviewer = ColumnReviewer()
+    result = review_publication_facts(checked, reviewer, model="offline",
+                                      readings=[reading], artifacts=[artifact])
+    assert len(reviewer.requests) == 1
+    assert fact_is_reviewed(result.claims[0]) is (case == "measurement")
+
+
+@pytest.mark.parametrize("case", ["sibling", "setup", "mixed", "unclassified", "conflict"])
+def test_incomplete_table_keeps_only_independently_confirmed_outcomes(
+    tmp_path: Path, case: str,
+) -> None:
+    artifact, reading, original, pending = pending_input(tmp_path)
+    other = replace(original, text="A separate measurement.", status=ClaimStatus.UNSUPPORTED,
+                    metadata={"paper_reading": {"claim_id": "other"}})
+    score, = reading.experimental_results
+    roles = {"data_construction": [], "available_inputs": [], "outcome_measurement": ["c51"]}
+    if case in {"setup", "mixed"}:
+        roles["available_inputs"].append("other")
+    if case not in {"setup", "unclassified"}:
+        roles["outcome_measurement"].append("other")
+    score = replace(score, supporting_claim_ids=["c51", "other"],
+                    binding_status="source_conflict" if case == "conflict" else "text_bound")
+    reading = replace(reading, method_flow=MethodFlow(), reader_explanation=ReaderExplanation(),
+        experimental_results=[score], evaluation_context=EvaluationContext(claim_references=roles))
+    facts = review_publication_facts([pending, other], SchemaReviewer(), model="offline",
+                                     readings=[reading], artifacts=[artifact])
+    approved = [c for c in facts.claims if fact_is_reviewed(c)]
+    assert len(approved) == 1
+    plan = plan_publication_reading(approved, reading, source_claims=facts.claims,
+        unconfirmed_results=facts.unconfirmed_results.get(reading.source_url))
+    assert plan.missing_results == (score.result_id,)
+    assert not scope_paper_publication(reading, approved, plan, plan.gaps)[1]
+    scoped, offered, required = scope_paper_publication(
+        reading, approved, plan, plan.gaps, table_facts=facts.table_facts)
+    assert not scoped.experimental_results
+    if case != "sibling":
+        assert not offered
+        return
+    assert offered == approved and required["experiment_interpretation"] == ["c51"]
+    prose = ReaderExplanation(experiment_interpretation=[
+        ReaderExplanationParagraph(original.text, ["c51"])])
+    reviewer = SchemaReviewer()
+    final = model_review_publishable_claims(offered, reviewer, model="offline",
+        readings=[replace(scoped, reader_explanation=prose)], artifacts=[artifact],
+        analysis_claims=offered, fact_review=facts, allow_partial_prose=True)
+    paragraph, = [t for _, _, targets in reviewer.requests for t in targets.values()
+                  if t["kind"] == "paragraph"]
+    assert paragraph["comparison_units"]
+    assert not final.readings[0].experimental_results
+    assert not final.missing_coverage and not final.omitted_sections[reading.source_url]
 
 
 @pytest.mark.parametrize("case", ["independent", "no_cell", "also_outcome", "inventory"])

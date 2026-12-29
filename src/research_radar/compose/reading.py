@@ -26,18 +26,20 @@ SECTIONS = (
 
 
 def _table_sources(results: list[ExperimentalResult], reviewed: dict[str, Claim]) -> list[str]:
-    """Cite only literal table captions shared by the result and a cited reviewed fact."""
+    """A shared source block may start with a neighboring table's caption."""
     sources = []
     for result in results:
         if result.source_kind != "table":
             continue
+        labels = result.table_labels
         for cid in result.supporting_claim_ids:
             if cid not in reviewed:
                 continue
             for anchor in result.shared_anchors(reviewed[cid]):
                 caption = re.match(r"^(Table \d+)[:.]\s", anchor.quote)
                 page = re.fullmatch(r"page (\d+)(?:; source block [^;]+)?", anchor.location or "")
-                if caption and page:
+                if (caption and caption[1] in labels and page
+                        and result.physical_page in (None, int(page[1]))):
                     sources.append(f"{caption[1]} · p. {page[1]}")
     return list(dict.fromkeys(sources))
 
@@ -139,7 +141,8 @@ def reading_blocks(entry: dict[str, Any], key: str) -> Iterator[tuple[str, list,
     parts = text.split("\n\n")
     blocks = entry.get("reader_attachments", {}).get(key, [])
     if len(blocks) != len(parts):
-        yield text, [], [], ""
+        for part in parts:
+            yield part, [], [], ""
         return
     for part, block in zip(parts, blocks, strict=True):
         figures = [f for f in unique_figures(entry.get("figures") or [])

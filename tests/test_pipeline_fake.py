@@ -12,6 +12,7 @@ from reader_fixtures import (
 )
 from reader_fixtures import OfflineStaticProvider as StaticProvider
 
+from research_radar.analysis.knowledge_inputs import LedgerReport, build_knowledge_input
 from research_radar.config import parse_config
 from research_radar.discovery.base import DiscoveryContext
 from research_radar.exceptions import IngestionError, ResearchRadarError
@@ -621,6 +622,13 @@ def test_daily_pipeline_writes_verification_actions_for_atomic_claims(
     assert "## Verification Actions" in review_report
     assert "Separate benchmark scope" in review_report
     assert read_jsonl(run_dir / "sources.jsonl") == sources_before
+
+    # An English daily has a single verifier pass. Only its supported fact is reusable.
+    materials = build_knowledge_input(
+        tmp_path, "agent-memory", [LedgerReport("daily", "2026-10-28", run_dir)]
+    )
+    fact, = materials.references
+    assert fact["text"] == claims[0]["text"]
 
 
 def test_daily_pipeline_repairs_deep_reading_anchor(

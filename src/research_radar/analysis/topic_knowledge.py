@@ -9,7 +9,7 @@ from typing import Any
 from research_radar.analysis.knowledge_inputs import KnowledgeError, KnowledgeInput
 from research_radar.analysis.providers import Message
 
-PROMPT_VERSION = "topic-knowledge:16"
+PROMPT_VERSION = "topic-knowledge:17"
 MAX_RESPONSE_CHARS = 1_048_576
 
 # Original adaptation, not copied prompt text. Design references and pinned upstream
@@ -74,9 +74,9 @@ Write for a colleague who hasn't read the papers.
 Omit detail when it adds nothing. Each item's ref_ids must support the facts in both fields.
 
 Evidence selection:
-- references maps each ref_id to [text, excerpt_ids].
-- Read each fact with its paper's excerpts via excerpt_ids. A passage without source_url
-  uses the paper's sole URL. Copy the fact's ref_id exactly, not the excerpt IDs.
+- references maps each ref_id to the supplied verified fact text.
+- Draft from these facts only. Original passages are not supplied; do not claim to have
+  checked them. Copy the exact fact ref_id. Do not use tools or external sources.
 - Cite supplied ref_ids for each factual clause, including the premises of open questions.
   A real ID, a nearby passage or a citation from each paper is not enough: the cited
   material must support the specific statement.
@@ -149,24 +149,11 @@ def _model_payload(materials: KnowledgeInput) -> dict[str, Any]:
             "source_urls": paper["source_urls"],
             **({"limitations": paper["limitations"]} if "limitations" in paper else {}),
             "references": {},
-            "excerpts": {},
         }
         for paper in materials.papers
     }
-    ids: dict[tuple[str, str, str, str], str] = {}
     for alias, ref in _model_references(materials).items():
-        paper = papers[ref["paper_key"]]
-        excerpt_ids = []
-        for item in ref["evidence"]:
-            key = (ref["paper_key"], item["source_url"], item["location"], item["quote"])
-            if key not in ids:
-                ids[key] = f"e{len(ids) + 1}"
-                passage = item.copy()
-                if paper["source_urls"] == [item["source_url"]]:
-                    del passage["source_url"]
-                paper["excerpts"][ids[key]] = passage
-            excerpt_ids.append(ids[key])
-        paper["references"][alias] = [ref["text"], excerpt_ids]
+        papers[ref["paper_key"]]["references"][alias] = ref["text"]
     return {"papers": list(papers.values())}
 
 

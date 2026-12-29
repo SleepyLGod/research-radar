@@ -15,6 +15,7 @@ from research_radar.analysis.experimental_results import table_comparison_unit
 from research_radar.analysis.figures import PdfPageBbox, PdfTextWord
 from research_radar.analysis.paper_reading import paper_reading_prompt
 from research_radar.analysis.review import fact_is_reviewed, review_publication_facts
+from research_radar.evidence.pdf_rulings import PageRulings
 from research_radar.evidence.pdf_tables import attach_table_evidence
 from research_radar.models import (
     Artifact,
@@ -126,6 +127,86 @@ def test_first_row_group_labels_match_centered_labels(tmp_path):
     assert not any(t["complete_grid"] for t in changed.metadata["table_evidence"])
 
 
+def ruled_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str = "") -> Artifact:
+    """Repeated methods with a centered stub, then a chart in different text order."""
+    words = []
+
+    def put(x: int, y: int, text: str) -> None:
+        words.append(PdfTextWord(text, x, y - 3, x + len(text) * 4, y + 3))
+
+    put(10, 10, "Table 8: Scores")
+    put(60, 20, "Method")
+    put(110, 20, "Small")
+    put(160, 20, "Large")
+    lines = ["[page 1]", "Table 8: Scores", "Method Small Large"]
+    for group, top in enumerate((30, 70)):
+        label = ("Recall", "Cost")[group]
+        put(10, top + (10 if not group else 5), label)
+        lines.append("Recall" if defect == "wrong group" else label)
+        for i, name in enumerate(("One", "Two", "Three")):
+            y = top + 10 * i
+            put(60, y, name)
+            put(110, y, str(i))
+            put(160, y, str(i + group))
+            lines.append(f"{name} {i} {i + group}")
+    put(10, 110, "Chart")
+    put(40, 110, "legend")
+    put(10, 130, "Sample")
+    put(40, 130, "size")
+    if defect == "extra row":
+        lines.append("Unparsed1.23.4")
+    if defect == "missing row":
+        lines.pop()
+    if defect == "wrong value":
+        lines[-1] = "Three 2 4"
+    if defect == "unaccounted word":
+        put(90, 95, "extra")
+    lines.append("Sam" if defect == "partial word" else "Sample size")
+    if defect == "extra after axis":
+        lines.append("Unknown 1 2")
+    if defect == "duplicated axis":
+        lines.append("Sample size")
+    lines.append("Chart legend")
+    rules = [25, 60, 100]
+    if defect == "missing separator":
+        rules.remove(60)
+    if defect == "missing bottom":
+        rules.remove(100)
+    marks = PageRulings(strokes=[(5, y, 190) for y in rules])
+    monkeypatch.setattr("research_radar.evidence.pdf_tables.read_rulings", lambda *_: {1: marks})
+    pdf = tmp_path / "ruled.pdf"
+    pdf.write_bytes(b"offline-table")
+    source = SourceCandidate("Study", "https://example.org/doc", SourceType.PAPER, "offline")
+    artifact = Artifact(source, "\n".join(lines), str(pdf), "application/pdf")
+    return attach_table_evidence(artifact, page_reader=lambda *_: PdfPageBbox(200, 160, words))
+
+
+def test_printed_groups_and_chart_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    artifact = ruled_grid(tmp_path, monkeypatch)
+    grid = table(artifact)
+    assert grid["complete_grid"] and len(grid["cells"]) == 12
+    assert [(c["row_headers"], c["value"]) for c in grid["cells"]
+            if c["column_headers"] == ["Large"]] == [
+        (["Recall", "One"], "0"), (["Recall", "Two"], "1"), (["Recall", "Three"], "2"),
+        (["Cost", "One"], "1"), (["Cost", "Two"], "2"), (["Cost", "Three"], "3"),
+    ]
+    assert len(grid["source_rows"]) == 6
+    for row in grid["source_rows"]:
+        assert artifact.text[row["start"]:row["end"]] == row["text"]
+
+
+@pytest.mark.parametrize("defect", [
+    "wrong group", "extra row", "missing row", "wrong value", "unaccounted word",
+    "missing separator", "missing bottom", "partial word", "extra after axis", "duplicated axis",
+])
+def test_ambiguous_group_or_boundary_stays_unresolved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str,
+) -> None:
+    artifact = ruled_grid(tmp_path, monkeypatch, defect)
+    grid, = artifact.metadata["table_evidence"]
+    assert grid["binding"] == "unresolved" and not grid["cells"]
+
+
 def test_source_text_and_original_digit_strings_are_not_rewritten(tmp_path):
     artifact = positioned("conflict3", tmp_path)
     assert "LangMem0.49660.3579" in artifact.text
@@ -189,6 +270,35 @@ def test_beyond_recall_unit_only_admits_bound_scores_for_review(
     assert not checked.is_publishable() and not fact_is_reviewed(checked)
     assert checked.evidence == claim.evidence
     assert table(artifact)["cells"][2]["value"] == "51.1"
+
+
+@pytest.mark.parametrize(("metric", "value", "eligible"), [
+    ("Time", "0.44%", True),
+    ("Time", "0.45%", False),
+    ("Time", "44%", False),
+    ("Calls", "17%", False),
+])
+def test_percentage_unit_belongs_to_its_own_row(
+    tmp_path: Path, metric: str, value: str, eligible: bool,
+) -> None:
+    lines = ["Metric Base Variant", "Time(%) 0.44 0.29", "Calls 17 23", "Table 1: Cost"]
+    words = [PdfTextWord(word, i * 60, y, i * 60 + 30, y + 10)
+             for y, line in zip((20, 35, 50, 65), lines, strict=True)
+             for i, word in enumerate(line.split(), 1)]
+    pdf = tmp_path / "table.pdf"
+    pdf.write_bytes(b"offline")
+    source = SourceCandidate("Cost", "https://example.org/paper", SourceType.PAPER, "offline")
+    quote = "\n".join(lines)
+    artifact = attach_table_evidence(
+        Artifact(source, f"[page 1]\n{quote}", str(pdf), "application/pdf"),
+        page_reader=lambda *_: PdfPageBbox(600, 800, words))
+    claim = Claim(f"Base {metric} is {value}.", ClaimStatus.SUPPORTED,
+                  [EvidenceAnchor(source.url, quote)],
+                  metadata={"paper_reading": {"claim_id": "cost"}})
+    [checked], _, _ = apply_anchor_resolution([claim], artifact)
+    assert is_evidence_review_candidate(checked, artifact) is eligible
+    assert not checked.is_publishable()
+    assert table(artifact)["cells"][0]["value"] == "0.44"
 
 
 def test_memoryarena_flattened_scores_are_not_individual_cells() -> None:
