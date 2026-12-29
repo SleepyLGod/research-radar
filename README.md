@@ -17,10 +17,10 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
 rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.4.md#verification-limits).
 Quit older copies and back up your App and workspace before upgrading.
 
-**[v1.0.4 · build 13](docs/releases/v1.0.4.md)**
-Topic synthesis and focused studies send shorter requests without dropping
-facts or passages. If Codex CLI rejects a request for too many characters,
-the App now distinguishes that limit from the model’s context window.
+**[v1.0.5 · build 14 · not yet released](docs/releases/v1.0.5.md)**
+New syntheses and focused studies use verified facts without sending a second
+copy of the original excerpts. Expand the evidence to check a claim in context.
+Daily reports distinguish previously listed sources from papers read in depth.
 
 ## Inside the reader
 

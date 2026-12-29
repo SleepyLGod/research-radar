@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22) · Discovery, evidence and reading
+### [v1.0.5 · build 14](releases/v1.0.5.md) · Frozen, not published · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
 
 - [Daily reports](macos-app.md#papers-across-reports): check paper titles for
   resource-list wording without treating a query example in the abstract as
@@ -40,10 +40,12 @@ describe their own revisions, not today's backlog.
 - [Reading](macos-app.md#organize-saved-papers): separate analysis from grouped
   evidence, expand excerpts on demand and return from reports without losing
   position. Scope partial-report gaps to each paper and count filtered results.
-- **Offline checks:** 2,917 Python tests and 458 Swift tests across 77 suites
-  passed, including frozen-engine checks and a separately loaded historical
-  Chinese report. Ruff, privacy scan, local signing and engine preflight passed.
-  The published download remains v1.0.4.
+- **Build 14:** 2,920 Python tests and 40 targeted Swift tests passed, including
+  the offline frozen workflow and a historical Chinese report. The earlier
+  full Swift run covered 458 tests across 77 suites. The read-only DMG matched
+  staging. The production engine passed offline preflight and tokenizer checks.
+  Local signatures match v1.0.4. Gatekeeper rejected the unnotarized App.
+  Keep downloads on v1.0.4 until publication. See [verification limits](releases/v1.0.5.md#verification-limits).
 
 ### [v1.0.4 · build 13](releases/v1.0.4.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.4)
 
