@@ -14,10 +14,16 @@ describe their own revisions, not today's backlog.
 - [Structured review](reader-input-evidence.md#reusing-verified-facts): use short
   target IDs within each request. Preserve evidence bindings, raw responses
   and compatibility with earlier receipts.
+- [Reading](macos-app.md#organize-saved-papers): distinguish matching paper
+  names by version or source. Expand evidence by paper when several are cited
+  and go straight to the cited reading without flashing delivery controls.
 - Offline replay: inserting one uncited judgment left all nine cited judgments
   and 18 relations intact across 20 papers. Six saved review batches replayed
   with the same 736 decisions. These checks establish attribution and replay
   behavior, not the accuracy of the model's reasoning.
+- Offline UI check: 22 papers, 3,269 facts and 900 citation uses across 19
+  relations and other saved judgments. Checked narrow and wide layouts, source
+  labels, and returning from evidence to the same selection and scroll position.
 - Next: review the branch before deciding on a release. The published build
   below does not include these changes.
 

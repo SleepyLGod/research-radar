@@ -349,6 +349,13 @@ If every proposed judgment lacks citations or a citation points to an unknown
 fact, the update fails and the previous snapshot stays available. Focused
 studies still require citations for every judgment.
 
+In the unreleased build, expanding evidence for a judgment that cites several
+papers shows each title and its fact count. Click a row to read its facts or
+right-click to copy the original title. A single paper's facts appear directly.
+Synthesis and Explore use available versions or source domains to distinguish
+matching names. While a citation loads, you can go back without passing through
+the daily report or its delivery controls.
+
 **Explore (v0.6)** combines the separate Classification and Relations views
 in v0.5.0. Expand the classification tray to show group numbers. Choose a dimension and select a group to
 highlight its members and their saved connections. A paper can have several group numbers;
