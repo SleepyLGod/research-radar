@@ -72,15 +72,13 @@ struct KnowledgePaperDetailView: View {
     private func paperLink(_ paper: KnowledgePaperV1, compact: Bool = false) -> some View {
         Button { inspect(.paper(paper.id)) } label: {
             HStack(alignment: .top) {
-                Text(compact ? paper.graphTitle : paper.title).font(.radar(14, bold: true)).multilineTextAlignment(.leading)
+                Text(graph.paperLabel(paper, compact: compact, includeVersion: compact))
+                    .font(.radar(14, bold: true)).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                if compact, let version = paper.version {
-                    Text(version).font(.radar(12)).foregroundStyle(.secondary)
-                }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
             }
-        }.buttonStyle(.plain).foregroundStyle(.tint).help(paper.title)
+        }.buttonStyle(.plain).foregroundStyle(.tint).help(graph.paperLabel(paper))
     }
 
     private func kind(_ edge: KnowledgeRelationV1) -> String {
@@ -89,7 +87,7 @@ struct KnowledgePaperDetailView: View {
 
     private func names(_ edge: KnowledgeRelationV1, excluding paper: String? = nil) -> String {
         papers.filter { $0.id != paper && ($0.id == edge.source || $0.id == edge.target) }
-            .map(\.graphTitle).joined(separator: " ↔ ")
+            .map { graph.paperLabel($0, compact: true) }.joined(separator: " ↔ ")
     }
 
     @ViewBuilder private func links(_ edges: [KnowledgeRelationV1], excluding paper: String? = nil) -> some View {
@@ -169,9 +167,8 @@ struct KnowledgePaperDetailView: View {
     }
 
     @ViewBuilder private func paperDetail(_ paper: KnowledgePaperV1) -> some View {
-        Text(paper.title).font(.radar(17, bold: true)).textSelection(.enabled)
+        Text(graph.paperLabel(paper, includeVersion: true)).font(.radar(17, bold: true)).textSelection(.enabled)
         HStack {
-            if let version = paper.version { Text(version).foregroundStyle(.secondary) }
             Spacer()
             Button { openHistory(paper) } label: {
                 Label(localization.text("graph.history"), systemImage: "clock.arrow.circlepath")

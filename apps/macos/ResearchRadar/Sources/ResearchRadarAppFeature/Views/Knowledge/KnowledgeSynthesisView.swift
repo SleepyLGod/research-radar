@@ -100,7 +100,7 @@ struct KnowledgeSynthesisView: View {
                     if let summary { Text(summary.model).foregroundStyle(.secondary) }
                     Text(localization.text("graph.synthesis_scope"))
                     ForEach(graph.papers) { paper in
-                        StudyMaterialLabel(title: paper.title, version: paper.version,
+                        StudyMaterialLabel(title: graph.paperLabel(paper, includeVersion: true),
                             limitations: paper.limitations, localization: localization)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
@@ -205,15 +205,41 @@ struct KnowledgeSynthesisView: View {
         if position[evidenceKey] {
             ForEach(graph.papers) { paper in
                 if let refs = sources[paper.id] {
+                    let paperKey = "\(evidenceKey):\(paper.id)"
+                    let title = Text(graph.paperLabel(paper, includeVersion: true))
+                        .font(.radar(14, bold: true)).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text([paper.title, paper.version].compactMap { $0 }.joined(separator: " · "))
-                            .font(.radar(14, bold: true)).fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                        KnowledgeReferencesView(references: refs, localization: localization,
-                            position: $position, key: key, availableReferences: availableReferences, openEvidence: openEvidence)
+                        if sources.count == 1 {
+                            title.textSelection(.enabled)
+                            paperReferences(refs, key: paperKey)
+                        } else {
+                            let count = String(format: localization.text("graph.fact_count"), refs.count)
+                            DisclosureGroup(isExpanded: $position[paperKey]) {
+                                paperReferences(refs, key: paperKey).padding(.top, 8)
+                            } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    title
+                                    Spacer()
+                                    Text(count).font(.radar(12)).foregroundStyle(.secondary).fixedSize()
+                                }
+                                .contentShape(Rectangle())
+                                .onTapGesture { position[paperKey].toggle() }
+                                .contextMenu {
+                                    Button(localization.text("action.copy")) {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(paper.title, forType: .string)
+                                    }
+                                }
+                            }
+                        }
                     }.padding(.vertical, 4)
                 }
             }
         }
+    }
+
+    private func paperReferences(_ refs: [KnowledgeReferenceV1], key: String) -> some View {
+        KnowledgeReferencesView(references: refs, localization: localization,
+            position: $position, key: key, availableReferences: availableReferences, openEvidence: openEvidence)
     }
 }

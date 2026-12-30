@@ -3,13 +3,12 @@ import SwiftUI
 
 struct StudyMaterialLabel: View {
     let title: String
-    let version: String?
     let limitations: [ReadingLimitationV1]?
     let localization: LocalizationStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text([title, version].compactMap { $0 }.joined(separator: " · "))
+            Text(title)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             if let limitations, !limitations.isEmpty {
                 Text(limitations.map { localization.text("study.gap.\($0.rawValue)") }.joined(separator: " · "))
@@ -70,7 +69,7 @@ struct FocusedStudyView: View {
                         Toggle(isOn: Binding(get: { selected.contains(paper.id) }, set: { on in
                             if on { selected.insert(paper.id) } else { selected.remove(paper.id) }
                         })) {
-                            StudyMaterialLabel(title: paper.title, version: paper.version,
+                            StudyMaterialLabel(title: [paper.title, paper.version].compactMap { $0 }.joined(separator: " · "),
                                                limitations: paper.limitations, localization: localization)
                         }.toggleStyle(.checkbox)
                     }

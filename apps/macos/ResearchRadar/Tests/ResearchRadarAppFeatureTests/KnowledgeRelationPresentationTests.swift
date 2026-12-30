@@ -7,6 +7,29 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeRelationPresentationTests {
+    @Test func matchingPaperNamesUseTheirOwnVersionOrSource() throws {
+        let graph = try #require(semanticFixture().graph)
+        #expect(graph.paperLabel(graph.papers[1], compact: true) == "Offline paper B")
+        var data = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(graph)) as? [String: Any])
+        var papers = try #require(data["papers"] as? [[String: Any]])
+        for index in papers.indices { papers[index]["title"] = "Filter: A study" }
+        data["papers"] = papers
+        func decode() throws -> KnowledgeGraphV1 {
+            try JSONDecoder().decode(KnowledgeGraphV1.self, from: JSONSerialization.data(withJSONObject: data))
+        }
+        let versions = try decode()
+        #expect(versions.papers.map { versions.paperLabel($0, compact: true) } == ["Filter · v2", "Filter · v1"])
+
+        for index in papers.indices { papers[index]["version"] = nil }
+        data["papers"] = papers
+        var refs = try #require(data["references"] as? [[String: Any]])
+        refs[1]["evidence"] = [["source_url": "https://example.org/paper", "quote": "Other", "location": "Abstract"]]
+        data["references"] = Array(refs.reversed())
+        let sources = try decode()
+        #expect(sources.papers.map { sources.paperLabel($0, compact: true) } == ["Filter · arxiv.org", "Filter · example.org"])
+        #expect(sources.paperLabel(sources.papers[1]) == "Filter: A study · example.org")
+    }
+
     @Test func relationInspectionAndPaperReturnKeepCameraAndTopicSelection() throws {
         let model = TopicKnowledgeModel(), value = try semanticFixture()
         let graph = try #require(value.graph), edge = try #require(graph.relations.first)

@@ -39,7 +39,7 @@ struct KnowledgeRelationView: View {
                     }.id(selection.focus)
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        KnowledgeRelationCanvas(papers: papers, relations: relations, sections: sections,
+                        KnowledgeRelationCanvas(graph: graph, papers: papers, relations: relations, sections: sections,
                             showGroups: selection.groupsExpanded && !detailBelow,
                             camera: Binding(get: { selection.relationCamera },
                                 set: { model.setRelationCamera($0, topicID: topicID) }),
@@ -52,7 +52,7 @@ struct KnowledgeRelationView: View {
                             let initial = min(geometry.size.height / 3, 44 + CGFloat(sections.count) * 38)
                             bottomPane(height: $groupsHeight, available: geometry.size.height,
                                        initial: initial, minimum: 80, expanded: selection.groupsExpanded) {
-                                KnowledgeClassificationCanvas(facets: graph.facets, sections: sections,
+                                KnowledgeClassificationCanvas(graph: graph, sections: sections,
                                     selection: selection, localization: localization,
                                     selectFacet: { model.selectFacet($0, topicID: topicID) },
                                     inspect: { model.inspect($0, topicID: topicID) }, expanded: Binding(

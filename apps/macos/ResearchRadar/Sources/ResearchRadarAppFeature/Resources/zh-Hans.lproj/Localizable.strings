@@ -562,6 +562,7 @@
 "graph.group_reason" = "归类依据";
 "graph.excerpt_page" = "原文 · 第 %ld 页";
 "graph.excerpts" = "%ld 处原文";
+"graph.fact_count" = "%ld 条事实";
 "graph.relation_total" = "%ld 条关系";
 "graph.ledger" = "论文库";
 "graph.facet" = "分类维度";

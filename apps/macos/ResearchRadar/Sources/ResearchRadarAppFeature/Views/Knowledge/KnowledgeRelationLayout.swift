@@ -7,9 +7,24 @@ struct KnowledgeRelationCamera: Equatable {
 }
 
 extension KnowledgePaperV1 {
-    var graphTitle: String {
+    fileprivate var graphTitle: String {
         guard let prefix = title.split(separator: ":").first, (4...40).contains(prefix.count) else { return title }
         return String(prefix)
+    }
+}
+
+extension KnowledgeGraphV1 {
+    func paperLabel(_ paper: KnowledgePaperV1, compact: Bool = false, includeVersion: Bool = false) -> String {
+        let title = compact ? paper.graphTitle : paper.title
+        let short = paper.graphTitle
+        let others = papers.filter { $0.id != paper.id && $0.graphTitle == short }
+        let version = includeVersion || !others.isEmpty ? paper.version : nil
+        var host: String?
+        if others.contains(where: { $0.version == paper.version }) {
+            let source = references.first { $0.paperKey == paper.id }?.evidence.first?.sourceURL
+            host = ReportContents.safeURL(source)?.host
+        }
+        return [title, version, host].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

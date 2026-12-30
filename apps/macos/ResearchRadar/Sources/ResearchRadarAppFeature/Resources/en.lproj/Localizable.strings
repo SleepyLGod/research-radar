@@ -562,6 +562,7 @@
 "graph.group_reason" = "Why this group";
 "graph.excerpt_page" = "Excerpt · p. %ld";
 "graph.excerpts" = "Excerpts: %ld";
+"graph.fact_count" = "Facts: %ld";
 "graph.relation_total" = "%ld relations";
 "graph.ledger" = "Library";
 "graph.facet" = "Organize by";
