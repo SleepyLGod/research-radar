@@ -102,12 +102,14 @@ struct ReportBrowserView: View {
                     Task { @MainActor in proxy.scrollTo(section, anchor: .top) }
                 }
                 Divider()
-                if !report.isPaper && browser.showsDelivery {
+                if !loadingEvidence && !report.isPaper && browser.showsDelivery {
                     ReportDeliveryView(store: store, report: report, localization: localization,
                         configure: configure, disclosure: $deliveryDisclosure)
                     Divider()
                 }
-                if browser.page == .fullReport {
+                if loadingEvidence {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if browser.page == .fullReport {
                     if visible {
                         ReportReaderView(report: report, workspaceRoot: workspace, localization: localization)
                     } else { Color.clear }
@@ -147,6 +149,10 @@ struct ReportBrowserView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    private var loadingEvidence: Bool {
+        ledgerEntry?.evidencePointer != nil && browser.contents == nil && !browser.loadFailed
     }
 
     private func navigationHeader(jump: @escaping (PaperReadingSection.ID) -> Void) -> some View {
@@ -193,7 +199,7 @@ struct ReportBrowserView: View {
                 Spacer(minLength: 8)
                 Text(report.reportDate).font(.radar(12)).monospacedDigit().foregroundStyle(.secondary)
             }
-            if browser.page != .fullReport {
+            if !loadingEvidence && browser.page != .fullReport {
                 Button { browser.page = .fullReport } label: {
                     if isPaper { Image(systemName: "doc.text").frame(width: 24, height: 22).contentShape(Rectangle()) }
                     else { Label(fullReportTitle, systemImage: "doc.text") }
