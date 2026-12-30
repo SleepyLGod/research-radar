@@ -19,7 +19,7 @@ struct KnowledgeGroupBadge: View {
 
 /// A facet changes the key to the map, not its papers or their positions.
 struct KnowledgeClassificationCanvas: View {
-    let facets: [KnowledgeFacetV1]
+    let graph: KnowledgeGraphV1
     let sections: [KnowledgeClassificationLayout.Section]
     let selection: KnowledgeGraphSelection
     let localization: LocalizationStore
@@ -32,13 +32,13 @@ struct KnowledgeClassificationCanvas: View {
             HStack {
                 Text(localization.text("graph.facet")).foregroundStyle(.secondary)
                 Menu {
-                    ForEach(facets) { facet in
+                    ForEach(graph.facets) { facet in
                         Button(facet.label) { selectFacet(facet.id) }
                     }
                 } label: {
-                    Text(facets.first { $0.id == selection.facetID }?.label ?? "").lineLimit(1)
+                    Text(graph.facets.first { $0.id == selection.facetID }?.label ?? "").lineLimit(1)
                 }.menuStyle(.borderlessButton).foregroundStyle(.tint)
-                    .help(facets.first { $0.id == selection.facetID }?.description ?? "")
+                    .help(graph.facets.first { $0.id == selection.facetID }?.description ?? "")
                 Spacer(minLength: 6)
                 Button { expanded.toggle() } label: {
                     Image(systemName: expanded ? "chevron.down" : "chevron.up").frame(width: 24, height: 24)
@@ -63,9 +63,9 @@ struct KnowledgeClassificationCanvas: View {
                             } else {
                                 Text(localization.text("graph.unclassified")).foregroundStyle(.secondary).padding(.top, 6)
                                 ForEach(section.papers) { paper in
-                                    Button(paper.title) { inspect(.paper(paper.id)) }
+                                    Button(graph.paperLabel(paper)) { inspect(.paper(paper.id)) }
                                         .lineLimit(2).multilineTextAlignment(.leading)
-                                        .buttonStyle(.plain).foregroundStyle(.tint).help(paper.title)
+                                        .buttonStyle(.plain).foregroundStyle(.tint).help(graph.paperLabel(paper))
                                 }
                             }
                         }

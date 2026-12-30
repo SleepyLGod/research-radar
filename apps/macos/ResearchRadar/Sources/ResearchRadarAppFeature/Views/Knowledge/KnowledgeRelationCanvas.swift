@@ -2,6 +2,7 @@ import ResearchRadarCore
 import SwiftUI
 
 struct KnowledgeRelationCanvas: View {
+    let graph: KnowledgeGraphV1
     let papers: [KnowledgePaperV1]
     let relations: [KnowledgeRelationV1]
     let sections: [KnowledgeClassificationLayout.Section]
@@ -118,13 +119,14 @@ struct KnowledgeRelationCanvas: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    Text(paper.graphTitle).font(.radar(small ? 12 : 13, bold: true))
-                        .lineLimit(layout.titleLines).truncationMode(.middle).multilineTextAlignment(.center)
+                    Text(graph.paperLabel(paper, compact: true)).font(.radar(small ? 12 : 13, bold: true))
+                        .lineLimit(layout.titleLines).minimumScaleFactor(0.9)
+                        .truncationMode(.middle).multilineTextAlignment(.center)
                         .background(Color(nsColor: .textBackgroundColor))
                         .frame(width: layout.nodeWidth).fixedSize()
                         .alignmentGuide(.bottom) { $0[.top] - (small ? 1 : 5) }
                 }
-        }.buttonStyle(.plain).help(paper.title).accessibilityLabel(paper.title)
+        }.buttonStyle(.plain).help(graph.paperLabel(paper)).accessibilityLabel(graph.paperLabel(paper))
             .accessibilityValue(badges.compactMap { $0.group?.label }.joined(separator: ", "))
             .onHover { hovering(.paper(paper.id), $0) }
     }
@@ -154,7 +156,7 @@ struct KnowledgeRelationCanvas: View {
         let bright = highlighted(link, keys: keys)
         let path = Path { p in p.move(to: link.a); p.addQuadCurve(to: link.b, control: link.control) }
         let label = label(link.edges)
-        let titles = edge.pair.compactMap { key in papers.first { $0.id == key }?.title }
+        let titles = edge.pair.compactMap { key in papers.first { $0.id == key } }.map { graph.paperLabel($0) }
         let action = { inspect(.relation(edge.id)) }
         return ZStack {
             path.stroke(bright ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(active == nil ? 0.24 : 0.09)),
