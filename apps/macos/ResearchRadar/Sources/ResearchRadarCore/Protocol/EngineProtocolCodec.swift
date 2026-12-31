@@ -307,8 +307,14 @@ public enum EngineProtocolCodec {
               Set(missing).count == missing.count, Set(missing).isSubset(of: Set(reports)),
               let papers = ledger["papers"] as? [[String: Any]] else { throw EngineProtocolError.invalidValue }
         var identities = Set<String>(), occurrences = Set<String>()
+        let primaryIDs = Set(papers.filter { $0["group_id"] == nil }.compactMap { $0["paper_id"] as? String })
         for paper in papers {
-            try requireExactKeys(paper, ["paper_id", "title", "occurrences"])
+            var fields: Set<String> = ["paper_id", "title", "occurrences"]
+            if let group = paper["group_id"] {
+                guard let id = group as? String, primaryIDs.contains(id) else { throw EngineProtocolError.invalidValue }
+                fields.insert("group_id")
+            }
+            try requireExactKeys(paper, fields)
             guard validDigest(paper["paper_id"]), let id = paper["paper_id"] as? String,
                   identities.insert(id).inserted, validLedgerTitle(paper["title"]),
                   let entries = paper["occurrences"] as? [[String: Any]], !entries.isEmpty else { throw EngineProtocolError.invalidValue }

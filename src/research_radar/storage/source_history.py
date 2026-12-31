@@ -118,19 +118,13 @@ def is_deep_read_eligible(source: SourceCandidate) -> bool:
     return status == "seen"
 
 
-def source_family_key(source: SourceCandidate) -> str | None:
-    """Return a stable source family key for history dedupe."""
-
-    return _primary_source_family_key(source)
-
-
 def source_family_keys(source: SourceCandidate) -> list[str]:
     """Reuse the resolved family when a candidate has passed through selection."""
     return _record_family_keys(source.metadata.get("source_history")) or _discovered_keys(source)
 
 
 def _discovered_keys(source: SourceCandidate) -> list[str]:
-    key = _primary_source_family_key(source)
+    key = source_family_key(source)
     if source.source_type != SourceType.PAPER or (key and key.startswith("openreview:")):
         return [key] if key else []
 
@@ -212,20 +206,23 @@ class SourceFamilies:
         return primary
 
 
-def _primary_source_family_key(source: SourceCandidate) -> str | None:
-    """Return the strongest single source-family key for compatibility."""
-
-    canonical_id = source.canonical_id or ""
+def paper_family_key(source: SourceCandidate) -> str | None:
+    """Use only a parsed paper identifier, never an arbitrary catalogue key or title."""
     if review_id := source_openreview_id(source):
         return f"openreview:{review_id}"
     arxiv_id = source_arxiv_id(source)
     if arxiv_id:
         return f"arxiv:{arxiv_family(arxiv_id)}"
-    doi = _doi(canonical_id) or _doi(source.url)
-    if doi:
-        return f"doi:{doi.casefold()}"
-    if canonical_id:
-        return canonical_id.casefold()
+    doi = _doi(source.canonical_id or "") or _doi(source.url)
+    return f"doi:{doi.casefold()}" if doi else None
+
+
+def source_family_key(source: SourceCandidate) -> str | None:
+    """Return a stable source family key for history dedupe."""
+    if key := paper_family_key(source):
+        return key
+    if source.canonical_id:
+        return source.canonical_id.casefold()
     github = _github_repo(source.url)
     if github:
         return f"github:{github}"

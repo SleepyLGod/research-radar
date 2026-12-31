@@ -378,6 +378,7 @@ def handle_run_daily(
     if payload.reports:
         ledger = build_paper_ledger(
             config.workspace_root, payload.topic_id, payload.reports,
+            group_sources=False,
             listed_versions=listed_versions,
             listed_titles=listed_titles,
             pdf_digests=pdf_digests if payload.deep_limit else None,

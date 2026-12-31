@@ -370,6 +370,21 @@ def test_daily_read_retains_pdf_identity_across_links(
     )
     assert read_paper_versions(ledger)
     assert digests == {hashlib.sha256(content).hexdigest()}
+    if identifier.startswith("ArXiv:"):
+        # A report-only copy still identifies its mirror without downloading either PDF.
+        other = tmp_path / "other"
+        other.mkdir()
+        (other / "article_draft.json").write_text(json.dumps({
+            "topic_id": "memory", "sections": [{"metadata": {
+                "kind": "references", "sources": [{"title": "Alternate title",
+                    "url": "https://arxiv.org/abs/2604.01707v2"}],
+            }}],
+        }))
+        merged = build_paper_ledger(tmp_path, "memory", [
+            LedgerReport("old", "2026-10-10", saved), LedgerReport("new", "2026-10-11", other),
+        ])
+        assert len({p.get("group_id", p["paper_id"]) for p in merged["papers"]}) == 1
+        assert read_paper_versions(merged) == read_paper_versions(ledger)
 
 
 @pytest.mark.parametrize("origin", ["import", "daily", "paper"])
