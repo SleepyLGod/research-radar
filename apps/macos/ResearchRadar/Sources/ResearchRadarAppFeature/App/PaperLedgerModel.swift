@@ -45,7 +45,7 @@ extension LedgerPaperV1 {
 }
 
 /// A work changes where we draw a node, never where we open a citation.
-struct KnowledgeWorks {
+struct KnowledgeWorks: Equatable {
     private var main: [String: String] = [:]
     var hasEditions: Bool { !main.isEmpty }
 
