@@ -9,7 +9,7 @@ struct KnowledgeRelationView: View {
     let localization: LocalizationStore
     let historyPaperIDs: Set<String>
     let openHistory: (KnowledgePaperV1) -> Void
-    let availableReferences: Set<String>
+    let canOpenEvidence: (KnowledgeReferenceV1) -> Bool
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
 
     private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
@@ -18,8 +18,7 @@ struct KnowledgeRelationView: View {
     @GestureState private var dragHeight: CGFloat = 0
 
     var body: some View {
-        let papers = model.visibleGraphPapers(for: topicID, works: works)
-        let relations = model.visibleRelations(for: topicID, works: works)
+        let (papers, relations) = model.visibleGraph(for: topicID, works: works)
         let sections = KnowledgeClassificationLayout.sections(groups: model.visibleGraphGroups(for: topicID), papers: papers, works: works)
         if papers.isEmpty {
             WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",
@@ -32,7 +31,7 @@ struct KnowledgeRelationView: View {
                 let detailBelow = narrow && selection.focus != nil
                 let detail = KnowledgePaperDetailView(graph: graph, works: works, selection: selection, papers: papers,
                     relations: relations, localization: localization, historyPaperIDs: historyPaperIDs,
-                    openHistory: openHistory, availableReferences: availableReferences, openEvidence: openEvidence,
+                    openHistory: openHistory, canOpenEvidence: canOpenEvidence, openEvidence: openEvidence,
                     inspect: { model.inspect($0, topicID: topicID, drillDown: true) },
                     back: { model.goBack(topicID: topicID) }, close: { model.inspect(nil, topicID: topicID) },
                     position: selection.detailPosition) {

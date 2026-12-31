@@ -8,7 +8,7 @@ struct KnowledgeGraphView: View {
     var works = KnowledgeWorks()
     let historyPaperIDs: Set<String>
     let openHistory: (KnowledgePaperV1) -> Void
-    var availableReferences: Set<String> = []
+    var canOpenEvidence: (KnowledgeReferenceV1) -> Bool = { _ in false }
     var openEvidence: ((KnowledgeReferenceV1) -> Void)? = nil
     private var graph: KnowledgeGraphV1? { model.graph(for: topicID) }
     private var selection: KnowledgeGraphSelection { model.graphSelection(for: topicID) }
@@ -18,7 +18,7 @@ struct KnowledgeGraphView: View {
             if selection.mode == .synthesis {
                 KnowledgeSynthesisView(graph: graph, works: works, summary: model.current(for: topicID),
                     isStudy: model.study(for: topicID) != nil, localization: localization,
-                    availableReferences: availableReferences, openEvidence: openEvidence,
+                    canOpenEvidence: canOpenEvidence, openEvidence: openEvidence,
                     position: selection.synthesisPosition) {
                         model.rememberSynthesis($0, topicID: topicID, snapshotID: graph.snapshotID)
                     }
@@ -26,7 +26,7 @@ struct KnowledgeGraphView: View {
             } else {
                 KnowledgeRelationView(topicID: topicID, model: model, graph: graph, works: works, localization: localization,
                     historyPaperIDs: historyPaperIDs, openHistory: openHistory,
-                    availableReferences: availableReferences, openEvidence: openEvidence)
+                    canOpenEvidence: canOpenEvidence, openEvidence: openEvidence)
                     .onChange(of: works, initial: true) {
                         model.reconcilePaperSelection(for: topicID, works: works)
                     }
