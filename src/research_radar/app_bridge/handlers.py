@@ -330,12 +330,15 @@ def handle_run_paper(
             ) for task in tasks
         }
     try:
+        helper = PDFHelperClient(pdf_helper_path) if pdf_helper_path else None
         run_dir = run_paper_application(
             config.workspace_root, config.research, payload.topic_id, url,
             routes=task_routes, language=language, app_report=True,
-            page_reader=app_table_reader(PDFHelperClient(pdf_helper_path),
-                                         allowed_root=config.workspace_root)
-            if pdf_helper_path else None,
+            page_reader=app_table_reader(helper, allowed_root=config.workspace_root)
+            if helper else None,
+            figure_extractor=app_figure_extractor(
+                helper, allowed_root=config.workspace_root, local_only=True,
+            ) if helper else None,
             model_cache=payload.model_cache,
             model_cache_limit_bytes=payload.model_cache_limit_bytes,
             progress_listener=_progress_listener(events),

@@ -183,7 +183,9 @@ def app_table_reader(client: PDFHelperClient, *, allowed_root: Path) -> PdfPageB
     return read
 
 
-def app_figure_extractor(client: PDFHelperClient, *, allowed_root: Path) -> FigureExtractor:
+def app_figure_extractor(
+    client: PDFHelperClient, *, allowed_root: Path, local_only: bool = False,
+) -> FigureExtractor:
     """Build an extractor that keeps policy in Python and mechanics in PDFKit."""
 
     from research_radar.analysis.figures import extract_paper_figures
@@ -194,6 +196,7 @@ def app_figure_extractor(client: PDFHelperClient, *, allowed_root: Path) -> Figu
                 artifact,
                 output_dir,
                 claims,
+                local_only=local_only,
                 pdf_page_bbox_reader=lambda path, page: client.page_bbox(
                     path, page, allowed_root=allowed_root
                 ),

@@ -26,11 +26,13 @@ from research_radar.storage.source_history import paper_family_key
 def build_paper_draft(
     topic_id: str, source: SourceCandidate, reading: Any, claims: list[Claim],
     *, language: str, gap_note: str,
+    figures_by_source_url: dict[str, list[dict[str, Any]]] | None = None,
 ) -> ArticleDraft:
     """Project only reviewed prose and the corresponding evidence into a local report."""
     verified = publishable_claims(claims)
     entry, = _deep_read_entries(
-        [reading], [source], verified, language=language, figures_by_source_url={},
+        [reading], [source], verified, language=language,
+        figures_by_source_url=figures_by_source_url or {},
         reviewed_prose_only=True,
     )
     if not entry["claims"] or not any(entry["reader_explanation"].values()):
@@ -45,6 +47,7 @@ def build_paper_draft(
             metadata={"kind": "deep_reads", "deep_reads": [entry]},
         )],
         metadata={"source_count": 1, "deep_read_count": 1, "draft_type": "paper",
+                  "figure_count": len(entry["figures"]),
                   "language": language, "partial": bool(gap_note)},
     )
 
@@ -131,15 +134,6 @@ def _build_long_form_daily_draft(
     reviewed_prose_only: bool,
 ) -> ArticleDraft:
     labels = _long_form_labels(language)
-    # Figure selection is not prose review. Keep the source asset and its original caption.
-    figures_by_source_url = {
-        url: [
-            {k: v for k, v in figure.items()
-             if k not in {"matched_claim", "explanation", "localized_caption"}}
-            for figure in unique_figures(figures)
-        ]
-        for url, figures in figures_by_source_url.items()
-    }
     deep_read_entries = _deep_read_entries(
         readings,
         deep_read_sources,
@@ -153,6 +147,7 @@ def _build_long_form_daily_draft(
         entry for entry in deep_read_entries if entry["claims"]
         and (not reviewed_prose_only or any(entry["reader_explanation"].values()))
     ]
+    figures = [f for entry in deep_read_entries for f in entry["figures"]]
     for entry in deep_read_entries:
         if entry["source"] and (digest := pdf_digests_by_url.get(entry["source"]["url"])):
             entry["pdf_sha256"] = digest
@@ -195,7 +190,7 @@ def _build_long_form_daily_draft(
             metadata={
                 "kind": "references",
                 "sources": source_entries,
-                "figures": [f for group in figures_by_source_url.values() for f in group],
+                "figures": figures,
             },
         ),
     ]
@@ -209,7 +204,7 @@ def _build_long_form_daily_draft(
         metadata={
             "source_count": len(sources),
             "deep_read_count": len(deep_read_entries),
-            "figure_count": sum(len(value) for value in figures_by_source_url.values()),
+            "figure_count": len(figures),
             "seen_source_count": len(seen_entries),
             "draft_type": "daily_long_form",
             "language": language,
@@ -432,7 +427,12 @@ def _deep_read_entries(
             "title": str(getattr(reading, "title", "") or getattr(source, "title", "")),
             "source": source_entry,
             "reader_explanation": reader_explanation,
-            "figures": figures_by_source_url.get(source.url, []) if source else [],
+            # The lexical ranking hint is not reviewed prose or a citation.
+            "figures": [
+                {k: v for k, v in figure.items()
+                 if k not in {"matched_claim", "explanation", "localized_caption", "asset_path"}}
+                for figure in unique_figures(figures_by_source_url.get(source.url, []))
+            ] if source else [],
             "claims": [public_claim_entry(claim, language=language) for claim in reading_claims],
             "explanation_audit": explanation_audit,
         }

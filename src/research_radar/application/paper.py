@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from research_radar.analysis.figures import PdfPageBboxReader
+from research_radar.analysis.figures import FigureExtractor, PdfPageBboxReader
 from research_radar.analysis.routing import TaskModelRoute
 from research_radar.config import AppConfig
 from research_radar.exceptions import ResearchRadarError
@@ -19,6 +19,7 @@ def run_paper_application(
     model_cache: bool = False, model_cache_limit_bytes: int | None = None,
     app_report: bool = False, progress_listener: ProgressListener | None = None,
     page_reader: PdfPageBboxReader | None = None,
+    figure_extractor: FigureExtractor | None = None,
 ) -> Path:
     """Apply the same route caches and single-paper workflow to both front ends."""
     active = {task: route.cached(root, task, model_cache_limit_bytes) if model_cache else route
@@ -36,5 +37,5 @@ def run_paper_application(
         localizer=writer.provider if writer else None,
         localization_model=writer.model if writer else None,
         language=language, app_report=app_report, progress_listener=progress_listener,
-        page_reader=page_reader,
+        page_reader=page_reader, figure_extractor=figure_extractor,
     )

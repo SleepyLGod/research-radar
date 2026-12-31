@@ -16,8 +16,8 @@ from research_radar.evidence.quotes import QuoteMatch
 from research_radar.evidence.tables import TABLE_CAPTION as _CAPTION
 from research_radar.models import Artifact
 
-_VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?\Z")
-_TABLE_EVIDENCE_VERSION = 11
+_VALUE = re.compile(r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?[%×]?\Z")
+_TABLE_EVIDENCE_VERSION = 12
 
 
 def _box(words: list[PdfTextWord]) -> list[float]:
@@ -65,7 +65,7 @@ def _text(words: list[PdfTextWord]) -> str:
 def _data(words: list[PdfTextWord]) -> tuple[list[PdfTextWord], list[PdfTextWord]] | None:
     # Recognize malformed numeric tokens too, without treating page labels (111:19) as cells.
     first = next((i for i, w in enumerate(words)
-                  if re.fullmatch(r"[+−-]?\d[\d.,eE+−%-]*", w.text)), None)
+                  if re.fullmatch(r"[+−-]?\d[\d.,eE+−%×-]*", w.text)), None)
     if first is None or first == 0:
         return None
     tail = words[first:]
@@ -355,7 +355,10 @@ def _bind_grid(
         # A stub heading can extend past every row name. Do not pull its
         # trailing words across the gutter into the first metric.
         labels[0] = _chunks(labels[0])[-1]
-        if all(label and abs(label[-1].x_max - values[c].x_max) < 0.05
+        # Glyph bounds can differ slightly between the header and data fonts.
+        # Require the values themselves to share the same printed right edge.
+        if all(label and abs(label[-1].x_max - edges[c + 1]) < 0.5
+               and abs(values[c].x_max - edges[c + 1]) < 0.05
                for c, label in enumerate(labels) for _, values in rows):
             spans.update({w: range(c, c + 1) for c, label in enumerate(labels) for w in label})
     for i in header_indices:

@@ -43,6 +43,27 @@ def test_right_aligned_table_keeps_wide_labels_in_their_own_columns(tmp_path: Pa
         (["Drift"], "202"), (["Other-opt"], "4"), (["Off-pool"], "32")]
 
 
+@pytest.mark.parametrize("defect", ["", "shift", "text", "joined"])
+def test_multiplier_columns_need_aligned_literal_rows(tmp_path: Path, defect: str) -> None:
+    words = [_word("Method", 30, 20), _word("Speed", 89.3, 20, 22),
+             _word("Cost", 118, 20, 28), _word("Red.", 139.3, 20, 14),
+             _word("F1", 184, 20, 16), _word("Table 1: Cost", 100, 80, 100)]
+    for y, name, value in [(40, "A", "1.00×"), (60, "B", "1.50×")]:
+        words.extend([_word(name, 30, y), _word(value, 90, y, 20),
+                      _word("4×2" if defect == "joined" else "4×",
+                            138 + (2 if defect == "shift" and name == "B" else 0), y),
+                      _word("0.8", 184, y)])
+    text = "Method Speed Cost Red. F1\nA 1.00× 4× 0.8\nB 1.50× 4× 0.8\nTable 1: Cost"
+    if defect == "text":
+        text = text.replace("1.50×", "1.05×")
+    grid, = _table(tmp_path, "", words, text).metadata["table_evidence"]
+    if defect:
+        assert grid["binding"] == "unresolved" and not grid["cells"]
+    else:
+        assert [(c["row_headers"], c["column_headers"], c["value"]) for c in grid["cells"][3:]] == [
+            (["B"], ["Speed"], "1.50×"), (["B"], ["Cost Red."], "4×"), (["B"], ["F1"], "0.8")]
+
+
 @pytest.mark.parametrize("shift", [0, 2])
 def test_multiword_metrics_need_unambiguous_column_edges(tmp_path: Path, shift: int) -> None:
     # A stub-only line separates the metrics from the first row of values.

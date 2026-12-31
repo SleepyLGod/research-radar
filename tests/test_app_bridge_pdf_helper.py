@@ -162,8 +162,9 @@ def test_pdf_helper_client_rejects_escape_and_malformed_response(tmp_path: Path)
 @pytest.mark.parametrize("failure", ["timeout", "nonzero", "invalid_json", "invalid_encoding"])
 @pytest.mark.parametrize("operation", ["page_text", "render_crop"])
 def test_optional_pdf_helper_failure_skips_figures_not_research(
-    tmp_path: Path, failure: str, operation: str,
+    tmp_path: Path, failure: str, operation: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from research_radar.analysis.figures import extract_reading_figures
     from research_radar.app_bridge.pdf_helper import app_figure_extractor
     from research_radar.models import (
         Artifact,
@@ -173,11 +174,12 @@ def test_optional_pdf_helper_failure_skips_figures_not_research(
         SourceCandidate,
         SourceType,
     )
-    from research_radar.pipeline.daily import _extract_deep_read_figures
 
     pdf = tmp_path / "paper.pdf"
     pdf.write_bytes(b"%PDF offline fixture")
-    source = SourceCandidate(title="MARS", url="https://example.com/offline-mars",
+    monkeypatch.setattr("research_radar.analysis.figures._download_arxiv_source",
+                        lambda *_: pytest.fail("a local paper must not fetch source archives"))
+    source = SourceCandidate(title="MARS", url="https://arxiv.org/abs/2401.12345",
                              source_type=SourceType.PAPER, source_name="offline")
     artifact = Artifact(source=source, artifact_path=str(pdf), content_type="application/pdf",
         text="[page 3]\nFigure 2: MARS architecture. MARS predicts API duration and "
@@ -209,9 +211,9 @@ def test_optional_pdf_helper_failure_skips_figures_not_research(
             },
         }), "")
 
-    figures, findings = _extract_deep_read_figures([artifact], [claim], tmp_path / "figures",
+    figures, findings = extract_reading_figures([artifact], [claim], tmp_path / "figures",
         figure_extractor=app_figure_extractor(PDFHelperClient(Path(sys.executable), runner=run),
-                                             allowed_root=tmp_path))
+                                             allowed_root=tmp_path, local_only=True))
     assert figures == {}
     assert len(findings) == 1
     assert findings[0].metadata["kind"] == "figure_extraction_skipped"

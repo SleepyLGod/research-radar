@@ -8,7 +8,11 @@ from urllib.parse import urlparse
 from research_radar.analysis.anchor_repair import AnchorRepairAttempt
 from research_radar.analysis.deep_reading import run_artifact_deep_reading
 from research_radar.analysis.fact_revision import revise_publication_facts
-from research_radar.analysis.figures import PdfPageBboxReader
+from research_radar.analysis.figures import (
+    FigureExtractor,
+    PdfPageBboxReader,
+    extract_reading_figures,
+)
 from research_radar.analysis.localization import (
     localization_failed,
     localization_status_from_attempts,
@@ -75,6 +79,7 @@ def run_paper(
     language: str | None = None,
     app_report: bool = False,
     page_reader: PdfPageBboxReader | None = None,
+    figure_extractor: FigureExtractor | None = None,
     progress_listener: ProgressListener | None = None,
 ) -> Path:
     """Run the single-paper pipeline and return the run directory."""
@@ -399,6 +404,12 @@ def run_paper(
     )
 
     progress.record("artifacts", "started")
+    figures = {}
+    if app_report and figure_extractor:
+        figures, figure_findings = extract_reading_figures(
+            [artifact], claims, run_dir / "figures", figure_extractor=figure_extractor,
+        )
+        findings.extend(figure_findings)
     write_json(run_dir / "manifest.json", manifest)
     write_jsonl(run_dir / "sources.jsonl", [source])
     write_jsonl(run_dir / "artifacts.jsonl", [artifact])
@@ -471,7 +482,7 @@ def run_paper(
                         "Partial reading. Unverified sections or results have been omitted.")
             draft = build_paper_draft(
                 topic_id, source, display_reading, display_claims,
-                language=report_language, gap_note=note,
+                language=report_language, gap_note=note, figures_by_source_url=figures,
             )
         except AnalysisError as exc:
             write_failed_run(run_dir, manifest, "artifacts", None, None, exc)
