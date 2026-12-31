@@ -4,6 +4,7 @@ import SwiftUI
 /// Differences stay out of the canvas; selecting one opens its existing ledger history.
 struct KnowledgeCoverageControl: View {
     let coverage: KnowledgeCoverageV1
+    let ledger: TopicPaperLedgerV1?
     let localization: LocalizationStore
     var openPaper: ((String) -> Void)?
     @State private var showingChanges = false
@@ -42,10 +43,9 @@ struct KnowledgeCoverageControl: View {
                                             Spacer(minLength: 0)
                                             Image(systemName: "chevron.right").font(.radar(11))
                                         }
-                                        HStack {
-                                            Text(localization.text(paper.status.localizationKey))
-                                            if let version = paper.version { Text(version) }
-                                        }.font(.radar(12)).foregroundStyle(.secondary)
+                                        Text(paper.label(localization.text(paper.status.localizationKey),
+                                                         among: coverage.papers, ledger: ledger))
+                                            .font(.radar(12)).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
                                 }.buttonStyle(.plain).disabled(openPaper == nil)
                                 Divider()

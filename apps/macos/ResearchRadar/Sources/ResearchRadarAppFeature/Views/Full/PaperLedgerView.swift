@@ -123,8 +123,13 @@ struct PaperLedgerView: View {
         }
     }
 
+    private var reportOrder: [UUID: Int] {
+        Dictionary(uniqueKeysWithValues: references.enumerated().map { ($1.reportID, $0) })
+    }
+
     private func knowledgeWorkspace(graph: KnowledgeGraphV1) -> some View {
         let selection = knowledge.graphSelection(for: topicID)
+        let works = KnowledgeWorks(papers: graph.papers, ledger: model.snapshot, reportOrder: reportOrder)
         return VStack(spacing: 0) {
             if selection.mode == .ledger {
                 if selection.synthesisReady {
@@ -137,8 +142,8 @@ struct PaperLedgerView: View {
                 }
                 paperList
             } else {
-                researchScope
-                KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization,
+                researchScope(works)
+                KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization, works: works,
                     historyPaperIDs: Set(model.snapshot?.papers.map(\.id) ?? []),
                     openHistory: { model.select($0.paperID) },
                     availableReferences: availableReferenceIDs(graph: graph), openEvidence: { reference in
@@ -148,8 +153,8 @@ struct PaperLedgerView: View {
         }
     }
 
-    private var researchScope: some View {
-        TopicKnowledgeView(store: store, model: knowledge, localization: localization,
+    private func researchScope(_ works: KnowledgeWorks = .init()) -> some View {
+        TopicKnowledgeView(store: store, model: knowledge, localization: localization, works: works,
             openPaper: { model.select($0) })
             .padding(.horizontal, 24).padding(.vertical, 9)
             .overlay(alignment: .bottom) { Divider() }
@@ -161,7 +166,7 @@ struct PaperLedgerView: View {
             // A saved study can predate the first whole-topic synthesis.
             if knowledge.graph(for: topicID) == nil,
                !knowledge.studies(for: topicID).isEmpty || store.selectedTopicOrganization != nil {
-                researchScope
+                researchScope()
             }
             ledgerFilters(count: papers.count).controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
             paperResults(papers)
@@ -211,18 +216,26 @@ struct PaperLedgerView: View {
                         model.setQuery(""); model.setFilter(.all)
                     })
             } else {
-                let order = Dictionary(uniqueKeysWithValues: references.enumerated().map { ($1.reportID, $0) })
-                List(papers) { paper in
-                    paperRow(paper, reading: paper.latestReading(reportOrder: order))
+                let order = reportOrder
+                let rows = papers.map { LedgerRow(paper: $0, reading: $0.latestReading(reportOrder: order)) }
+                let byTitle = Dictionary(grouping: rows, by: \.title)
+                List(rows) { row in
+                    paperRow(row, matchingVersions: byTitle[row.title, default: []].map { $0.source?.version })
                 }.listStyle(.inset)
             }
         }
     }
 
-    private func paperRow(_ paper: LedgerPaperV1, reading: PaperOccurrenceV1?) -> some View {
+    private func paperRow(_ row: LedgerRow, matchingVersions: [String?]) -> some View {
+        let paper = row.paper, reading = row.reading
         let history = localization.text("ledger.history")
-        let title = reading?.title ?? paper.title
+        let title = row.title
         let status = localization.text(reading == nil ? "ledger.source_only" : "ledger.reading")
+        let editions = paper.occurrences.filter { $0.paperIndex != nil }
+        let hosts = Set(editions.compactMap { ReportContents.safeURL($0.sourceURL)?.host })
+        let detail = paperLabelText(status, version: row.source?.version,
+                                    matchingVersions: hosts.count > 1 ? editions.map(\.version) : matchingVersions,
+                                    includeVersion: reading != nil, sourceURL: row.source?.sourceURL)
         return HStack(spacing: 12) {
             Button {
                 if let reading { open(reading, false, true) }
@@ -232,8 +245,7 @@ struct PaperLedgerView: View {
                     Text(title).font(.radar(15, bold: true))
                         .foregroundStyle(.primary).lineLimit(3).help(title)
                     HStack {
-                        Label([status, reading?.version].compactMap { $0 }.joined(separator: " · "),
-                              systemImage: reading == nil ? "link" : "doc.text.magnifyingglass")
+                        Label(detail, systemImage: reading == nil ? "link" : "doc.text.magnifyingglass")
                         Spacer(minLength: 8)
                         Text([paper.firstIncluded, paper.lastIncluded].compactMap { $0 }
                             .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined(separator: " – "))
@@ -253,31 +265,34 @@ struct PaperLedgerView: View {
     }
 
     private func paperHistory(_ paper: LedgerPaperV1) -> some View {
-        VStack(spacing: 0) {
+        let main = paper.latestReading(reportOrder: reportOrder)
+        return VStack(spacing: 0) {
             HStack {
                 Button { model.select(nil) } label: { Label(localization.text("ledger.back"), systemImage: "chevron.left") }
                 Spacer()
             }.padding(.horizontal, 20).padding(.vertical, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(paper.title).font(.radar(20, bold: true)).textSelection(.enabled)
+                    Text(main?.title ?? paper.title).font(.radar(20, bold: true)).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    ForEach(paper.occurrences) { occurrence in
+                    ForEach(paper.occurrences.sorted { $0.paperIndex != nil && $1.paperIndex == nil }) { occurrence in
                         VStack(alignment: .leading, spacing: 12) {
                             Divider()
                             HStack {
                                 Text(occurrence.reportDate).monospacedDigit()
-                                Text(occurrence.version ?? localization.text("ledger.version_unknown"))
+                                if let host = ReportContents.safeURL(occurrence.sourceURL)?.host { Text(host).lineLimit(1) }
+                                if let version = occurrence.version { Text(version) }
                                 Spacer()
                                 Text(localization.text(occurrence.paperIndex == nil ? "ledger.source_only" : "ledger.reading"))
                             }.font(.radar(12)).foregroundStyle(.secondary)
-                            if occurrence.paperIndex != nil, let topicID = store.selectedTopic?.id {
-                                let status = knowledge.paperCoverage(topicID: topicID, paperID: paper.id, version: occurrence.version)?.status
+                            if occurrence.paperIndex != nil, let topicID = store.selectedTopic?.id,
+                               let paperID = model.paperID(for: occurrence) {
+                                let status = knowledge.paperCoverage(topicID: topicID, paperID: paperID, version: occurrence.version)?.status
                                 Label(localization.text(status?.localizationKey ?? "knowledge.coverage.unknown"),
                                     systemImage: status == .included ? "checkmark.circle" : "circle.dotted")
                                     .font(.radar(12)).foregroundStyle(.secondary)
                             }
-                            if occurrence.title != paper.title { Text(occurrence.title).font(.radar(14)) }
+                            if occurrence.title != (main?.title ?? paper.title) { Text(occurrence.title).font(.radar(14)) }
                             HStack(spacing: 16) {
                                 Button(localization.text("ledger.report")) { open(occurrence, false, false) }
                                 if occurrence.paperIndex != nil {

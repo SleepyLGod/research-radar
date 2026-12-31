@@ -3,6 +3,7 @@ import SwiftUI
 
 struct KnowledgeRelationCanvas: View {
     let graph: KnowledgeGraphV1
+    let works: KnowledgeWorks
     let papers: [KnowledgePaperV1]
     let relations: [KnowledgeRelationV1]
     let sections: [KnowledgeClassificationLayout.Section]
@@ -68,7 +69,8 @@ struct KnowledgeRelationCanvas: View {
     private var controls: some View {
         HStack(spacing: 8) {
             Text(relations.isEmpty ? localization.text("graph.no_relations") :
-                String(format: localization.text("graph.relation_counts"), papers.count, relations.count))
+                String(format: localization.text(works.hasEditions ? "graph.work_counts" : "graph.relation_counts"),
+                       papers.count, relations.count))
             Spacer()
             ForEach([KnowledgeBasisV1.sourceStatement, .synthesis], id: \.self) { basis in
                 if relations.contains(where: { $0.basis == basis }) {
@@ -119,14 +121,14 @@ struct KnowledgeRelationCanvas: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    Text(graph.paperLabel(paper, compact: true)).font(.radar(small ? 12 : 13, bold: true))
+                    Text(graph.paperLabel(paper, compact: true, works: works)).font(.radar(small ? 12 : 13, bold: true))
                         .lineLimit(layout.titleLines).minimumScaleFactor(0.9)
                         .truncationMode(.middle).multilineTextAlignment(.center)
                         .background(Color(nsColor: .textBackgroundColor))
                         .frame(width: layout.nodeWidth).fixedSize()
                         .alignmentGuide(.bottom) { $0[.top] - (small ? 1 : 5) }
                 }
-        }.buttonStyle(.plain).help(graph.paperLabel(paper)).accessibilityLabel(graph.paperLabel(paper))
+        }.buttonStyle(.plain).help(graph.paperLabel(paper, works: works)).accessibilityLabel(graph.paperLabel(paper, works: works))
             .accessibilityValue(badges.compactMap { $0.group?.label }.joined(separator: ", "))
             .onHover { hovering(.paper(paper.id), $0) }
     }
@@ -156,7 +158,7 @@ struct KnowledgeRelationCanvas: View {
         let bright = highlighted(link, keys: keys)
         let path = Path { p in p.move(to: link.a); p.addQuadCurve(to: link.b, control: link.control) }
         let label = label(link.edges)
-        let titles = edge.pair.compactMap { key in papers.first { $0.id == key } }.map { graph.paperLabel($0) }
+        let titles = edge.pair.compactMap { key in papers.first { $0.id == key } }.map { graph.paperLabel($0, works: works) }
         let action = { inspect(.relation(edge.id)) }
         return ZStack {
             path.stroke(bright ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(active == nil ? 0.24 : 0.09)),

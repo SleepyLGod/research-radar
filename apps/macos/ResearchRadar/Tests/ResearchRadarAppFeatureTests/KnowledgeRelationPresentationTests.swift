@@ -7,6 +7,58 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct KnowledgeRelationPresentationTests {
+    @Test func sameReportEditionsUseReadingOrderInLibraryAndGraph() async throws {
+        let graph = try #require(semanticFixture().graph)
+        let report = UUID(), first = graph.papers[0]
+        let rows = graph.papers.enumerated().map { index, paper in
+            let item = PaperOccurrenceV1(occurrenceID: paper.id, reportID: report,
+                reportDate: "2026-10-26", version: paper.version, sourceURL: "https://example.org/\(index)",
+                title: paper.title, paperIndex: index)
+            return LedgerPaperV1(paperID: paper.paperID, title: paper.title,
+                occurrences: [item], groupID: index == 0 ? nil : first.paperID)
+        }
+        let snapshot = TopicPaperLedgerV1(topicID: "memory", reportIDs: [report], papers: rows.reversed())
+        let model = PaperLedgerModel()
+        await model.load(topicID: "memory", reports: []) { _, _ in snapshot }
+        let works = KnowledgeWorks(papers: graph.papers.reversed(), ledger: snapshot, reportOrder: [report: 0])
+        #expect(model.papers.first?.latestReading(reportOrder: [report: 0])?.paperIndex == 0)
+        #expect(works.representatives(graph.papers) == [first])
+    }
+
+    @Test func workProjectionKeepsVersionEvidenceAndHistoricalMatches() async throws {
+        let value = try semanticFixture(), graph = try #require(value.graph)
+        let model = TopicKnowledgeModel(), ledger = PaperLedgerModel()
+        model.accept(value)
+        let a = graph.papers[0], b = graph.papers[1]
+        let rows = try graph.papers.enumerated().map { index, paper in
+            let ref = try #require(graph.references.first { $0.paperKey == paper.id })
+            let item = PaperOccurrenceV1(occurrenceID: paper.id, reportID: ref.reportID,
+                reportDate: ref.reportDate, version: paper.version, sourceURL: ref.evidence[0].sourceURL,
+                title: paper.title, paperIndex: index)
+            return LedgerPaperV1(paperID: paper.paperID, title: paper.title,
+                                 occurrences: [item], groupID: index == 0 ? b.paperID : nil)
+        }
+        let reports = rows.flatMap { $0.occurrences.map(\.reportID) }
+        let snapshot = TopicPaperLedgerV1(topicID: value.topicID, reportIDs: reports, papers: rows)
+        await ledger.load(topicID: value.topicID, reports: []) { _, _ in snapshot }
+        let works = KnowledgeWorks(papers: graph.papers, ledger: snapshot, reportOrder: [reports[0]: 0])
+        #expect(ledger.papers.count == 1)
+        #expect(works.representatives(graph.papers) == [a])
+        #expect(works.versions(of: a.id, in: graph) == [a, b])
+        #expect(model.visibleRelations(for: value.topicID, works: works).isEmpty)
+        #expect(graph.relations.count == 1)
+        model.toggleKeyword("conflict", topicID: value.topicID)
+        #expect(model.visibleGraphPapers(for: value.topicID, works: works) == [a])
+        let sections = KnowledgeClassificationLayout.sections(groups: graph.groups, papers: [a], works: works)
+        #expect(sections.count == graph.groups.count && sections.allSatisfy { $0.papers == [a] })
+        let ref = try #require(graph.references.first { $0.paperKey == b.id })
+        #expect(ledger.evidenceTarget(reference: ref, graph: graph)?.occurrence == rows[1].occurrences.first)
+        let old = KnowledgeWorks(papers: [b], ledger: snapshot, reportOrder: [reports[0]: 0])
+        #expect(old.representatives([b]) == [b])
+        let edge = graph.relations[0].connecting(b.id, "independent")
+        #expect(works.connections([edge]) == [edge.connecting(a.id, "independent")])
+    }
+
     @Test func matchingPaperNamesUseTheirOwnVersionOrSource() throws {
         let graph = try #require(semanticFixture().graph)
         #expect(graph.paperLabel(graph.papers[1], compact: true) == "Offline paper B")
@@ -18,6 +70,16 @@ import Testing
             try JSONDecoder().decode(KnowledgeGraphV1.self, from: JSONSerialization.data(withJSONObject: data))
         }
         let versions = try decode()
+        #expect(KnowledgeWorks(papers: versions.papers).representatives(versions.papers).count == 2)
+        var revisions = papers
+        revisions[1]["paper_id"] = versions.papers[0].paperID
+        data["papers"] = revisions
+        let editions = try decode()
+        let works = KnowledgeWorks(papers: editions.papers)
+        #expect(works.representatives(editions.papers).count == 1)
+        #expect(editions.paperLabel(editions.papers[0], compact: true, works: works) == "Filter")
+        #expect(editions.paperLabel(editions.papers[1], compact: true) == "Filter · v1")
+        #expect(works.versions(of: editions.papers[0].id, in: editions) == editions.papers)
         #expect(versions.papers.map { versions.paperLabel($0, compact: true) } == ["Filter · v2", "Filter · v1"])
 
         for index in papers.indices { papers[index]["version"] = nil }

@@ -69,8 +69,9 @@ struct FocusedStudyView: View {
                         Toggle(isOn: Binding(get: { selected.contains(paper.id) }, set: { on in
                             if on { selected.insert(paper.id) } else { selected.remove(paper.id) }
                         })) {
-                            StudyMaterialLabel(title: [paper.title, paper.version].compactMap { $0 }.joined(separator: " · "),
-                                               limitations: paper.limitations, localization: localization)
+                            StudyMaterialLabel(
+                                title: paper.label(paper.title, among: papers, ledger: store.paperLedger.snapshot),
+                                limitations: paper.limitations, localization: localization)
                         }.toggleStyle(.checkbox)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)

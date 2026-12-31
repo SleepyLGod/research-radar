@@ -14,17 +14,14 @@ extension KnowledgePaperV1 {
 }
 
 extension KnowledgeGraphV1 {
-    func paperLabel(_ paper: KnowledgePaperV1, compact: Bool = false, includeVersion: Bool = false) -> String {
+    func paperLabel(_ paper: KnowledgePaperV1, compact: Bool = false, includeVersion: Bool = false,
+                    works: KnowledgeWorks = .init()) -> String {
         let title = compact ? paper.graphTitle : paper.title
         let short = paper.graphTitle
-        let others = papers.filter { $0.id != paper.id && $0.graphTitle == short }
-        let version = includeVersion || !others.isEmpty ? paper.version : nil
-        var host: String?
-        if others.contains(where: { $0.version == paper.version }) {
-            let source = references.first { $0.paperKey == paper.id }?.evidence.first?.sourceURL
-            host = ReportContents.safeURL(source)?.host
-        }
-        return [title, version, host].compactMap { $0 }.joined(separator: " · ")
+        let versions = papers.filter { works.key($0.id) == $0.id && $0.graphTitle == short }.map(\.version)
+        return paperLabelText(title, version: paper.version, matchingVersions: versions,
+            includeVersion: includeVersion,
+            sourceURL: references.first { $0.paperKey == paper.id }?.evidence.first?.sourceURL)
     }
 }
 
