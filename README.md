@@ -17,10 +17,11 @@ ResearchRadar runs on macOS, with a CLI for scripted research.
 rejected the App. macOS may prevent it from opening. [Verification limits](docs/releases/v1.0.5.md#verification-limits).
 Quit older copies and back up your App and workspace before upgrading.
 
-**[v1.0.5 · build 14](docs/releases/v1.0.5.md)**
-New syntheses and focused studies use verified facts without sending a second
-copy of the original excerpts. Expand the evidence to check a claim in context.
-Daily reports distinguish previously listed sources from papers read in depth.
+**[v1.0.6 · build 15](docs/releases/v1.0.6.md) · Frozen, not yet released**
+The library and graph group confirmed editions of the same work. Open an
+earlier reading from the history, or follow a citation to the exact version
+it came from. A judgment with an empty citation list no longer discards
+other properly cited judgments in a new topic synthesis.
 
 ## Inside the reader
 

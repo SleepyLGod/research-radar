@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### Unreleased
+### [v1.0.6 · build 15](releases/v1.0.6.md) · Frozen, not yet released · [PR #23](https://github.com/SleepyLGod/research-radar/pull/23)
 
 - [Topic synthesis](macos-app.md#organize-saved-papers): omit an otherwise valid
   judgment with an empty citation list only if another cited judgment survives.
@@ -30,8 +30,13 @@ describe their own revisions, not today's backlog.
   resolved to the original report, version, claim and evidence. Without the
   supporting reading inputs, the snapshot still displayed 22 separate works.
   Checked both editions' evidence jumps and return navigation in the App.
-- Next: review the branch before deciding on a release. The published build
-  below does not include these changes.
+- **Build 15:** 2,944 Python tests and 464 Swift tests passed, including
+  the separately enabled cases. The isolated native App ran a scheduled brief
+  with the offline test engine and preserved its report index across restart.
+  The read-only DMG matched staging. Production preflight and both tokenizers
+  passed. Local signatures match v1.0.5. Gatekeeper rejected the unnotarized App.
+  See [verification limits](releases/v1.0.6.md#verification-limits).
+- The public download remains v1.0.5 until release and download verification.
 
 ### [v1.0.5 · build 14](releases/v1.0.5.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5) · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
 
