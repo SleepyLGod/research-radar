@@ -45,7 +45,7 @@ import Testing
         #expect(ledger.papers.count == 1)
         #expect(works.representatives(graph.papers) == [a])
         #expect(works.versions(of: a.id, in: graph) == [a, b])
-        #expect(model.visibleRelations(for: value.topicID, works: works).isEmpty)
+        #expect(model.visibleGraph(for: value.topicID, works: works).relations.isEmpty)
         #expect(graph.relations.count == 1)
         model.toggleKeyword("conflict", topicID: value.topicID)
         #expect(model.visibleGraphPapers(for: value.topicID, works: works) == [a])
@@ -167,21 +167,24 @@ import Testing
         let model = TopicKnowledgeModel(), value = try semanticFixture()
         model.accept(value)
         model.toggleRelationKind(.sharedProblem, topicID: "memory")
-        #expect(model.visibleRelations(for: "memory").isEmpty)
-        #expect(model.visibleGraphPapers(for: "memory").count == 2)
+        let isolated = model.visibleGraph(for: "memory")
+        #expect(isolated.relations.isEmpty)
+        #expect(isolated.papers.count == 2)
         model.toggleRelationKind(.sharedProblem, topicID: "memory")
-        #expect(model.visibleRelations(for: "memory").count == 1)
+        #expect(model.visibleGraph(for: "memory").relations.count == 1)
         let group = try #require(value.graph?.groups[1])
         model.inspect(.group(group.id), topicID: "memory")
         model.inspect(.paper(group.members[0].paperKey), topicID: "memory", drillDown: true)
         model.selectFacet(group.facetID, topicID: "memory")
         model.goBack(topicID: "memory")
         #expect(model.graphSelection(for: "memory").focus == .group(group.id))
-        #expect(model.visibleGraphPapers(for: "memory").count == 2)
-        #expect(model.visibleRelations(for: "memory").count == 1)
+        let all = model.visibleGraph(for: "memory")
+        #expect(all.papers.count == 2)
+        #expect(all.relations.count == 1)
         model.setGraphQuery("paper B", topicID: "memory")
-        #expect(model.visibleRelations(for: "memory").isEmpty)
-        #expect(model.visibleGraphPapers(for: "memory").count == 1)
+        let filtered = model.visibleGraph(for: "memory")
+        #expect(filtered.relations.isEmpty)
+        #expect(filtered.papers.count == 1)
     }
 
     @Test func nativeLayoutComesFromPaperIDsAndViewportNotDemoCoordinates() throws {
@@ -293,9 +296,11 @@ import Testing
             for dark in [false, true] {
                 model.inspect(nil, topicID: value.topicID)
                 let localization = LocalizationStore(preference: language)
+                var checkedReferences = Set<String>()
                 let host = NSHostingView(rootView: KnowledgeGraphView(topicID: value.topicID, model: model,
                     localization: localization, historyPaperIDs: [], openHistory: { _ in },
-                    availableReferences: Set(graph.references.map(\.id)), openEvidence: { openedReferences.append($0.id) }))
+                    canOpenEvidence: { checkedReferences.insert($0.id); return true },
+                    openEvidence: { openedReferences.append($0.id) }))
                 host.sizingOptions = []
                 let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 720, height: 540),
                     styleMask: [.titled], backing: .buffered, defer: false)
@@ -303,6 +308,7 @@ import Testing
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); window.orderBack(nil)
                 defer { window.orderOut(nil); window.close() }
                 await Task.yield(); try await Task.sleep(for: .milliseconds(120)); host.layoutSubtreeIfNeeded()
+                #expect(checkedReferences.isEmpty)
                 if let root = environment["RESEARCH_RADAR_RELATION_QA_OUTPUT"] {
                     try captureRelationView(host, to: URL(fileURLWithPath: root).appending(path: "graph-\(language.rawValue)-\(dark ? "dark" : "light").png"))
                 }
@@ -350,6 +356,7 @@ import Testing
                 }
                 if !disclosures.isEmpty {
                     try await Task.sleep(for: .milliseconds(250))
+                    #expect(checkedReferences == Set(selected.refIDs))
                     let expanded = relationAccessibility(host).flatMap {
                         [$0.accessibilityLabel(), $0.accessibilityTitle(), $0.accessibilityValue() as? String].compactMap { $0 }
                     }.joined(separator: "\n")

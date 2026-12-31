@@ -146,7 +146,8 @@ struct PaperLedgerView: View {
                 KnowledgeGraphView(topicID: topicID, model: knowledge, localization: localization, works: works,
                     historyPaperIDs: Set(model.snapshot?.papers.map(\.id) ?? []),
                     openHistory: { model.select($0.paperID) },
-                    availableReferences: availableReferenceIDs(graph: graph), openEvidence: { reference in
+                    canOpenEvidence: { openEvidence != nil && model.evidenceTarget(reference: $0, graph: graph) != nil },
+                    openEvidence: { reference in
                         if let target = model.evidenceTarget(reference: reference, graph: graph) { openEvidence?(target) }
                     })
             }
@@ -171,11 +172,6 @@ struct PaperLedgerView: View {
             ledgerFilters(count: papers.count).controlSize(.small).padding(.horizontal, 24).padding(.vertical, 12)
             paperResults(papers)
         }
-    }
-
-    private func availableReferenceIDs(graph: KnowledgeGraphV1) -> Set<String> {
-        guard openEvidence != nil else { return [] }
-        return Set(graph.references.filter { model.evidenceTarget(reference: $0, graph: graph) != nil }.map(\.id))
     }
 
     private func ledgerFilters(count: Int) -> some View {

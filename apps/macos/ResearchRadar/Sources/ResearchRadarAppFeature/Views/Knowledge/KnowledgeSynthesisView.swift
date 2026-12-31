@@ -49,7 +49,7 @@ struct KnowledgeSynthesisView: View {
     let summary: KnowledgeSummaryV1?
     let isStudy: Bool
     let localization: LocalizationStore
-    let availableReferences: Set<String>
+    let canOpenEvidence: (KnowledgeReferenceV1) -> Bool
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
     @State var position: KnowledgeReadingPosition
     let remember: (KnowledgeReadingPosition) -> Void
@@ -248,6 +248,6 @@ struct KnowledgeSynthesisView: View {
 
     private func paperReferences(_ refs: [KnowledgeReferenceV1], key: String) -> some View {
         KnowledgeReferencesView(references: refs, localization: localization,
-            position: $position, key: key, availableReferences: availableReferences, openEvidence: openEvidence)
+            position: $position, key: key, canOpenEvidence: canOpenEvidence, openEvidence: openEvidence)
     }
 }

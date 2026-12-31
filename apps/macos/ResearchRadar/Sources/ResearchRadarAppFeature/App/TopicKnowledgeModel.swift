@@ -135,12 +135,15 @@ import ResearchRadarCore
             selections[topicID, default: .init()].relationKinds.remove(kind)
         }
     }
-    func visibleRelations(for topicID: String, works: KnowledgeWorks = .init()) -> [KnowledgeRelationV1] {
-        let ids = Set(visibleGraphPapers(for: topicID, works: works).map(\.id))
+    func visibleGraph(for topicID: String, works: KnowledgeWorks = .init())
+        -> (papers: [KnowledgePaperV1], relations: [KnowledgeRelationV1]) {
+        let papers = visibleGraphPapers(for: topicID, works: works)
+        let ids = Set(papers.map(\.id))
         let kinds = graphSelection(for: topicID).relationKinds
-        return works.connections(graph(for: topicID)?.relations ?? []).filter {
+        let relations = works.connections(graph(for: topicID)?.relations ?? []).filter {
             kinds.contains($0.kind) && ids.contains($0.source) && ids.contains($0.target)
         }
+        return (papers, relations)
     }
     func clearGraphFilters(topicID: String) {
         setGraphQuery("", topicID: topicID)

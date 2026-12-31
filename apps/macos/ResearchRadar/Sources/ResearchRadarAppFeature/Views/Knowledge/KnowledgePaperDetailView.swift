@@ -10,7 +10,7 @@ struct KnowledgePaperDetailView: View {
     let localization: LocalizationStore
     let historyPaperIDs: Set<String>
     let openHistory: (KnowledgePaperV1) -> Void
-    let availableReferences: Set<String>
+    let canOpenEvidence: (KnowledgeReferenceV1) -> Bool
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
     let inspect: (KnowledgeGraphSelection.Focus) -> Void
     let back: () -> Void
@@ -63,7 +63,7 @@ struct KnowledgePaperDetailView: View {
     private func evidence(_ refs: [KnowledgeReferenceV1], key: String, label: String? = nil) -> some View {
         DisclosureGroup(isExpanded: $position[key]) {
             KnowledgeReferencesView(references: refs, localization: localization,
-                position: $position, key: key, availableReferences: availableReferences, openEvidence: openEvidence)
+                position: $position, key: key, canOpenEvidence: canOpenEvidence, openEvidence: openEvidence)
                 .padding(.top, 8)
         } label: {
             Text(label ?? localization.text("graph.evidence")).font(.radar(13))
@@ -277,7 +277,7 @@ struct KnowledgeReferencesView: View {
     let localization: LocalizationStore
     @Binding var position: KnowledgeReadingPosition
     let key: String
-    let availableReferences: Set<String>
+    let canOpenEvidence: (KnowledgeReferenceV1) -> Bool
     let openEvidence: ((KnowledgeReferenceV1) -> Void)?
 
     var body: some View {
@@ -296,10 +296,11 @@ struct KnowledgeReferencesView: View {
                                 .accessibilityIdentifier("knowledge.excerpt")
                         }
                         if let openEvidence {
+                            let available = canOpenEvidence(reference)
                             Button { openEvidence(reference) } label: {
                                 Label(localization.text("graph.open_report_evidence"), systemImage: "doc.text.magnifyingglass")
-                            }.disabled(!availableReferences.contains(reference.id))
-                                .help(localization.text(availableReferences.contains(reference.id)
+                            }.disabled(!available)
+                                .help(localization.text(available
                                     ? "graph.open_report_evidence" : "graph.history_unavailable"))
                         }
                     }.font(.radar(12)).buttonStyle(.borderless)
