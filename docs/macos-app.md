@@ -262,6 +262,16 @@ when space permits, or in a sheet in a narrow window. Close it to continue readi
 Older reports without paragraph links still have the **Evidence** view.
 See the [reader in action](../README.md#inside-the-reader).
 
+**Unreleased:** Following a reference from the synthesis or graph focuses the
+cited claim. If no paragraph links to it, the reader opens it in the evidence
+list. **Evidence** still shows the full list. A repeated table appears once per
+section; the other paragraphs keep their citations.
+
+Open a saved figure to zoom, drag or fit it to the window. Press Esc to return.
+Daily and individual readings can include paper figures. When the original PDF
+and preview match the saved location record, the reader renders a sharper image
+locally. Otherwise it keeps the preview, including in older reports.
+
 ### Papers Across Reports
 
 Native views and paper readings use bundled
@@ -274,6 +284,10 @@ Open **Papers** in the full workspace. Select a topic, search its saved papers, 
 **Source only**. In **Library**, select a paper to open its most recent saved reading. The clock
 opens its inclusion dates and versions. Source-only papers open that history directly, as in
 the v0.6 ledger. Each occurrence links back to its original report.
+
+**Unreleased:** Each reading keeps its own row. Repeated source-only listings
+with the same URL and version share a date range. Use the report menu on that
+row to open any of the original reports.
 
 Dates mean inclusion in a saved report, not publication or the first search result. A reading of
 v1 does not mark a source-only v2 as read. Missing version information remains unknown.

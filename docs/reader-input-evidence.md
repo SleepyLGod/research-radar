@@ -218,6 +218,26 @@ An independently supported measurement can survive a missing peer comparison
 only with its own exact, confirmed table evidence. A setup or mixed-role fact
 cannot use this exception. Incomplete comparisons stay out of the report.
 
+### Tables and original figures
+
+**Unreleased:** Positioned tables recognize values ending in ×. Small differences
+in header glyph widths are allowed only when the cells themselves align. Shorter
+row labels in older excerpts are for display only: the reader does not reconstruct
+missing cells. Highlighting an identifier in a quote does not create a new evidence
+binding.
+
+Daily and individual readings share optional figure extraction. When no usable
+source figure is available, the extractor can use a located region of the acquired
+PDF. An uncertain region is skipped. An illustration cannot establish a claim.
+
+The local crop record stores the page, optional bounds and hashes of the PDF and
+preview outside the publication draft. The reader checks the source and both
+files before asking the PDF helper to render an image up to 3,200 pixels on the
+long edge. This is a raster rendering, not unlimited vector zoom. Missing or
+changed originals leave the preview usable. For historical reports, a separate
+figure index is tied to the draft hash, claims path and source. It adds no
+paragraph citations and does not rewrite the report or review receipts.
+
 ### Reusing verified facts
 
 New topic syntheses and focused studies match public facts to explicit supported
