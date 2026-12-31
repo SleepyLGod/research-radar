@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
+import logging
 import re
 import shutil
 import subprocess
 import tarfile
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from zlib import error as ZlibError
 
@@ -18,7 +20,6 @@ from PIL import Image, UnidentifiedImageError
 
 from research_radar.discovery.dedupe import (
     arxiv_reference_id,
-    canonicalize_url,
     openreview_id,
     source_arxiv_id,
     source_openreview_id,
@@ -26,8 +27,9 @@ from research_radar.discovery.dedupe import (
 from research_radar.evidence.policy import publishable_claims
 from research_radar.exceptions import IngestionError
 from research_radar.ingestion.download import MAX_BYTES, download_public, read_limited
-from research_radar.models import Artifact, Claim, SourceCandidate
-from research_radar.storage.files import ensure_dir
+from research_radar.ingestion.pdf import pdf_digest
+from research_radar.models import Artifact, Claim, ReviewFinding, SourceCandidate
+from research_radar.storage.files import ensure_dir, write_json
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".pdf", ".eps"}
 RASTER_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
@@ -157,51 +159,96 @@ PdfCropRenderer = Callable[[Path, int, PdfCropBox, Path], bool]
 FigureExtractor = Callable[[Artifact, Path, list[Claim]], list[PaperFigure]]
 
 
+def extract_reading_figures(
+    deep_artifacts: list[Artifact],
+    claims: list[Claim],
+    figure_dir: Path,
+    *,
+    figure_extractor: FigureExtractor | None = None,
+) -> tuple[dict[str, list[dict[str, object]]], list[ReviewFinding]]:
+    """Collect optional source figures without changing the reviewed claims."""
+    figures_by_source_url: dict[str, list[dict[str, object]]] = {}
+    findings: list[ReviewFinding] = []
+    for artifact in deep_artifacts:
+        if not artifact.artifact_path:
+            continue
+        try:
+            figures = (figure_extractor or extract_paper_figures)(artifact, figure_dir, claims)
+        except FigureExtractionError as exc:
+            findings.append(
+                ReviewFinding(
+                    severity="info",
+                    message=f"Figure extraction skipped: {exc}",
+                    claim_text=artifact.source.title,
+                    metadata={
+                        "kind": "figure_extraction_skipped",
+                        "source_url": artifact.source.url,
+                    },
+                )
+            )
+            continue
+        if figures:
+            figures_by_source_url[artifact.source.url] = [
+                figure.to_dict() for figure in figures
+            ]
+    return figures_by_source_url, findings
+
+
 def extract_paper_figures(
     artifact: Artifact,
     output_dir: Path,
     claims: list[Claim],
     *,
     max_figures: int = 3,
+    local_only: bool = False,
     pdf_page_bbox_reader: PdfPageBboxReader | None = None,
     pdf_crop_renderer: PdfCropRenderer | None = None,
 ) -> list[PaperFigure]:
-    """Download arXiv source and extract selected figure assets."""
+    """Use the acquired PDF directly when remote source lookup is not requested."""
 
-    arxiv_id = source_arxiv_id(artifact.source)
-    if not arxiv_id:
-        figure_root = output_dir / _safe_name(
-            artifact.source.canonical_id or artifact.source.title
-        )
-        return extract_pdf_cropped_figures(
-            artifact,
-            ensure_dir(figure_root),
-            claims,
-            max_figures=max_figures,
-            page_bbox_reader=pdf_page_bbox_reader,
-            crop_renderer=pdf_crop_renderer,
-        )
-    work_dir = ensure_dir(output_dir / _safe_name(arxiv_id))
-    source_dir = ensure_dir(work_dir / "source")
-    image_dir = ensure_dir(work_dir / "images")
+    arxiv_id = None if local_only else source_arxiv_id(artifact.source)
+    name = arxiv_id or artifact.source.canonical_id or artifact.source.title
+    image_dir = output_dir / _safe_name(name)
+    figures: list[PaperFigure] = []
+    if arxiv_id:
+        source_dir = ensure_dir(image_dir / "source")
+        image_dir = ensure_dir(image_dir / "images")
+        try:
+            _download_arxiv_source(arxiv_id, source_dir)
+            figures = extract_latex_figures(
+                source_dir, image_dir, artifact.source, claims, max_figures=max_figures,
+            )
+        except FigureExtractionError:
+            figures = []
+        if any(figure.renderable for figure in figures):
+            return figures
+
+    # A valid source archive may contain no usable image (e.g. diagrams drawn in TeX).
+    return extract_pdf_cropped_figures(
+        artifact, image_dir, claims, max_figures=max_figures,
+        page_bbox_reader=pdf_page_bbox_reader, crop_renderer=pdf_crop_renderer,
+    ) or figures
+
+
+def save_figure_origin(
+    image: Path, pdf: Path, source_url: str, page: int, box: PdfCropBox | None,
+) -> None:
+    """Bind a local preview to the exact PDF input, outside the published draft."""
+    digest = pdf_digest(pdf)
+    if not digest:
+        return
+    if pdf.parent.name in {"imports", "artifacts"}:
+        relative = f"{pdf.parent.name}/{pdf.name}"
+    else:
+        relative = _relative_figure_path(pdf)
     try:
-        _download_arxiv_source(arxiv_id, source_dir)
-        return extract_latex_figures(
-            source_dir,
-            image_dir,
-            artifact.source,
-            claims,
-            max_figures=max_figures,
-        )
-    except FigureExtractionError:
-        return extract_pdf_cropped_figures(
-            artifact,
-            image_dir,
-            claims,
-            max_figures=max_figures,
-            page_bbox_reader=pdf_page_bbox_reader,
-            crop_renderer=pdf_crop_renderer,
-        )
+        write_json(image.with_suffix(".crop.json"), {
+            "source_url": source_url, "pdf": relative,
+            "image_sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+            "original": {"sha256": digest, "page": page, "box": asdict(box) if box else None},
+        })
+    except OSError:
+        logging.getLogger(__name__).warning("Optional figure origin unavailable")
 
 
 def extract_pdf_cropped_figures(
@@ -253,6 +300,9 @@ def extract_pdf_cropped_figures(
             continue
         if not _rendered_crop_is_publishable(destination):
             continue
+        save_figure_origin(
+            destination, pdf_path, artifact.source.url, candidate.page_number, crop_box,
+        )
         used_pages.add(candidate.page_number)
         figures.append(
             PaperFigure(
@@ -300,6 +350,8 @@ def extract_latex_figures(
             continue
         destination = image_dir / f"{len(figures) + 1:02d}-{candidate.image_path.name}"
         asset_path, renderable = _copy_or_convert_asset(candidate.image_path, destination)
+        if renderable and candidate.image_path.suffix.lower() == ".pdf":
+            save_figure_origin(asset_path, candidate.image_path, source.url, 1, None)
         figures.append(
             PaperFigure(
                 title=_figure_title(candidate),
@@ -1083,7 +1135,6 @@ def _best_matching_claim(
 
 
 def _claim_matches_source(claim: Claim, source: SourceCandidate) -> bool:
-    source_url = canonicalize_url(source.url)
     source_arxiv = source_arxiv_id(source)
     source_openreview = source_openreview_id(source)
     for anchor in claim.evidence:
@@ -1092,8 +1143,8 @@ def _claim_matches_source(claim: Claim, source: SourceCandidate) -> bool:
             if source_openreview == anchor_openreview:
                 return True
             continue
-        anchor_url = canonicalize_url(anchor.source_url)
-        if source_url and anchor_url == source_url:
+        # Discovery can discard query parameters; a figure must match the document.
+        if source.url and anchor.source_url == source.url:
             return True
         if source_arxiv and source_arxiv == arxiv_reference_id(anchor.source_url):
             return True

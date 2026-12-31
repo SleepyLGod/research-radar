@@ -28,6 +28,13 @@ public struct PDFBoxV1: Codable, Equatable, Sendable {
     }
 }
 
+/// A one-based paper page, or an entire single-page source figure.
+public struct PDFPreview: Codable, Sendable {
+    public let sha256: String
+    public let page: Int
+    public let box: PDFBoxV1?
+}
+
 public struct PDFWordV1: Codable, Equatable, Sendable {
     public let text: String
     public let box: PDFBoxV1

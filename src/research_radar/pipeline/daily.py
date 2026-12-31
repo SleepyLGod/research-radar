@@ -10,10 +10,9 @@ from research_radar.analysis.deep_reading import run_artifact_deep_reading
 from research_radar.analysis.explanation_policy import public_explanation
 from research_radar.analysis.fact_revision import revise_publication_facts
 from research_radar.analysis.figures import (
-    FigureExtractionError,
     FigureExtractor,
     PdfPageBboxReader,
-    extract_paper_figures,
+    extract_reading_figures,
 )
 from research_radar.analysis.localization import (
     localization_failed,
@@ -840,11 +839,20 @@ def run_daily(
     display_sources = _replace_candidates(public_reportable_candidates, gist_sources)
     display_deep_sources = _replace_candidates(selected_deep_candidates, gist_sources)
 
+    reading_urls = {r.source_url for r in display_readings}
+    figures_by_source_url, figure_findings = extract_reading_figures(
+        [a for a in deep_artifacts if a.source.url in reading_urls],
+        claims,
+        run_dir / "figures",
+        figure_extractor=figure_extractor,
+    )
+    findings.extend(figure_findings)
     if gaps_by_url:
         by_url = {source.url: source for source in selected_deep_candidates}
         preview = build_daily_draft(topic_id, display_sources, display_claims,
             language=report_language, readings=display_readings,
             deep_read_sources=[by_url[r.source_url] for r in display_readings],
+            figures_by_source_url=figures_by_source_url,
             pdf_digests_by_url=pdf_digests_by_url,
             reviewed_prose_only=True)
         filename = "publication_gaps.json"
@@ -877,13 +885,6 @@ def run_daily(
         write_failed_run(run_dir, manifest, "compose", None, None, exc)
         raise exc
 
-    figures_by_source_url, figure_findings = _extract_deep_read_figures(
-        deep_artifacts,
-        claims,
-        run_dir / "figures",
-        figure_extractor=figure_extractor or extract_paper_figures,
-    )
-    findings.extend(figure_findings)
     web_search_summary = _web_search_summary(
         candidates,
         selected_deep_candidates,
@@ -1557,40 +1558,6 @@ def _daily_claims(
             },
         )
     ]
-
-
-def _extract_deep_read_figures(
-    deep_artifacts: list[Artifact],
-    claims: list[Claim],
-    figure_dir: Path,
-    *,
-    figure_extractor: FigureExtractor | None = None,
-) -> tuple[dict[str, list[dict[str, object]]], list[ReviewFinding]]:
-    figures_by_source_url: dict[str, list[dict[str, object]]] = {}
-    findings: list[ReviewFinding] = []
-    for artifact in deep_artifacts:
-        if not artifact.artifact_path:
-            continue
-        try:
-            figures = (figure_extractor or extract_paper_figures)(artifact, figure_dir, claims)
-        except FigureExtractionError as exc:
-            findings.append(
-                ReviewFinding(
-                    severity="info",
-                    message=f"Figure extraction skipped: {exc}",
-                    claim_text=artifact.source.title,
-                    metadata={
-                        "kind": "figure_extraction_skipped",
-                        "source_url": artifact.source.url,
-                    },
-                )
-            )
-            continue
-        if figures:
-            figures_by_source_url[artifact.source.url] = [
-                figure.to_dict() for figure in figures
-            ]
-    return figures_by_source_url, findings
 
 
 def _merge_artifacts(

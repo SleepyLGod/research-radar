@@ -5,6 +5,14 @@ import ResearchRadarPDFCore
 struct ResearchRadarPDFHelperMain {
     static func main() {
         do {
+            // Read only the descriptor pinned by the report reader; no paths or output files.
+            if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--preview" {
+                alarm(20)
+                let preview = try JSONDecoder().decode(PDFPreview.self, from: Data(CommandLine.arguments[2].utf8))
+                let png = try PDFDocumentService().preview(preview, input: .standardInput)
+                try FileHandle.standardOutput.write(contentsOf: png)
+                return
+            }
             let data = FileHandle.standardInput.readDataToEndOfFile()
             let request = try PDFProtocolCodec.decodeRequest(data)
             let service = PDFDocumentService()

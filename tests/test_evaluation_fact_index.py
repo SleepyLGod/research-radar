@@ -757,6 +757,11 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
 
     monkeypatch.setattr(daily, "ingest_source", lambda source, *_: artifacts[source.url])
     config = parse_config({"topics": [{"id": "memory", "queries": ["agent memory"]}]})
+    def figures(artifacts, *_args, **_kwargs):
+        return {a.source.url: [{"relative_path": "figures/original.png", "caption": a.source.title}]
+                for a in artifacts}, []
+
+    monkeypatch.setattr(daily, "extract_reading_figures", figures)
     def run() -> Path:
         return daily.run_daily(tmp_path, config, "memory", [Connector()],
             deep_reader=Reader({}, order),
@@ -803,6 +808,7 @@ def test_daily_retains_independent_reviewed_reading_in_local_preview(
         draft = json.loads(Path(report["article_draft_path"]).read_text())
         entries = draft["sections"][1]["metadata"]["deep_reads"]
         assert all(entry["reader_citations"] for entry in entries)
+        assert all(entry["figures"][0]["caption"] == entry["title"] for entry in entries)
         assert not draft["sections"][2]["metadata"]["sources"]
         html = Path(report["report_html_path"]).read_text()
         assert "部分完成" in html and reason in html and "宏平均" not in html

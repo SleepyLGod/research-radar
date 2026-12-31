@@ -61,6 +61,8 @@ import Testing
         browser.openLedgerEntry(entry)
         #expect(browser.evidence?.paper.id == 0 && browser.evidence?.claimIndex == claim)
         #expect(browser.evidenceOrigin == .citation(claim + 1))
+        #expect(browser.evidence?.citation?.number == claim + 1)
+        #expect(browser.evidence?.claimIndices == [claim])
         #expect(browser.methodExpanded == (claim == 1))
         browser.methodExpanded = true
         browser.openLedgerEntry(entry)

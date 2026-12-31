@@ -92,6 +92,7 @@ enum EvidenceButton: Hashable {
             if let citation = paragraph.blocks.lazy.compactMap(\.citation).first(where: { $0.claimIndices.contains(claimIndex) }) {
                 if paragraph.key == "method" { methodExpanded = true }
                 evidenceOrigin = .citation(citation.number)
+                evidence?.citation = .init(number: citation.number, claimIndices: [claimIndex])
                 return
             }
         }

@@ -203,6 +203,28 @@ import Testing
         }
     }
 
+    @Test func inspectorResizesGridWithoutReorderingPapers() throws {
+        let papers = try (0..<22).map { id in
+            let data = try JSONSerialization.data(withJSONObject: [
+                "paper_key": "\(id)", "paper_id": "\(id)", "title": "Paper \(id)", "features": [], "keywords": []
+            ])
+            return try JSONDecoder().decode(KnowledgePaperV1.self, from: data)
+        }
+        for (workspace, reduced) in [(CGSize(width: 1172, height: 590), CGSize(width: 767, height: 480)),
+                                     (CGSize(width: 760, height: 590), CGSize(width: 760, height: 320))] {
+            let full = CGSize(width: workspace.width, height: 480)
+            func grid(_ size: CGSize) -> [String: CGPoint] {
+                KnowledgeRelationLayout(papers: papers, size: size, camera: .init(), workspaceSize: workspace)
+                    .positions.mapValues { CGPoint(x: $0.x / size.width, y: ($0.y + 8) / size.height) }
+            }
+            let before = grid(full), after = grid(reduced)
+            for (key, point) in before {
+                let other = try #require(after[key])
+                #expect(abs(point.x - other.x) < 0.001 && abs(point.y - other.y) < 0.001)
+            }
+        }
+    }
+
     @Test func parallelRelationsShareALabelButNotAcrossEvidenceBases() throws {
         let graph = try #require(semanticFixture().graph), edge = try #require(graph.relations.first)
         func reversed(_ id: String, _ basis: String) throws -> KnowledgeRelationV1 {

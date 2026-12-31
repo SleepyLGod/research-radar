@@ -1768,17 +1768,12 @@ def test_daily_pipeline_writes_selected_figure_metadata(
             }
 
     monkeypatch.setattr(daily, "ingest_source", fake_ingest_source)
-    monkeypatch.setattr(
-        daily,
-        "extract_paper_figures",
-        lambda artifact, figure_dir, claims: [FakeFigure()],
-    )
-
     run_dir = run_daily(
         tmp_path,
         config,
         "agent-memory",
         [FakeConnector()],
+        figure_extractor=lambda artifact, figure_dir, claims: [FakeFigure()],
         deep_reader=provider,
         verifier=supporting_verifier(),
         deep_model="fake-analyst",
@@ -1833,7 +1828,7 @@ def test_daily_pipeline_localizes_public_report_after_english_reading(
 
     monkeypatch.setattr(daily, "ingest_source", fake_ingest_source)
     caption = "Figure 1: Original experiment."
-    monkeypatch.setattr(daily, "_extract_deep_read_figures", lambda *args, **kwargs: (
+    monkeypatch.setattr(daily, "extract_reading_figures", lambda *args, **kwargs: (
         {args[0][0].source.url: [{"caption": caption, "relative_path": "figures/test.png"}]}, [],
     ))
 

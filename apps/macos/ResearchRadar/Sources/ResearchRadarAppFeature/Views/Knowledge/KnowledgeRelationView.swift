@@ -40,6 +40,7 @@ struct KnowledgeRelationView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         KnowledgeRelationCanvas(graph: graph, works: works, papers: papers, relations: relations, sections: sections,
+                            workspaceSize: geometry.size,
                             showGroups: selection.groupsExpanded && !detailBelow,
                             camera: Binding(get: { selection.relationCamera },
                                 set: { model.setRelationCamera($0, topicID: topicID) }),

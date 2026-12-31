@@ -592,6 +592,7 @@
 "graph.zoom_in" = "Zoom in";
 "graph.zoom_out" = "Zoom out";
 "graph.fit" = "Fit graph";
+"paper.fit" = "Fit image";
 "graph.open_report_evidence" = "View evidence in report";
 "action.clear_filters" = "Clear filters";
 "notification.about" = "About notifications";

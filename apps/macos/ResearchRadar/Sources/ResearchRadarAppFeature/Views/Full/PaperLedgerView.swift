@@ -261,7 +261,9 @@ struct PaperLedgerView: View {
     }
 
     private func paperHistory(_ paper: LedgerPaperV1) -> some View {
-        let main = paper.latestReading(reportOrder: reportOrder)
+        let order = reportOrder
+        let reports = store.selectedTopicReports
+        let title = LedgerRow(paper: paper, reading: paper.latestReading(reportOrder: order)).title
         return VStack(spacing: 0) {
             HStack {
                 Button { model.select(nil) } label: { Label(localization.text("ledger.back"), systemImage: "chevron.left") }
@@ -269,13 +271,16 @@ struct PaperLedgerView: View {
             }.padding(.horizontal, 20).padding(.vertical, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(main?.title ?? paper.title).font(.radar(20, bold: true)).textSelection(.enabled)
+                    Text(title).font(.radar(20, bold: true)).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    ForEach(paper.occurrences.sorted { $0.paperIndex != nil && $1.paperIndex == nil }) { occurrence in
+                    ForEach(paper.history(reportOrder: order), id: \.first?.id) { group in
+                        let occurrence = group[0]
+                        let firstDate = group.last?.reportDate ?? occurrence.reportDate
                         VStack(alignment: .leading, spacing: 12) {
                             Divider()
                             HStack {
-                                Text(occurrence.reportDate).monospacedDigit()
+                                Text(firstDate == occurrence.reportDate ? firstDate :
+                                    "\(firstDate) – \(occurrence.reportDate)").monospacedDigit()
                                 if let host = ReportContents.safeURL(occurrence.sourceURL)?.host { Text(host).lineLimit(1) }
                                 if let version = occurrence.version { Text(version) }
                                 Spacer()
@@ -288,9 +293,20 @@ struct PaperLedgerView: View {
                                     systemImage: status == .included ? "checkmark.circle" : "circle.dotted")
                                     .font(.radar(12)).foregroundStyle(.secondary)
                             }
-                            if occurrence.title != (main?.title ?? paper.title) { Text(occurrence.title).font(.radar(14)) }
+                            if occurrence.title != title && occurrence.title != "[SOURCE_URL]" {
+                                Text(occurrence.title).font(.radar(14))
+                            }
                             HStack(spacing: 16) {
-                                Button(localization.text("ledger.report")) { open(occurrence, false, false) }
+                                if group.count == 1 {
+                                    Button(localization.text("ledger.report")) { open(occurrence, false, false) }
+                                } else {
+                                    Menu("\(localization.text("ledger.report")) (\(group.count))") {
+                                        ForEach(group) { item in
+                                            let time = order[item.reportID].map { reports[$0].createdAt.formatted(date: .omitted, time: .shortened) }
+                                            Button(item.reportDate + "  " + (time ?? "")) { open(item, false, false) }
+                                        }
+                                    }.fixedSize()
+                                }
                                 if occurrence.paperIndex != nil {
                                     Button(localization.text("paper.open")) { open(occurrence, false, true) }
                                     Button(localization.text("ledger.evidence")) { open(occurrence, true, true) }

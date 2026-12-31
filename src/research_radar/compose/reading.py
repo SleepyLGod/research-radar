@@ -144,7 +144,10 @@ def reading_blocks(entry: dict[str, Any], key: str) -> Iterator[tuple[str, list,
         for part in parts:
             yield part, [], [], ""
         return
+    shown: list[dict] = []
     for part, block in zip(parts, blocks, strict=True):
         figures = [f for f in unique_figures(entry.get("figures") or [])
                    if f.get("relative_path") in block.get("figures", [])]
-        yield part, block.get("tables", []), figures, " / ".join(block.get("table_sources", []))
+        tables = [table for table in block.get("tables", []) if table not in shown]
+        shown.extend(tables)
+        yield part, tables, figures, " / ".join(block.get("table_sources", []))

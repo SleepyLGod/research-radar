@@ -18,6 +18,7 @@ from research_radar.analysis.review import _fact_binding
 from research_radar.compose.draft import build_daily_draft, build_paper_draft
 from research_radar.compose.markdown import render_markdown
 from research_radar.compose.paper import render_paper_brief
+from research_radar.compose.reading import reading_blocks
 from research_radar.compose.wechat import (
     render_wechat_html,
     render_wechat_publish_html,
@@ -86,16 +87,44 @@ def test_writer_sees_only_columns_that_can_accompany_its_paragraph(partial: bool
     assert ("DTE" in md) == (not partial)
 
 
+def test_same_exhibit_is_shown_once_without_losing_other_columns_or_claims() -> None:
+    reading, claim = comparison()
+    draft = article(reading, claim)
+    entry = next(e for s in draft.sections for e in s.metadata.get("deep_reads", []))
+    key = "experiment_interpretation"
+    table, = entry["reader_attachments"][key][0]["tables"]
+    entry["reader_explanation"][key] = "First\n\nSecond"
+    entry["reader_attachments"][key].append({"tables": [
+        table.copy(), dict(table, columns=["Other", "DTE"]), dict(table, claim_indices=[1]),
+    ]})
+    first, second = reading_blocks(entry, key)
+    assert first[1] == [table] and second[0] == "Second"
+    assert len(second[1]) == 2 and table not in second[1]
+
+
 def test_local_paper_keeps_reviewed_table_and_gaps_but_requires_verified_text() -> None:
     reading, claim = comparison()
     note = "部分完成。尚缺方法证据。"
-    draft = build_paper_draft("test", SOURCE, reading, [claim], language="zh", gap_note=note)
+    image = {"relative_path": "figures/model.png", "caption": "Figure 1: Architecture",
+             "source_url": SOURCE.url, "renderable": True}
+    ranked = dict(image, matched_claim="ranking only", explanation="not reviewed",
+                  asset_path="/private/run/model.png")
+    draft = build_paper_draft("test", SOURCE, reading, [claim], language="zh", gap_note=note,
+        figures_by_source_url={SOURCE.url: [ranked, ranked], "other": [{"caption": "Other"}]})
+    entry, = draft.sections[0].metadata["deep_reads"]
+    assert entry["figures"] == [image] and draft.metadata["figure_count"] == 1
+    assert "model.png" not in str(entry["reader_attachments"])
     assert draft.metadata["partial"] and draft.lede == note
     html = render_wechat_html(draft)
     assert note in html and "JGA: 0.64" in html
     empty = replace(reading, reader_explanation=ReaderExplanation())
     with pytest.raises(AnalysisError, match="No verified"):
         build_paper_draft("test", SOURCE, empty, [claim], language="zh", gap_note=note)
+    daily = build_daily_draft("test", [SOURCE], [claim], language="zh", readings=[empty],
+        deep_read_sources=[SOURCE], reviewed_prose_only=True,
+        figures_by_source_url={SOURCE.url: [ranked]})
+    assert daily.metadata["deep_read_count"] == daily.metadata["figure_count"] == 0
+    assert not any(s.metadata.get("figures") for s in daily.sections)
 
 
 def test_bound_rows_keep_identity_in_all_outputs() -> None:

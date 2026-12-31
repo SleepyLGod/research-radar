@@ -1,4 +1,6 @@
 import gzip
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -283,17 +285,20 @@ def test_extract_latex_figures_rejects_another_paper_or_revision(
     assert figures == []
 
 
-def test_extract_pdf_page_figures_renders_matched_openreview_figure(
-    monkeypatch,
-    tmp_path: Path,
+@pytest.mark.parametrize("url", [
+    "https://openreview.net/forum?id=uNqTxj5brQ",
+    "https://arxiv.org/abs/2605.00001v1",
+])
+def test_matched_pdf_figure_is_used_without_a_source_asset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, url: str,
 ) -> None:
-    pdf_path = tmp_path / "paper.pdf"
-    pdf_path.write_bytes(b"%PDF fake")
-    image_dir = tmp_path / "figures" / "images"
+    pdf_path = tmp_path / "artifacts" / "paper.pdf"
+    pdf_path.parent.mkdir()
+    pdf_path.write_bytes(b"%PDF-1.7 offline fixture")
+    monkeypatch.setattr(figures_module, "_download_arxiv_source", lambda *_: None)
     source = SourceCandidate(
         title="MARS Paper",
-        url="https://openreview.net/forum?id=uNqTxj5brQ",
-        canonical_id="OpenReview:uNqTxj5brQ",
+        url=url,
         source_type=SourceType.PAPER,
         source_name="web_search",
     )
@@ -312,7 +317,7 @@ def test_extract_pdf_page_figures_renders_matched_openreview_figure(
         status=ClaimStatus.SUPPORTED,
         evidence=[
             EvidenceAnchor(
-                source_url="https://openreview.net/forum?id=uNqTxj5brQ",
+                source_url=url,
                 quote="MARS predicts API duration",
             )
         ],
@@ -350,7 +355,7 @@ def test_extract_pdf_page_figures_renders_matched_openreview_figure(
     monkeypatch.setattr(figures_module.subprocess, "run", fake_run)
     monkeypatch.setattr(figures_module, "_rendered_crop_is_publishable", lambda path: True)
 
-    selected = extract_pdf_cropped_figures(artifact, image_dir, [claim])
+    selected = figures_module.extract_paper_figures(artifact, tmp_path / "figures", [claim])
 
     assert len(selected) == 1
     assert selected[0].title == "Figure 2"
@@ -358,11 +363,30 @@ def test_extract_pdf_page_figures_renders_matched_openreview_figure(
     assert selected[0].relative_path.startswith("figures/")
     assert "figure-2-page-3" in selected[0].asset_path
     assert Path(selected[0].asset_path).exists()
+    image = Path(selected[0].asset_path)
+    origin = json.loads(image.with_suffix(".crop.json").read_bytes())
+    assert origin["pdf"] == "artifacts/paper.pdf"
+    assert origin["image_sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
+    assert origin["source_url"] == source.url
+    assert origin["original"]["sha256"] == hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    assert origin["original"]["page"] == 3 and origin["original"]["box"]["height"] > 0
+    assert str(tmp_path) not in json.dumps(origin)
     render_call = next(call for call in calls if call[0].endswith("pdftoppm"))
     assert "-x" in render_call
     assert "-y" in render_call
     assert "-W" in render_call
     assert "-H" in render_call
+
+
+def test_figure_requires_the_same_document_not_just_the_same_endpoint() -> None:
+    source = SourceCandidate("Paper", "https://example.org/pdf?id=A", SourceType.PAPER, "web")
+    claim = Claim(text="Architecture overview", status=ClaimStatus.SUPPORTED,
+                  evidence=[EvidenceAnchor(source_url="https://example.org/pdf?id=B",
+                                           quote="Architecture overview")])
+    assert not figures_module._claim_matches_source(claim, source)
+    assert figures_module._claim_matches_source(claim, SourceCandidate(
+        "Paper", "https://example.org/pdf?id=B", SourceType.PAPER, "web",
+    ))
 
 
 def test_pdf_full_width_caption_renders_full_page_width_crop(

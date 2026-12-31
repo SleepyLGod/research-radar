@@ -9,11 +9,10 @@ struct PaperComparisonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 20) {
                 let page = String(format: localization.text("paper.page"), table.page)
                 Text("\(localization.text("paper.excerpt")) · \(table.label) · \(page)")
                     .font(.radar(13, bold: true))
-                Spacer()
                 Button(action: showEvidence) {
                     Label(localization.text("paper.evidence"), systemImage: "text.quote")
                 }
@@ -30,10 +29,10 @@ struct PaperComparisonView: View {
     }
 
     private var grid: some View {
-        Grid(alignment: .trailing, horizontalSpacing: 26, verticalSpacing: 7) {
+        let labels = table.rowLabels
+        return Grid(alignment: .trailing, horizontalSpacing: 26, verticalSpacing: 7) {
             GridRow {
                 Text(localization.text("paper.source_row"))
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .gridColumnAlignment(.leading)
                 ForEach(table.columns.indices, id: \.self) { Text(table.columns[$0]) }
             }
@@ -42,7 +41,7 @@ struct PaperComparisonView: View {
                 let row = table.rows[index]
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
-                    Text(row.headers.joined(separator: " / "))
+                    Text(labels[index]).help(row.headers.joined(separator: " / "))
                     ForEach(row.values.indices, id: \.self) { Text(row.values[$0]) }
                 }
             }

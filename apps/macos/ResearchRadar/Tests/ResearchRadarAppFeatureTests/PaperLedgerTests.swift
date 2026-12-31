@@ -6,6 +6,27 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 @MainActor @Suite struct PaperLedgerTests {
+    @Test func onlyRepeatedListingsShareAHistoryRow() async {
+        let items: [PaperOccurrenceV1] = (0..<6).map { (i: Int) -> PaperOccurrenceV1 in
+            let url = i == 5 ? "https://example.org/b" : "https://example.org/a"
+            return PaperOccurrenceV1(occurrenceID: String(i), reportID: UUID(), reportDate: "2026-12-01",
+                version: i == 4 ? "v1" : "v2", sourceURL: url,
+                title: "[SOURCE_URL]", paperIndex: i < 2 ? 0 : nil)
+        }
+        let order = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.reportID, $0) })
+        let paper = LedgerPaperV1(paperID: "p", title: "Paper", occurrences: Array(items.reversed()))
+        let groups = paper.history(reportOrder: order)
+        #expect(groups.map { $0.map(\.id) } == [["0"], ["1"], ["2", "3"], ["4"], ["5"]])
+        #expect(LedgerRow(paper: paper, reading: nil).title == "example.org")
+        let model = PaperLedgerModel()
+        let ledger = TopicPaperLedgerV1(topicID: "topic", reportIDs: items.map(\.reportID), papers: [paper])
+        await model.load(topicID: "topic", reports: []) { _, _ in ledger }
+        model.setQuery("EXAMPLE.org")
+        #expect(model.papers.map(\.id) == [paper.id])
+        model.setQuery("[SOURCE_URL]")
+        #expect(model.papers.isEmpty)
+    }
+
     @Test(arguments: [(false, false), (false, true), (true, false), (true, true)],
         [AppLanguagePreference.english, .simplifiedChinese])
     func ledgerEvidenceOpensTheSheetWithoutScrollingThePaper(

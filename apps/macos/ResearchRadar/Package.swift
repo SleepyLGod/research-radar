@@ -22,7 +22,7 @@ let package = Package(
         ),
         .target(
             name: "ResearchRadarAppFeature",
-            dependencies: ["ResearchRadarCore"],
+            dependencies: ["ResearchRadarCore", "ResearchRadarPDFCore"],
             resources: [.process("Resources")]
         ),
         .executableTarget(

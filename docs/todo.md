@@ -6,6 +6,23 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
+### Unreleased · Reading and evidence
+
+- [Tables and citations](macos-app.md#check-a-citation): show a repeated table
+  once per section, keep the paragraph citations and focus the requested claim
+  when following a reference from the synthesis or graph.
+- [History](macos-app.md#papers-across-reports): group repeated listings without
+  hiding readings or links to the original reports.
+- [Original figures](reader-input-evidence.md#tables-and-original-figures): share
+  extraction across daily and individual readings. Retain the preview when a
+  higher-resolution rendering cannot be verified.
+- Offline replay across 21 reports: 17 table appearances became 16, with all
+  669 reference targets retained. History grouped 144 occurrences into 57 rows,
+  including 26 separate readings. All 30 saved figures opened. This checks
+  existing images, not extraction coverage for unseen PDFs.
+- Still to check: physical trackpad gestures and the external publication fixture.
+  No changes to the published download.
+
 ### [v1.0.6 · build 15](releases/v1.0.6.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.6) · [PR #23](https://github.com/SleepyLGod/research-radar/pull/23)
 
 - [Topic synthesis](macos-app.md#organize-saved-papers): omit an otherwise valid

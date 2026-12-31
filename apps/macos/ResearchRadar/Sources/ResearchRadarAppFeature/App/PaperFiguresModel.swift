@@ -8,6 +8,7 @@ import ResearchRadarCore
         let id: Int
         let content: ReportContents.Figure
         let image: NSImage
+        let loadOriginal: @Sendable () throws -> Data?
     }
 
     private struct Thumbnail: Sendable {
@@ -46,7 +47,11 @@ import ResearchRadarCore
         guard generation == token, !Task.isCancelled else { return }
         figures = thumbnails.compactMap { thumbnail in
             guard let image = NSImage(data: thumbnail.data) else { return nil }
-            return Figure(id: thumbnail.id, content: thumbnail.content, image: image)
+            return Figure(id: thumbnail.id, content: thumbnail.content, image: image) {
+                guard let source = paper.source else { return nil }
+                return try ReportFigureLoader.original(path: thumbnail.content.relativePath, source: source,
+                                                       report: report, workspace: workspace)
+            }
         }
     }
 }
