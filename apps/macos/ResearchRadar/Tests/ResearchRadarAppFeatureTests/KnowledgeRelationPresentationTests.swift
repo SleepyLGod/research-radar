@@ -69,6 +69,21 @@ import Testing
         #expect(model.graphSelection(for: value.topicID).focus == .paper(a.id))
 
         #expect(ledger.evidenceTarget(reference: ref, graph: graph)?.occurrence == rows[1].occurrences.first)
+        let relation = KnowledgeGraphSelection.Focus.relation(graph.relations[0].id)
+        model.inspect(relation, topicID: value.topicID)
+        model.reconcilePaperSelection(for: value.topicID, works: .init())
+        #expect(model.graphSelection(for: value.topicID).focus == relation)
+        model.reconcilePaperSelection(for: value.topicID, works: works)
+        #expect(model.graphSelection(for: value.topicID).focus == .paper(a.id))
+
+        model.inspect(.group(graph.groups[0].id), topicID: value.topicID)
+        model.inspect(.paper(a.id), topicID: value.topicID, drillDown: true)
+        model.inspect(relation, topicID: value.topicID, drillDown: true)
+        model.inspect(.paper(b.id), topicID: value.topicID, drillDown: true)
+        model.reconcilePaperSelection(for: value.topicID, works: works)
+        model.goBack(topicID: value.topicID)
+        #expect(model.graphSelection(for: value.topicID).focus == .group(graph.groups[0].id))
+
         let edge = graph.relations[0].connecting(b.id, "independent")
         #expect(works.connections([edge]) == [edge.connecting(a.id, "independent")])
     }
