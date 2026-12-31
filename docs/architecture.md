@@ -36,11 +36,17 @@ Only one engine job runs at a time. The engine and PDF helper start on demand; c
 parent-process loss stop the process group. No Python engine or fixed polling loop remains idle.
 The restricted report WebView is created only for reading and released when the panel is hidden.
 
-The unreleased paper-ledger source slice adds an on-demand `read_paper_ledger` command. Shared
-Python owns paper identity, versions and report occurrences; Swift owns topic-scoped filtering,
-selection and navigation back to the original report or public reading/evidence. Saved public
-reports are authoritative. The in-memory ledger is rebuildable, contains no copied prose, and
-does not read credentials or infer paper relationships. No database or idle index scanner is added.
+`read_paper_ledger` rebuilds a topic's paper IDs, versions and occurrences from saved reports.
+In the unreleased build, Python can add a display-only `group_id` pointing directly to another
+ungrouped ledger row. It uses source identifiers and matching PDF digests, not title similarity.
+For older reports, optional discovery records must match the reported URL. An author-declared
+preprint link requires a matching reading input, an explicit self-version statement and a
+unique numbered reference identifying one arXiv work. Missing supporting files never invalidate
+the report. Daily selection reads the ungrouped ledger.
+
+Swift selects a representative from the versions in view by report recency, then by reading
+order within the report. This changes the displayed row or graph node, not the stored snapshot.
+Evidence navigation uses the cited paper ID, version and report, never the representative.
 
 The App uses a PDFKit helper for PDF geometry/rendering; the CLI retains its Poppler fallback.
 Both use the shared figure eligibility policy. An optional figure failure omits the image rather
