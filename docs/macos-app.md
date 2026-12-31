@@ -194,7 +194,8 @@ Some settings are locked while work is active or queued; wait or cancel the task
 
 ## 3. Read the Report
 
-The overview separates the latest attempt from the latest report with a deep reading.
+Overview shows the latest daily run separately from the most recent daily report with a deep reading.
+Individual paper readings do not replace that daily report.
 Open **Overview > Report history** (**Reports** in v0.6), then select a report.
 Source, full-text read, and verified-claim counts belong to that report, not to a newer failed attempt.
 
