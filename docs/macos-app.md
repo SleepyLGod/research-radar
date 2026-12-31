@@ -6,16 +6,16 @@ ResearchRadar lives in your Mac's menu bar. It finds papers, reads full texts, c
 and lets you read the report without using the terminal.
 For your first run, **make one local report. Set up delivery and scheduling later.**
 
-**[v1.0.5](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5)**
+**[v1.0.6](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.6)**
 is for **macOS 26 on Apple Silicon (arm64)**. **Locally signed, not
 Apple-notarized. The local Gatekeeper assessment rejected the App.** macOS
-may block it. See the [release notes](releases/v1.0.5.md) for verification limits.
+may block it. See the [release notes](releases/v1.0.6.md) for verification limits.
 
 ## 1. Open the App
 
-1. [Download the v1.0.5 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/ResearchRadar-v1.0.5-macos26-arm64.dmg).
-   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/SHA256SUMS);
-   the [release notes](releases/v1.0.5.md) record the expected hash.
+1. [Download the v1.0.6 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.6/ResearchRadar-v1.0.6-macos26-arm64.dmg).
+   The release also provides [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.6/SHA256SUMS);
+   the [release notes](releases/v1.0.6.md) record the expected hash.
 2. Open the image and copy `ResearchRadar.app` to your chosen location, such as Applications.
    Opening the image does not replace another App. Quit older copies and back up the App and workspace before upgrading;
    do not run two copies together, as these versions share the `ResearchRadar-Dev` data folder.
@@ -279,7 +279,7 @@ Dates mean inclusion in a saved report, not publication or the first search resu
 v1 does not mark a source-only v2 as read. Missing version information remains unknown.
 Unavailable reports are flagged rather than treated as empty history.
 
-**Unreleased:** Library shows one row for confirmed copies or editions of a work.
+**v1.0.6:** Library shows one row for confirmed copies or editions of a work.
 It uses paper identifiers, identical PDF content or an explicit author statement
 that links the paper to its preprint. A matching title or an ordinary citation is
 not enough. Searching an older title still finds the work. The row opens the latest
@@ -350,7 +350,7 @@ grouped by paper; expand a fact's excerpts to check the wording. Returning from
 the source report restores your reading position. These interpretations have not been
 independently verified; a citation is a way to check the reasoning, not proof of it.
 
-**Unreleased:** When refreshing the whole topic, the app can omit a judgment
+**v1.0.6:** When refreshing the whole topic, the app can omit a judgment
 with an empty citation list and keep the other cited judgments and graph.
 If every proposed judgment lacks citations or a citation points to an unknown
 fact, the update fails and the previous snapshot stays available. Focused

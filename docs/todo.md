@@ -6,7 +6,7 @@ describe their own revisions, not today's backlog.
 
 ## Current State
 
-### [v1.0.6 · build 15](releases/v1.0.6.md) · Frozen, not yet released · [PR #23](https://github.com/SleepyLGod/research-radar/pull/23)
+### [v1.0.6 · build 15](releases/v1.0.6.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.6) · [PR #23](https://github.com/SleepyLGod/research-radar/pull/23)
 
 - [Topic synthesis](macos-app.md#organize-saved-papers): omit an otherwise valid
   judgment with an empty citation list only if another cited judgment survives.
@@ -36,7 +36,8 @@ describe their own revisions, not today's backlog.
   The read-only DMG matched staging. Production preflight and both tokenizers
   passed. Local signatures match v1.0.5. Gatekeeper rejected the unnotarized App.
   See [verification limits](releases/v1.0.6.md#verification-limits).
-- The public download remains v1.0.5 until release and download verification.
+- The public DMG and SHA256SUMS matched the staged files byte for byte.
+  The downloaded App passed signature checks and offline preflight; Gatekeeper rejected it.
 
 ### [v1.0.5 · build 14](releases/v1.0.5.md) · [Published release](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5) · [PR #22](https://github.com/SleepyLGod/research-radar/pull/22)
 

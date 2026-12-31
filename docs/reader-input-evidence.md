@@ -72,7 +72,7 @@ the estimate, send one compact group rather than repeating the source per target
 Unstructured review keeps its single request. Provider failures, truncated answers and
 missing decisions remain failures; an estimate cannot authorize a claim.
 
-**Unreleased:** Structured review uses fixed-width target IDs within each
+**v1.0.6:** Structured review uses fixed-width target IDs within each
 batch. The prompt and response schema use the same IDs. The engine validates
 each decision against the evidence offered for that target before restoring
 its content-bound identity. Receipts retain the raw reply and target order;
@@ -230,7 +230,7 @@ available gap categories and all eligible fact texts under short reference IDs.
 The local snapshot retains the original excerpts and report pointers. Resolving
 a citation checks attribution, not the validity of a cross-paper inference.
 
-**Unreleased:** Only a new whole-topic response may omit an otherwise valid
+**v1.0.6:** Only a new whole-topic response may omit an otherwise valid
 `synthesis` entry with an explicit `ref_ids: []`. The engine never supplies
 citations. An originally empty synthesis remains valid, but dropping every
 proposed judgment fails the update. Missing fields, invalid IDs and invalid

@@ -11,12 +11,12 @@
   <img src="docs/assets/research-radar-cover.jpg" width="100%" alt="雷达发现论文，正文标注连回原表中的一行，相关论文在右侧连成图谱。">
 </p>
 
-**[下载 v1.0.5](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.5.md)
+**[下载 v1.0.6](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.6)** · Apple Silicon，macOS 26 · [发布与升级说明](docs/releases/v1.0.6.md)
 
-**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.5.md#verification-limits)。
+**仅本地签名，未经 Apple 公证。** 本机 Gatekeeper 评估结果为拒绝，macOS 可能阻止打开。[查看未验收项](docs/releases/v1.0.6.md#verification-limits)。
 升级前请退出旧版，备份 App 和工作区。
 
-**[v1.0.6 · 构建 15](docs/releases/v1.0.6.md) · 已冻结，尚未发布**
+**[v1.0.6 · 构建 15](docs/releases/v1.0.6.md)**
 论文库和图谱把确认属于同一项研究的版本放在一起。可从历史记录打开旧版，点引用仍直达对应版本的精读报告。
 更新全主题综述时，单条判断的引用列表为空，不再连带撤回其他引用有效的判断。
 
@@ -63,7 +63,7 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/ResearchRadar-v1.0.5-macos26-arm64.dmg) | v1.0.5，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.5.md)。 |
+| [App](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.6/ResearchRadar-v1.0.6-macos26-arm64.dmg) | v1.0.6，需 Apple Silicon 和 macOS 26，自带 Python。仅本地签名，未经 Apple 公证。请先看[安装说明](docs/macos-app.zh-CN.md)和[校验值](docs/releases/v1.0.6.md)。 |
 | [源码](docs/macos-app.zh-CN.md#从源码构建) | 自行构建，体验上面演示的工作台。 |
 | [CLI](docs/usage.md#setup) | 需要 Git、Python 3.12+ 和 `uv`。CLI 与 App 各自保存设置。 |
 

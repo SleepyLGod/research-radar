@@ -5,15 +5,15 @@
 ResearchRadar App 把搜索论文、阅读全文、核验证据和阅读报告放进 macOS 菜单栏。
 第一次使用先做一件事：**生成一份本地报告。微信、邮件和定时任务稍后再配。**
 
-**[v1.0.5 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.5)**
+**[v1.0.6 正式版](https://github.com/SleepyLGod/research-radar/releases/tag/v1.0.6)**
 适用于 **macOS 26、Apple Silicon（arm64）**。**仅本地签名，未经 Apple 公证。本机 Gatekeeper 评估结果为拒绝。**
-macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.5.md)。
+macOS 可能阻止打开，未验收项详见[发布说明](releases/v1.0.6.md)。
 
 ## 1. 打开 App
 
-1. [下载 v1.0.5 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/ResearchRadar-v1.0.5-macos26-arm64.dmg)。
-   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.5/SHA256SUMS)，
-   [发布说明](releases/v1.0.5.md)也记录了预期校验值。
+1. [下载 v1.0.6 DMG](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.6/ResearchRadar-v1.0.6-macos26-arm64.dmg)。
+   Release 同时提供 [SHA256SUMS](https://github.com/SleepyLGod/research-radar/releases/download/v1.0.6/SHA256SUMS)，
+   [发布说明](releases/v1.0.6.md)也记录了预期校验值。
 2. 打开 DMG，把 `ResearchRadar.app` 复制到选定位置，例如「应用程序」。打开镜像不会自动替换已有 App；
    升级前先退出旧版，备份 App 和工作区。新旧版共用 `ResearchRadar-Dev` 数据目录，不要同时运行多个副本。
    回退时请恢复升级前的备份。部分日报发信中断时，请先核对收件箱再决定是否重发。
@@ -210,7 +210,7 @@ App 无法独立核实代理最终连接的 IP。代理出错时不会自动改�
 日期指报告收录日期，不是论文发表时间或首次搜索时间。读过 v1，不代表只收录链接的 v2 也已读过；
 旧报告没记录版本就不推测。无法读取的报告会单独提示，不把它当作没有历史。
 
-**开发版（尚未发布）：** 同一项研究的不同来源或版本，确认关联后在论文库只显示一行。
+**v1.0.6：** 同一项研究的不同来源或版本，确认关联后在论文库只显示一行。
 归组依据是论文标识、相同的 PDF 内容，或作者明确指向预印本的版本声明。仅仅同名或互相引用不会归组。
 搜索旧标题仍能找到这项研究。默认打开最近一次保存的精读，不一定是最新发表的版本。
 点时钟可打开其他版本。归组不影响日报选篇或失败重试。
@@ -261,7 +261,7 @@ App 无法独立核实代理最终连接的 IP。代理出错时不会自动改�
 分析和依据可分别展开。依据按论文分组，展开单条事实可核对原文引句。
 从原报告返回后可继续在原位置阅读。综合判断未经独立核验，有出处不代表推断一定正确。
 
-**开发版（尚未发布）：** 更新全主题综述时，如果某条判断的引用列表为空，会省略这条判断，
+**v1.0.6：** 更新全主题综述时，如果某条判断的引用列表为空，会省略这条判断，
 保留其他有依据的判断和图谱。如果所有判断都没有引用，或引用指向不存在的事实，
 更新会失败，旧快照仍可回看。定向研究仍要求每条判断都有引用。
 
