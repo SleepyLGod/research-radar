@@ -60,8 +60,8 @@ struct ReportContents: Sendable {
         let claimIndices: [Int]
     }
 
-    struct Comparison: Decodable, Sendable {
-        struct Row: Decodable, Sendable {
+    struct Comparison: Decodable, Sendable, Hashable {
+        struct Row: Decodable, Sendable, Hashable {
             let headers: [String]
             let values: [String]
         }
@@ -71,6 +71,16 @@ struct ReportContents: Sendable {
         let rows: [Row]
         let claimIndices: [Int]
 
+        // Older excerpts folded multiplier columns into the row label. Shorten
+        // only unambiguous labels; never synthesize a metric or a cell.
+        var rowLabels: [String] {
+            let originals = rows.map { $0.headers.joined(separator: " / ") }
+            let labels = originals.map { $0.replacing(/(?: \d+(?:\.\d+)?×)+$/, with: "") }
+            guard zip(originals, labels).allSatisfy({ $0 != $1 && !$1.isEmpty }),
+                  Set(labels).count == rows.count else { return originals }
+            return labels
+        }
+
         func evidence(in paragraph: Citation) -> Citation? {
             guard !claimIndices.isEmpty, claimIndices.allSatisfy(paragraph.claimIndices.contains)
             else { return nil }
@@ -79,7 +89,7 @@ struct ReportContents: Sendable {
     }
 
     struct Attachments: Decodable, Sendable {
-        let tables: [Comparison]?
+        var tables: [Comparison]?
         let tableSources: [String]?
         let figures: [String]?
     }
@@ -113,15 +123,21 @@ struct ReportContents: Sendable {
     let papers: [Paper]
     let sources: [Source]
 
+    struct FigureSupplement: Decodable {
+        let sourceUrl: String
+        let figures: [Figure]
+    }
+
     static func load(report: ReportRecordV1, workspaceRoot: URL, expectedSHA256: String? = nil) throws -> Self {
         let policy = try ReportReaderPolicy(report: report, workspaceRoot: workspaceRoot)
         let data = try policy.articleDraftData()
-        if let expectedSHA256 {
-            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard actual == expectedSHA256 else { throw ReportReaderPolicy.Failure.invalidReport }
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if let expectedSHA256, digest != expectedSHA256 {
+            throw ReportReaderPolicy.Failure.invalidReport
         }
         let partialDaily = !report.isPaper && report.partial == true
-        return try decode(data, topicID: report.topicID, gaps: partialDaily ? dailyGaps(policy) : [:])
+        return try decode(data, topicID: report.topicID, gaps: partialDaily ? dailyGaps(policy) : [:],
+                          figureIndex: try? policy.figureIndexData(draftHash: digest))
     }
 
     // Keep the same public categories as knowledge inputs, never raw review messages.
@@ -140,10 +156,12 @@ struct ReportContents: Sendable {
         }
     }
 
-    static func decode(_ data: Data, topicID: String, gaps: [String: [ReadingLimitationV1]]? = [:]) throws -> Self {
+    static func decode(_ data: Data, topicID: String, gaps: [String: [ReadingLimitationV1]]? = [:],
+                       figureIndex: Data? = nil) throws -> Self {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let draft = try decoder.decode(Draft.self, from: data)
+        let supplements = figureIndex.flatMap { try? decoder.decode([String: FigureSupplement].self, from: $0) }
         guard draft.topicId == topicID else { throw ReportReaderPolicy.Failure.invalidReport }
         let entries = draft.sections.enumerated().filter { $0.element.metadata?.kind == "deep_reads" }
             .flatMap { section, item in
@@ -189,16 +207,27 @@ struct ReportContents: Sendable {
                     return Paragraph(key: key, text: text, blocks: [.init(text: text, citation: nil)])
                 }
                 let attachments = entry.readerAttachments?[field]
+                var shown = Set<Comparison>()
                 let blocks = parts.indices.map { index -> Paragraph.Block in
                     let part = parts[index], indices = refs[index]
                     guard !indices.isEmpty, Set(indices).count == indices.count,
                           indices.allSatisfy({ entry.claims.indices.contains($0) && !entry.claims[$0].evidence.isEmpty })
                     else { return .init(text: part, citation: nil) }
                     number += 1
-                    return .init(text: part, citation: Citation(number: number, claimIndices: indices),
-                                 attachments: attachments?.count == parts.count ? attachments?[index] : nil)
+                    let citation = Citation(number: number, claimIndices: indices)
+                    var exhibits = attachments?.count == parts.count ? attachments?[index] : nil
+                    if let tables = exhibits?.tables {
+                        exhibits?.tables = tables.filter { $0.evidence(in: citation) != nil && shown.insert($0).inserted }
+                    }
+                    return .init(text: part, citation: citation, attachments: exhibits)
                 }
                 return Paragraph(key: key, text: text, blocks: blocks)
+            }
+            // Backfilled originals are illustrations, never new paragraph citations.
+            var figures = entry.figures ?? []
+            if figures.isEmpty, let supplement = supplements?[claimsPath],
+               entry.source?.matches(supplement.sourceUrl) == true {
+                figures = supplement.figures.filter { $0.explanation == nil && $0.localizedCaption == nil }
             }
             return Paper(id: index, claimsPath: claimsPath, title: entry.title,
                 summary: explanation["core_thesis"] ?? nonempty(entry.essence) ?? entry.claims[0].text,
@@ -206,7 +235,7 @@ struct ReportContents: Sendable {
                     details.first { entry.source?.matches($0.key) == true }?.value ?? []
                 } ?? [.partialReport],
                 paragraphs: paragraphs, claims: entry.claims,
-                figures: (entry.figures ?? []).filter(\.isPublicFigure))
+                figures: figures.filter(\.isPublicFigure))
         }
         let sources = draft.sections.filter { $0.metadata?.kind == "new_updated_sources" }
             .flatMap { $0.metadata?.sources ?? [] }.filter { !($0.title ?? "").isEmpty }

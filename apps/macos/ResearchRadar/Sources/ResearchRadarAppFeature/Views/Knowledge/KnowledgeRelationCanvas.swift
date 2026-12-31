@@ -7,6 +7,7 @@ struct KnowledgeRelationCanvas: View {
     let papers: [KnowledgePaperV1]
     let relations: [KnowledgeRelationV1]
     let sections: [KnowledgeClassificationLayout.Section]
+    let workspaceSize: CGSize
     let showGroups: Bool
     @Binding var camera: KnowledgeRelationCamera
     let focus: KnowledgeGraphSelection.Focus?
@@ -34,7 +35,8 @@ struct KnowledgeRelationCanvas: View {
             GeometryReader { geometry in
                 let live = KnowledgeRelationCamera(zoom: camera.zoom,
                     offset: .init(x: camera.offset.x + drag.width, y: camera.offset.y + drag.height))
-                let layout = KnowledgeRelationLayout(papers: papers, size: geometry.size, camera: live)
+                let layout = KnowledgeRelationLayout(papers: papers, size: geometry.size, camera: live,
+                                                     workspaceSize: workspaceSize)
                 ZStack {
                     Color(nsColor: .textBackgroundColor).contentShape(Rectangle())
                         .onTapGesture { inspect(nil) }

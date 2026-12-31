@@ -38,7 +38,7 @@ struct KnowledgeRelationLayout {
     let titleLines: Int
     private let pitch: CGSize
 
-    init(papers: [KnowledgePaperV1], size: CGSize, camera: KnowledgeRelationCamera) {
+    init(papers: [KnowledgePaperV1], size: CGSize, camera: KnowledgeRelationCamera, workspaceSize: CGSize? = nil) {
         let papers = papers.sorted { $0.id < $1.id }
         let center = CGPoint(x: size.width / 2, y: size.height / 2 - 8)
         let rx = max(0, (size.width - 172) / 2), ry = max(0, (size.height - 132) / 2)
@@ -55,7 +55,9 @@ struct KnowledgeRelationLayout {
             }
         }
         let count = CGFloat(max(1, papers.count))
-        let columns = min(count, max(1, (count * size.width / max(1, size.height) / 1.65).squareRoot().rounded()))
+        // Opening an inspector changes the pitch, not which papers share a row.
+        let space = workspaceSize ?? size
+        let columns = min(count, max(1, (count * space.width / max(1, space.height) / 1.65).squareRoot().rounded()))
         let rows = (count / columns).rounded(.up)
         let pitch = CGSize(width: size.width / columns, height: size.height / rows)
         self.pitch = pitch

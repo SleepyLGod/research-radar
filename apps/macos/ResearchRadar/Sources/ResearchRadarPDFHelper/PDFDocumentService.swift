@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import PDFKit
 import ResearchRadarPDFCore
@@ -53,9 +54,31 @@ public struct PDFDocumentService {
     ) throws {
         let (document, page) = try loadPage(input: input, pageIndex: pageIndex)
         defer { withExtendedLifetime(document) {} }
+        guard scale > 0, scale <= 4 else { throw PDFDocumentServiceError.invalidCrop }
+        try render(page, crop: crop, scale: scale).write(to: output, options: .atomic)
+    }
+
+    func preview(_ request: PDFPreview, input: FileHandle) throws -> Data {
+        let limit = 64 * 1024 * 1024
+        guard request.page > 0, let data = try input.read(upToCount: limit + 1),
+              data.count <= limit, data.starts(with: "%PDF-".utf8),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == request.sha256,
+              let document = PDFDocument(data: data),
+              let page = document.page(at: request.page - 1) else {
+            throw PDFDocumentServiceError.unreadableDocument
+        }
+        defer { withExtendedLifetime(document) {} }
+        guard request.box != nil || document.pageCount == 1 else { throw PDFDocumentServiceError.invalidCrop }
+        let bounds = page.bounds(for: .mediaBox)
+        let crop = request.box ?? PDFBoxV1(x: 0, y: 0, width: bounds.width, height: bounds.height)
+        return try render(page, crop: crop, scale: 3200 / max(crop.width, crop.height))
+    }
+
+    private func render(_ page: PDFPage, crop: PDFBoxV1, scale: Double) throws -> Data {
         let pageBounds = page.bounds(for: .mediaBox)
         let pageBox = PDFBoxV1(x: 0, y: 0, width: pageBounds.width, height: pageBounds.height)
-        guard crop.isContained(in: pageBox), scale > 0, scale <= 4 else {
+        guard crop.isContained(in: pageBox), scale.isFinite, scale > 0,
+              max(crop.width, crop.height) * scale <= 8192 else {
             throw PDFDocumentServiceError.invalidCrop
         }
         let width = Int((crop.width * scale).rounded())
@@ -85,7 +108,7 @@ public struct PDFDocumentService {
         else {
             throw PDFDocumentServiceError.renderFailed
         }
-        try png.write(to: output, options: .atomic)
+        return png
     }
 
     private func loadPage(input: URL, pageIndex: Int) throws -> (PDFDocument, PDFPage) {

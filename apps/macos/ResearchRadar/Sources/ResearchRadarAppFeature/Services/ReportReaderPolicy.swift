@@ -131,26 +131,56 @@ struct ReportReaderPolicy: Sendable {
         try read(parts: ["publication_gaps.json"])
     }
 
+    func figureIndexData(draftHash: String) throws -> Data {
+        try read(parts: ["figures", draftHash, "index.json"])
+    }
+
+    func figureOriginData(image: String) throws -> Data {
+        guard image.hasPrefix("figures/"), image.hasSuffix(".png") else { throw Failure.deniedResource }
+        return try read(parts: (image.dropLast(4) + ".crop.json").split(separator: "/").map(String.init))
+    }
+
+    func figurePDF(path: String, source: ReportContents.Source, digest: String) throws -> FileHandle {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard path.lowercased().hasSuffix(".pdf") else { throw Failure.deniedResource }
+        if parts == ["imports", digest + ".pdf"], source.matches("urn:sha256:" + digest) {
+            return try openFile(components: parts, limit: 64 * 1024 * 1024)
+        }
+        guard (parts.first == "artifacts" && parts.count == 2) ||
+              (parts.first == "figures" && parts.dropFirst(2).first == "source")
+        else { throw Failure.deniedResource }
+        return try openFile(components: runComponents + parts, limit: 64 * 1024 * 1024)
+    }
+
     private func read(parts: [String]) throws -> Data {
+        let limit = 32 * 1024 * 1024
+        let handle = try openFile(components: runComponents + parts, limit: limit)
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw Failure.deniedResource }
+        return data
+    }
+
+    private func openFile(components: [String], limit: Int) throws -> FileHandle {
+        guard let name = components.last, components.allSatisfy({
+            !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("\0") && !$0.contains("\\")
+        }) else { throw Failure.deniedResource }
         // Every read starts from the pinned trusted workspace, not a pathname
         // validated earlier. Run roots and their ancestors cannot follow links.
         var directory = dup(workspace.fileDescriptor)
         guard directory >= 0 else { throw Failure.unreadableResource }
         defer { close(directory) }
-        for part in runComponents + parts.dropLast() {
+        for part in components.dropLast() {
             let next = openat(directory, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard next >= 0 else { throw Failure.deniedResource }
             close(directory)
             directory = next
         }
-        let descriptor = openat(directory, parts.last!, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { throw Failure.unreadableResource }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var info = stat()
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-              info.st_size <= 32 * 1024 * 1024 else { throw Failure.deniedResource }
-        let data = try handle.read(upToCount: 32 * 1024 * 1024 + 1) ?? Data()
-        guard data.count <= 32 * 1024 * 1024 else { throw Failure.deniedResource }
-        return data
+              info.st_size <= limit else { throw Failure.deniedResource }
+        return handle
     }
 }

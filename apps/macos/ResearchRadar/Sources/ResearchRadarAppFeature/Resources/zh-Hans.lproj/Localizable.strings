@@ -595,6 +595,7 @@
 "graph.zoom_in" = "放大";
 "graph.zoom_out" = "缩小";
 "graph.fit" = "适合视区";
+"paper.fit" = "适合视区";
 "graph.open_report_evidence" = "在报告中查看证据";
 "action.clear_filters" = "清除筛选";
 "notification.about" = "通知说明";

@@ -26,10 +26,31 @@ struct LedgerRow: Identifiable {
     let reading: PaperOccurrenceV1?
     var id: String { paper.id }
     var source: PaperOccurrenceV1? { reading ?? paper.occurrences.first }
-    var title: String { source?.title ?? paper.title }
+    var title: String { source?.displayTitle ?? paper.title }
+}
+
+extension PaperOccurrenceV1 {
+    var displayTitle: String {
+        title == "[SOURCE_URL]" ? ReportContents.safeURL(sourceURL)?.host ?? title : title
+    }
 }
 
 extension LedgerPaperV1 {
+    // Repeated listings are report links, not additional readings or editions.
+    func history(reportOrder: [UUID: Int]) -> [[PaperOccurrenceV1]] {
+        struct Listing: Hashable {
+            let url: String
+            let version: String?
+        }
+        let ordered = occurrences.sorted {
+            reportOrder[$0.reportID, default: .max] < reportOrder[$1.reportID, default: .max]
+        }
+        let readings = ordered.filter { $0.paperIndex != nil }.map { [$0] }
+        let listings = ordered.filter { $0.paperIndex == nil }
+        var groups = Dictionary(grouping: listings) { Listing(url: $0.sourceURL, version: $0.version) }
+        return readings + listings.compactMap { groups.removeValue(forKey: Listing(url: $0.sourceURL, version: $0.version)) }
+    }
+
     // The same report can contain two editions. Use its reading order, not the graph's order.
     fileprivate func preferredReading(_ reportOrder: [UUID: Int], matching: (PaperOccurrenceV1) -> Bool)
         -> (rank: (Int, Int), item: PaperOccurrenceV1)? {
@@ -144,7 +165,7 @@ struct KnowledgeEvidenceTarget {
     var papers: [LedgerPaperV1] {
         library.filter { paper in
             (filter == .all || (filter == .publicReading ? paper.hasPublicReading : !paper.hasPublicReading))
-            && (query.isEmpty || paper.occurrences.contains { $0.title.localizedCaseInsensitiveContains(query) })
+            && (query.isEmpty || paper.occurrences.contains { $0.displayTitle.localizedCaseInsensitiveContains(query) })
         }
     }
     func deferLoad(for topicID: String?) { deferredTopicID = topicID }

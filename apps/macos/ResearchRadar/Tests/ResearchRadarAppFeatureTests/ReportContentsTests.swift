@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIO
 import ResearchRadarCore
@@ -5,6 +6,109 @@ import Testing
 @testable import ResearchRadarAppFeature
 
 struct ReportContentsTests {
+    @Test func originalPDFIsRestrictedToTheReportOrMatchingImport() throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let policy = try ReportReaderPolicy(report: fixture.report, workspaceRoot: fixture.workspaceRoot)
+        let digest = String(repeating: "a", count: 64)
+        let paper = try ReportContents.decode(paperDraft(link: "urn:sha256:" + digest), topicID: "reader")
+        let source = try #require(paper.papers.first?.source)
+        let imports = fixture.workspaceRoot.appending(path: "imports")
+        let artifacts = fixture.root.appending(path: "artifacts")
+        for directory in [imports, artifacts] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let file = imports.appending(path: digest + ".pdf")
+        try Data("original".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: artifacts.appending(path: "link.pdf"), withDestinationURL: file)
+        try Data("run".utf8).write(to: artifacts.appending(path: "paper.pdf"))
+        func read(_ path: String) throws -> Data? {
+            try policy.figurePDF(path: path, source: source, digest: digest).readToEnd()
+        }
+        #expect(try read("imports/\(digest).pdf") == Data("original".utf8))
+        #expect(try read("artifacts/paper.pdf") == Data("run".utf8))
+        for path in ["imports/wrong.pdf", "artifacts/link.pdf", "artifacts/../paper.pdf", "/paper.pdf", "wechat.html"] {
+            #expect(throws: ReportReaderPolicy.Failure.self) { try read(path) }
+        }
+    }
+
+    @Test func originalFiguresRequireMatchingDraftEntryAndSource() throws {
+        let fixture = try ReaderFixture()
+        defer { task3Trash(fixture.workspaceRoot) }
+        let report = fixture.report
+        let draft = paperDraft()
+        let path = URL(fileURLWithPath: report.articleDraftPath)
+        try draft.write(to: path)
+        let digest = SHA256.hash(data: draft).map { String(format: "%02x", $0) }.joined()
+        let folder = fixture.root.appending(path: "figures/\(digest)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let item: [String: Any] = ["source_url": "https://example.org/paper",
+            "figures": [["relative_path": "figures/\(digest)/diagram.png", "caption": "Figure 1"],
+                        ["relative_path": "figures/01-page-3.png", "caption": "Page"]]]
+        let index = ["/sections/0/metadata/deep_reads/0/claims": item,
+                     "/sections/0/metadata/deep_reads/1/claims": item]
+        try JSONSerialization.data(withJSONObject: index).write(to: folder.appending(path: "index.json"))
+        func counts() throws -> [Int] {
+            try ReportContents.load(report: report, workspaceRoot: fixture.workspaceRoot).papers.map { $0.figures.count }
+        }
+        #expect(try counts() == [1, 0])
+        try (draft + Data(" ".utf8)).write(to: path)
+        #expect(try counts() == [0, 0])
+    }
+
+    @Test func repeatedTablesRequireTheSameColumnsRowsAndEvidence() throws {
+        let table: [String: Any] = ["label": "Table 1", "page": 2, "claim_indices": [0],
+            "columns": ["Score"], "rows": [["headers": ["A 1.00× 2×"], "values": ["0.8"]],
+                                          ["headers": ["B 1.50× 4×"], "values": ["0.9"]]]]
+        var other = table
+        other["columns"] = ["Accuracy"]
+        let key = "experiment_interpretation"
+        let data = paperDraft(overrides: [
+            "claims": ["A", "B"].map { ["text": $0, "evidence": [["quote": "Quote"]]] as [String: Any] },
+            "reader_explanation": [key: "Not cited\n\nFirst\n\nSecond"],
+            "reader_citations": [key: [[1], [0], [0, 1]]],
+            "reader_attachments": [key: [["tables": [table]], ["tables": [table]], ["tables": [table, other]]]]
+        ])
+        let paper = try #require(ReportContents.decode(data, topicID: "reader").papers.first)
+        let blocks = try #require(paper.paragraphs.first { $0.key == "experiments" }?.blocks)
+        #expect(blocks.map { $0.attachments?.tables?.count } == [0, 1, 1])
+        #expect(blocks[1].attachments?.tables?.first?.rowLabels == ["A", "B"])
+        #expect(blocks[2].attachments?.tables?.first?.columns == ["Accuracy"])
+        #expect(blocks[2].citation?.claimIndices == [0, 1])
+        let variants = ReportContents.Comparison(label: "Table", page: 1, columns: ["Score"],
+            rows: ["Size 1×", "Size 2×"].map { .init(headers: [$0], values: ["1"]) }, claimIndices: [0])
+        #expect(variants.rowLabels == ["Size 1×", "Size 2×"])
+    }
+
+    @Test func quotePositionNeedsALiteralIdentifierAndPreservesTheExcerpt() throws {
+        let quote = "Query X10 took 443s\nDetails for X1\n3,000s vs 443s (not 4430 or 443.5)"
+        let data = paperDraft(overrides: ["claims": ["X1 result: 3,000 vs 443 seconds", "X2 result: 443", "443 seconds"].map {
+            ["text": $0, "evidence": [["quote": quote]]] as [String: Any]
+        }])
+        let claims = try #require(ReportContents.decode(data, topicID: "reader").papers.first?.claims)
+        let focus = try #require(claims[0].quoteFocus)
+        let start = try #require(focus.start)
+        #expect(quote[start...].hasPrefix("Details for X1"))
+        #expect(focus.matches.map { String(quote[$0]) } == ["X1", "3,000", "443"])
+        #expect(claims[0].evidence.first?.quote == quote)
+        #expect(claims[1].quoteFocus == nil)
+        #expect(claims[2].quoteFocus == nil)
+    }
+
+    @Test func quotePositionDoesNotJumpToAnotherGroupWithTheSameSuffix() throws {
+        let quote = "RV-Q1 0.89\nCB-Q1 0.91\nAD-Q1 0.89"
+        let data = paperDraft(overrides: ["claims": ["CB-Q1 0.91", "XY-Q1 0.89", "Q1 0.89"].map {
+            ["text": $0, "evidence": [["quote": quote]]] as [String: Any]
+        }])
+        let claims = try #require(ReportContents.decode(data, topicID: "reader").papers.first?.claims)
+        let focus = try #require(claims[0].quoteFocus)
+        let start = try #require(focus.start)
+        #expect(quote[start...].hasPrefix("CB-Q1"))
+        #expect(focus.matches.map { String(quote[$0]) } == ["CB-Q1", "0.91"])
+        #expect(claims[1].quoteFocus == nil)
+        #expect(claims[2].quoteFocus == nil)
+    }
+
     @Test func dailyGapsBelongOnlyToTheCitedPaper() throws {
         let fixture = try ReaderFixture()
         defer { task3Trash(fixture.workspaceRoot) }

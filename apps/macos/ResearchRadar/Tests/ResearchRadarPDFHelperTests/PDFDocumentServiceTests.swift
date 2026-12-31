@@ -1,10 +1,33 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Testing
 @testable import ResearchRadarPDFCore
 @testable import ResearchRadarPDFHelper
 
 @Suite struct PDFDocumentServiceTests {
+    @Test func previewRequiresOriginalBytesAndValidPageCoordinates() throws {
+        let fixture = try PDFFixture()
+        let data = try Data(contentsOf: fixture.pdf)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        func preview(page: Int = 1, x: Int = 0, changed: Bool = false) throws -> Data {
+            let json = """
+            {"sha256":"\(changed ? "stale" : digest)","page":\(page),
+             "box":{"x":\(x),"y":0,"width":300,"height":200}}
+            """
+            let request = try JSONDecoder().decode(PDFPreview.self, from: Data(json.utf8))
+            return try PDFDocumentService().preview(request, input: FileHandle(forReadingFrom: fixture.pdf))
+        }
+        let bitmap = try #require(NSBitmapImageRep(data: preview()))
+        #expect(bitmap.pixelsWide == 3200)
+        let color = try #require(bitmap.colorAt(x: 1600, y: 1066)?.usingColorSpace(.deviceRGB))
+        #expect(color.redComponent > 0.8 && color.greenComponent < 0.2)
+        #expect(throws: PDFDocumentServiceError.self) { try preview(page: 0) }
+        #expect(throws: PDFDocumentServiceError.self) { try preview(page: 2) }
+        #expect(throws: PDFDocumentServiceError.self) { try preview(x: 1) }
+        #expect(throws: PDFDocumentServiceError.self) { try preview(changed: true) }
+    }
+
     @Test func extractsTopLeftWordBoxesAndRendersCrop() throws {
         let fixture = try PDFFixture()
         let service = PDFDocumentService()

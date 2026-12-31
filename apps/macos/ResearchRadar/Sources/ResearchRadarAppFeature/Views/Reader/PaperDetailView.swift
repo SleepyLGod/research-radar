@@ -127,18 +127,7 @@ private struct PaperFigureView: View {
             .buttonStyle(.plain)
             .help(localization.text("paper.expand_figure"))
             .sheet(isPresented: $expanded) {
-                VStack(alignment: .trailing) {
-                    Button { expanded = false } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel(localization.text("action.close"))
-                        .keyboardShortcut(.cancelAction)
-                    ScrollView([.horizontal, .vertical]) {
-                        Image(nsImage: figure.image).resizable().scaledToFit()
-                            .frame(width: max(figure.image.size.width, 1050))
-                            .accessibilityLabel(figure.content.displayCaption)
-                    }
-                    Text(figure.content.displayCaption).font(.radar(13)).lineLimit(3)
-                }
-                .padding().frame(minWidth: 420, idealWidth: 780, minHeight: 300, idealHeight: 480)
+                FigureViewer(figure: figure, localization: localization)
             }
             Text(figure.content.displayCaption).font(.radar(13)).textSelection(.enabled)
             if let explanation = figure.content.explanation, !explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
