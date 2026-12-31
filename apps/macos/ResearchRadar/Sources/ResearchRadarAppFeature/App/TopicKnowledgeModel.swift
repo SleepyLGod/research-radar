@@ -84,10 +84,21 @@ import ResearchRadarCore
         selections[topicID]?.path.removeAll { if case .group = $0 { return true }; return false }
     }
     func reconcilePaperSelection(for topicID: String, works: KnowledgeWorks) {
-        guard let path = selections[topicID]?.path else { return }
-        let resolved = path.map { focus in
-            guard case .paper(let id) = focus else { return focus }
-            return .paper(works.key(id))
+        guard works.hasEditions, let path = selections[topicID]?.path, !path.isEmpty else { return }
+        var resolved: [KnowledgeGraphSelection.Focus] = []
+        for var focus in path {
+            switch focus {
+            case .paper(let id):
+                focus = .paper(works.key(id))
+            case .relation(let id):
+                // Comparisons within one work now live in its paper detail.
+                if let edge = graph(for: topicID)?.relations.first(where: { $0.id == id }),
+                   works.key(edge.source) == works.key(edge.target) {
+                    focus = .paper(works.key(edge.source))
+                }
+            case .group: break
+            }
+            if focus != resolved.last { resolved.append(focus) }
         }
         if resolved != path { selections[topicID]?.path = resolved }
     }
