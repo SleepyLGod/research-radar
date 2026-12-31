@@ -83,6 +83,14 @@ import ResearchRadarCore
         selections[topicID, default: .init()].facetID = id
         selections[topicID]?.path.removeAll { if case .group = $0 { return true }; return false }
     }
+    func reconcilePaperSelection(for topicID: String, works: KnowledgeWorks) {
+        guard let path = selections[topicID]?.path else { return }
+        let resolved = path.map { focus in
+            guard case .paper(let id) = focus else { return focus }
+            return .paper(works.key(id))
+        }
+        if resolved != path { selections[topicID]?.path = resolved }
+    }
     func inspect(_ item: KnowledgeGraphSelection.Focus?, topicID: String, drillDown: Bool = false) {
         var state = graphSelection(for: topicID)
         if !drillDown { state.path = [] }

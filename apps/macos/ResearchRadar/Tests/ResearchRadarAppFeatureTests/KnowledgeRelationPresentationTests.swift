@@ -52,9 +52,23 @@ import Testing
         let sections = KnowledgeClassificationLayout.sections(groups: graph.groups, papers: [a], works: works)
         #expect(sections.count == graph.groups.count && sections.allSatisfy { $0.papers == [a] })
         let ref = try #require(graph.references.first { $0.paperKey == b.id })
-        #expect(ledger.evidenceTarget(reference: ref, graph: graph)?.occurrence == rows[1].occurrences.first)
         let old = KnowledgeWorks(papers: [b], ledger: snapshot, reportOrder: [reports[0]: 0])
         #expect(old.representatives([b]) == [b])
+
+        model.inspect(.paper(b.id), topicID: value.topicID)
+        model.reconcilePaperSelection(for: value.topicID, works: old)
+        #expect(model.graphSelection(for: value.topicID).focus == .paper(b.id))
+        model.reconcilePaperSelection(for: value.topicID, works: works)
+        #expect(model.graphSelection(for: value.topicID).focus == .paper(a.id))
+
+        model.inspect(.paper(b.id), topicID: value.topicID)
+        model.inspect(.group(graph.groups[0].id), topicID: value.topicID, drillDown: true)
+        model.reconcilePaperSelection(for: value.topicID, works: works)
+        #expect(model.graphSelection(for: value.topicID).focus == .group(graph.groups[0].id))
+        model.goBack(topicID: value.topicID)
+        #expect(model.graphSelection(for: value.topicID).focus == .paper(a.id))
+
+        #expect(ledger.evidenceTarget(reference: ref, graph: graph)?.occurrence == rows[1].occurrences.first)
         let edge = graph.relations[0].connecting(b.id, "independent")
         #expect(works.connections([edge]) == [edge.connecting(a.id, "independent")])
     }

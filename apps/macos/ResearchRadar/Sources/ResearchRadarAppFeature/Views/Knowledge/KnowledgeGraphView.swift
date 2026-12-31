@@ -27,6 +27,9 @@ struct KnowledgeGraphView: View {
                 KnowledgeRelationView(topicID: topicID, model: model, graph: graph, works: works, localization: localization,
                     historyPaperIDs: historyPaperIDs, openHistory: openHistory,
                     availableReferences: availableReferences, openEvidence: openEvidence)
+                    .onChange(of: works, initial: true) {
+                        model.reconcilePaperSelection(for: topicID, works: works)
+                    }
                     .id(graph.snapshotID)
             }
         }
