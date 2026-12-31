@@ -50,6 +50,7 @@ public struct TopicPaperLedgerV1: Codable, Equatable, Sendable {
 
 public struct LedgerPaperV1: Codable, Equatable, Sendable, Identifiable {
     public let paperID: String
+    public let groupID: String?
     public let title: String
     public let occurrences: [PaperOccurrenceV1]
     public var id: String { paperID }
@@ -57,10 +58,11 @@ public struct LedgerPaperV1: Codable, Equatable, Sendable, Identifiable {
     public var lastIncluded: String? { occurrences.map(\.reportDate).max() }
     public var hasPublicReading: Bool { occurrences.contains { $0.paperIndex != nil } }
 
-    public init(paperID: String, title: String, occurrences: [PaperOccurrenceV1]) {
+    public init(paperID: String, title: String, occurrences: [PaperOccurrenceV1], groupID: String? = nil) {
+        self.groupID = groupID
         self.paperID = paperID; self.title = title; self.occurrences = occurrences
     }
-    private enum CodingKeys: String, CodingKey { case paperID = "paper_id", title, occurrences }
+    private enum CodingKeys: String, CodingKey { case paperID = "paper_id", groupID = "group_id", title, occurrences }
 }
 
 public struct PaperOccurrenceV1: Codable, Equatable, Sendable, Identifiable {

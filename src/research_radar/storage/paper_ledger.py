@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -13,6 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from research_radar.discovery.dedupe import (
+    arxiv_family,
     arxiv_paper_id,
     arxiv_reference_id,
     canonicalize_url,
@@ -23,8 +25,13 @@ from research_radar.exceptions import OperationCancelled
 from research_radar.ingestion.pdf import pdf_digest, pdf_filename
 from research_radar.models import SourceCandidate, SourceType
 from research_radar.security.redaction import redact_text
+from research_radar.storage.files import read_jsonl
 from research_radar.storage.runs import reading_draft_path
-from research_radar.storage.source_history import source_family_key, source_version
+from research_radar.storage.source_history import (
+    paper_family_key,
+    source_family_key,
+    source_version,
+)
 
 
 @dataclass(frozen=True)
@@ -52,8 +59,9 @@ def build_paper_ledger(
     pdf_digests: set[str] | None = None,
     listed_versions: set[tuple[str, str | None]] | None = None,
     listed_titles: set[str] | None = None,
+    group_sources: bool = True,
 ) -> dict[str, Any]:
-    """Read saved report content only; never resolve secrets or infer paper relations."""
+    """Rebuild from saved reports, with optional library-only mirror grouping."""
     root = workspace.resolve()
     references: dict[str, LedgerReport] = {}
     for report in reports:
@@ -63,6 +71,9 @@ def build_paper_ledger(
         references[report.report_id] = report
     papers: dict[str, dict[str, Any]] = {}
     source_records: list[tuple[LedgerReport, dict[str, Any]]] = []
+    families: dict[str, set[str]] = defaultdict(set)
+    fingerprints: dict[str, set[str]] = defaultdict(set)
+    preprints: dict[str, set[str]] = defaultdict(set)
     unavailable: list[str] = []
     for report in sorted(references.values(), key=lambda r: (r.report_date, r.report_id)):
         if cancelled():
@@ -75,6 +86,9 @@ def build_paper_ledger(
             unavailable.append(report.report_id)
             continue
         reading_index = 0
+        report_sources: list[dict[str, Any]] = []
+        read_urls: set[str] = set()
+        publications: set[str] = set()
         for section in draft["sections"]:
             metadata = section.get("metadata") if isinstance(section, dict) else None
             if not isinstance(metadata, dict):
@@ -107,9 +121,17 @@ def build_paper_ledger(
                         index if public else None,
                         title=entry.get("title"),
                     )
-                    if public and url and pdf_digests is not None:
+                    if url and group_sources:
+                        report_sources.append(entry["source"])
+                        read_urls.add(url)
+                        if public and not arxiv_reference_id(url):
+                            publications.add(url)
+                    if public and url and (pdf_digests is not None or group_sources):
                         if digest := _saved_pdf_digest(report, draft, entry):
-                            pdf_digests.add(digest)
+                            if group_sources:
+                                fingerprints[paper_id_for_url(url)].add(digest)
+                            if pdf_digests is not None:
+                                pdf_digests.add(digest)
                     if public and url and listed_titles is not None:
                         title = entry.get("title") or entry["source"].get("title")
                         if isinstance(title, str) and title.strip():
@@ -120,6 +142,17 @@ def build_paper_ledger(
                     for source in sources:
                         if isinstance(source, dict):
                             source_records.append((report, source))
+                            report_sources.append(source)
+        if group_sources:
+            _collect_identities(
+                report, report_sources, read_urls, families, fingerprints, preprints,
+            )
+            if publications:
+                for packet in _supplement(report.run_dir / "paper_reading_inputs.jsonl"):
+                    url = packet.get("source_url")
+                    if isinstance(url, str) and url in publications:
+                        if target := _declared_preprint(packet.get("chunks")):
+                            preprints[paper_id_for_url(url)].add(target)
     # Legacy seen entries omit source_type; reuse explicit paper identity from any report.
     known_papers = set(papers)
     for _, source in source_records:
@@ -153,6 +186,8 @@ def build_paper_ledger(
             }
         )
     result.sort(key=lambda p: (p["occurrences"][0]["report_date"], p["paper_id"]), reverse=True)
+    if group_sources:
+        _group_mirrors(result, families, fingerprints, preprints)
     return {
         "schema_version": 1,
         "topic_id": topic_id,
@@ -160,6 +195,158 @@ def build_paper_ledger(
         "papers": result,
         "unavailable_reports": sorted(unavailable),
     }
+
+
+def _supplement(path: Path) -> list[dict[str, Any]]:
+    """Missing or unreadable sidecars cannot invalidate a public report."""
+    if path.is_symlink() or not path.is_file():
+        return []
+    try:
+        return [row for row in read_jsonl(path) if isinstance(row, dict)]
+    except (OSError, ValueError):
+        return []
+
+
+_VERSION_CITATION = re.compile(
+    r"(?:^|[.!?]\s+|\b(?:see|in|is|following|on)\s+)(?:(?:an?|the)\s+)?"
+    r"(?:preprint|(?:extended|full) version)\s+"
+    r"(?:\[\s*(\d+)\s*\]\s+of this (?:work|paper|manuscript)\b"
+    r"|of this (?:work|paper|manuscript)\s+\[\s*(\d+)\s*\])",
+    re.IGNORECASE,
+)
+
+
+def _declared_preprint(chunks: object) -> str | None:
+    """Bind an explicit self-version statement to one numbered bibliography entry."""
+    if not isinstance(chunks, list):
+        return None
+    citations: set[str] = set()
+    bibliography = []
+    for chunk in chunks:
+        if not isinstance(chunk, dict) or not isinstance(chunk.get("text"), str):
+            return None
+        if chunk.get("role") == "references":
+            bibliography.append(chunk["text"])
+        else:
+            for match in _VERSION_CITATION.finditer(" ".join(chunk["text"].split())):
+                citations.add(match[1] or match[2])
+    if len(citations) != 1:
+        return None
+    parts = re.split(r"(?m)^[ \t]*\[\s*(\d+)\s*\]", "\n".join(bibliography))
+    entries = [parts[i + 1] for i in range(1, len(parts), 2) if parts[i] in citations]
+    if len(entries) != 1:
+        return None
+    ids = set()
+    for token in entries[0].split():
+        if "arxiv" not in token.lower():
+            continue
+        try:
+            identifier = arxiv_reference_id(token.strip("()[],.;"))
+        except ValueError:
+            return None
+        if identifier:
+            ids.add(arxiv_family(identifier))
+    return f"arxiv:{ids.pop()}" if len(ids) == 1 else None
+
+
+def _collect_identities(
+    report: LedgerReport, sources: list[dict[str, Any]], read_urls: set[str],
+    families: dict[str, set[str]], fingerprints: dict[str, set[str]],
+    preprints: dict[str, set[str]],
+) -> None:
+    """Use only identifiers belonging to the reported URL, not inferred aliases."""
+    missing: dict[str, str | None] = {}
+
+    def record(url: str, direct: str | None, family: str) -> None:
+        if not direct:
+            families[paper_id_for_url(url)].add(family)
+        elif family.startswith("arxiv:") and family != direct:
+            preprints[paper_id_for_url(url)].add(family)
+
+    for source in sources:
+        url = paper_source_reference(source.get("url"))
+        if not url:
+            continue
+        key = paper_id_for_url(url)
+        if digest := local_pdf_digest(url):
+            fingerprints[key].add(digest)
+            continue
+        direct = paper_family_key(_paper_candidate(url))
+        saved = source.get("family_key")
+        if direct:
+            families[key].add(direct)
+        if isinstance(saved, str) and saved.startswith(("arxiv:", "doi:", "openreview:")):
+            record(url, direct, saved)
+        elif "family_key" not in source and not (direct or "").startswith("arxiv:"):
+            missing[url] = direct
+        # A duplicate can be downloaded but skipped before reading. Never credit a read.
+        if url not in read_urls:
+            read_urls.add(url)
+            if digest := _arxiv_digest(report, url):
+                fingerprints[key].add(digest)
+
+    # Older reports omitted the provider ID. The original discovery record is optional.
+    if not missing:
+        return
+    for row in _supplement(report.run_dir / "sources.jsonl"):
+        url = row.get("url")
+        if not isinstance(url, str) or url not in missing:
+            continue
+        try:
+            family = paper_family_key(_paper_candidate(url, row))
+        except ValueError:
+            continue  # Malformed provider URLs are not identity evidence.
+        if family:
+            record(url, missing[url], family)
+
+
+def _group_mirrors(
+    papers: list[dict[str, Any]], families: dict[str, set[str]], fingerprints: dict[str, set[str]],
+    preprints: dict[str, set[str]],
+) -> None:
+    """Annotate library rows only. Reading, retry and evidence IDs stay immutable."""
+    representatives: dict[str, str] = {}
+    groups: dict[str, str] = {}
+    by_digest: dict[str, list[str]] = defaultdict(list)
+    for paper in sorted(papers, key=lambda p: not any(
+        o["paper_index"] is not None for o in p["occurrences"]
+    )):
+        key = paper["paper_id"]
+        if len(families[key]) > 1:
+            continue
+        if families[key]:
+            groups[key] = representatives.setdefault(next(iter(families[key])), key)
+        # An opaque URL serving different files is not a bridge between papers.
+        if families[key] or len(fingerprints[key]) == 1:
+            for digest in fingerprints[key]:
+                by_digest[digest].append(key)
+    for keys in by_digest.values():
+        identified = {groups[k] for k in keys if k in groups}
+        if len(identified) > 1:
+            continue  # A shared file cannot resolve conflicting publication identities.
+        primary = next(iter(identified), keys[0])
+        for key in keys:
+            groups[key] = primary
+    # Resolve declarations after mirrors. Never bridge distinct arXiv families.
+    targets: dict[str, set[str]] = defaultdict(set)
+    for key, links in preprints.items():
+        if len(families[key]) <= 1 and (families[key] or len(fingerprints[key]) <= 1):
+            targets[groups.get(key, key)].update(links)
+    arxiv_rows = {v for k, v in representatives.items() if k.startswith("arxiv:")}
+    for paper in papers:
+        key = paper["paper_id"]
+        primary = groups.get(key, key)
+        links = targets[primary]
+        if primary not in arxiv_rows and len(links) == 1:
+            primary = representatives.get(next(iter(links)), primary)
+        if primary != key:
+            paper["group_id"] = primary
+
+
+def _arxiv_digest(report: LedgerReport, url: str) -> str | None:
+    if identifier := arxiv_reference_id(url):
+        return pdf_digest(report.run_dir / "artifacts" / pdf_filename(identifier))
+    return None
 
 
 def _saved_pdf_digest(
@@ -177,9 +364,7 @@ def _saved_pdf_digest(
     metadata = draft.get("metadata")
     if isinstance(metadata, dict) and metadata.get("draft_type") == "paper":
         return pdf_digest(artifacts / "paper.pdf")
-    if identifier := arxiv_reference_id(url):
-        return pdf_digest(artifacts / pdf_filename(identifier))
-    return None
+    return _arxiv_digest(report, url)
 
 
 def read_paper_versions(ledger: dict[str, Any]) -> frozenset[tuple[str, str | None]]:
@@ -231,20 +416,23 @@ def paper_source_reference(value: object) -> str | None:
     return value
 
 
+def _paper_candidate(url: str, row: dict[str, Any] | None = None) -> SourceCandidate:
+    canonical = row.get("canonical_id") if row else None
+    metadata = row.get("metadata") if row else None
+    return SourceCandidate(
+        url=url, title="", source_type=SourceType.PAPER, source_name="saved_report",
+        canonical_id=canonical if isinstance(canonical, str) else None,
+        metadata=metadata if isinstance(metadata, dict) else {},
+    )
+
+
 def _is_paper(source: dict[str, Any]) -> bool:
     if source.get("source_type") == "paper" or source.get("source_group") == "research_papers":
         return True
     url = paper_source_reference(source.get("url"))
     if url is None:
         return False
-    key = source_family_key(
-        SourceCandidate(
-            url=url,
-            title="",
-            source_name="saved_report",
-            source_type=SourceType.PAPER,
-        )
-    )
+    key = source_family_key(_paper_candidate(url))
     return bool(key and key.startswith(("arxiv:", "doi:")))
 
 
@@ -311,8 +499,7 @@ def paper_identity(url: str) -> tuple[str, str | None]:
     elif openreview_id(url) or parts.path.lower().endswith(".pdf"):
         key = f"url:{canonicalize_url(url)}"
     else:
-        candidate = SourceCandidate(url=url, title="", source_name="saved_report",
-                                    source_type=SourceType.PAPER)
+        candidate = _paper_candidate(url)
         key = source_family_key(candidate)
         version = source_version(candidate)
     if key and key.startswith("url:") and parts.query and "?" not in key:

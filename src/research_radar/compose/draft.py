@@ -20,6 +20,7 @@ from research_radar.evidence.policy import publishable_claims
 from research_radar.exceptions import AnalysisError
 from research_radar.models import ArticleDraft, ArticleSection, Claim, SourceCandidate
 from research_radar.storage.paper_ledger import paper_identity
+from research_radar.storage.source_history import paper_family_key
 
 
 def build_paper_draft(
@@ -576,9 +577,11 @@ def _source_entry(
     role = source.metadata.get("source_role", {})
     gist = source.metadata.get("source_gist", {})
     role_value = str(role.get("role", source.source_type.value))
+    family = paper_family_key(source)
     return {
         "title": source.title,
         "url": source.url,
+        **({"family_key": family} if family else {}),
         "role": role_value,
         "source_type": source.source_type.value,
         "source_group": _source_group(source, role_value),

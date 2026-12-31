@@ -14,6 +14,26 @@ import Testing
         #expect(try CanonicalFixture.object(from: EngineProtocolCodec.encode(result)) == CanonicalFixture.object(from: data))
     }
 
+    @Test func ledgerMirrorsMustPointDirectlyAtAnExistingPaper() throws {
+        var object = try CanonicalFixture.objectDictionary(named: "paper-ledger-result.json")
+        var ledger = try #require(object["paper_ledger"] as? [String: Any])
+        let papers = try #require(ledger["papers"] as? [[String: Any]])
+        let primary = try #require(papers[0]["paper_id"] as? String)
+        var mirror = papers[0]
+        mirror["paper_id"] = String(repeating: "b", count: 64)
+        mirror["group_id"] = primary
+        var entries = try #require(mirror["occurrences"] as? [[String: Any]])
+        entries[0]["occurrence_id"] = String(repeating: "c", count: 64)
+        mirror["occurrences"] = [entries[0]]
+        ledger["papers"] = [mirror, papers[0]]
+        object["paper_ledger"] = ledger
+        let decoded = try EngineProtocolCodec.decodeResult(CanonicalFixture.data(from: object))
+        #expect(decoded.paperLedger?.papers.first?.groupID == primary)
+        ledger["papers"] = [mirror]
+        object["paper_ledger"] = ledger
+        #expect(throws: (any Error).self) { try EngineProtocolCodec.decodeResult(CanonicalFixture.data(from: object)) }
+    }
+
     @Test func paperLedgerRejectsUnsafeLinksUnknownFieldsAndInvalidIndices() throws {
         let fixture = try CanonicalFixture.objectDictionary(named: "paper-ledger-result.json")
         for (key, value): (String, Any) in [("paper_index", true), ("paper_index", -1),
