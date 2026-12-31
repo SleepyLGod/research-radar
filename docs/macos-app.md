@@ -194,7 +194,7 @@ Some settings are locked while work is active or queued; wait or cancel the task
 
 ## 3. Read the Report
 
-The overview separates the latest attempt from the last useful report.
+The overview separates the latest attempt from the latest report with a deep reading.
 Open **Overview > Report history** (**Reports** in v0.6), then select a report.
 Source, full-text read, and verified-claim counts belong to that report, not to a newer failed attempt.
 
@@ -275,9 +275,15 @@ opens its inclusion dates and versions. Source-only papers open that history dir
 the v0.6 ledger. Each occurrence links back to its original report.
 
 Dates mean inclusion in a saved report, not publication or the first search result. A reading of
-v1 does not mark a source-only v2 as read. Missing version information remains unknown. Identity
-uses identifiers in saved source URLs; similar titles alone are not merged. Unavailable reports
-are flagged rather than treated as empty history.
+v1 does not mark a source-only v2 as read. Missing version information remains unknown.
+Unavailable reports are flagged rather than treated as empty history.
+
+**Unreleased:** Library shows one row for confirmed copies or editions of a work.
+It uses paper identifiers, identical PDF content or an explicit author statement
+that links the paper to its preprint. A matching title or an ordinary citation is
+not enough. Searching an older title still finds the work. The row opens the latest
+saved reading, not necessarily the latest publication. Use the clock to open a
+different version. Grouping does not change daily selection or retries.
 
 **Daily selection (v1.0.2):** Two papers with the same title but
 different arXiv IDs or different DOIs can both be selected. A shared title can
@@ -355,6 +361,12 @@ right-click to copy the original title. A single paper's facts appear directly.
 Synthesis and Explore use available versions or source domains to distinguish
 matching names. While a citation loads, you can go back without passing through
 the daily report or its delivery controls.
+
+When a snapshot includes multiple editions of a work, Synthesis shows both
+work and version counts. Explore draws one node for the work. Open **Version
+comparison** in its details to see any saved relations between editions.
+Each citation opens the version it came from, even when another version is
+shown by default. Viewing an old snapshot does not regenerate it.
 
 **Explore (v0.6)** combines the separate Classification and Relations views
 in v0.5.0. Expand the classification tray to show group numbers. Choose a dimension and select a group to
