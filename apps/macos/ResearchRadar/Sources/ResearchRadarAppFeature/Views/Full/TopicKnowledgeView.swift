@@ -5,6 +5,7 @@ struct TopicKnowledgeView: View {
     let store: AppStore
     let model: TopicKnowledgeModel
     let localization: LocalizationStore
+    var works = KnowledgeWorks()
     var openPaper: ((String) -> Void)? = nil
     @State private var confirming = false
     @State private var confirmedScope: OrganizeTopicPayloadV1?
@@ -31,7 +32,8 @@ struct TopicKnowledgeView: View {
                 studyMenu
             }
             if let summary {
-                Text(localization.paperCount(summary.paperCount))
+                let count = model.graph(for: topicID).map { works.representatives($0.papers).count } ?? summary.paperCount
+                Text(localization.workCount(count, versions: summary.paperCount))
                     .foregroundStyle(.secondary).fixedSize()
                 if exploring {
                     Button { showingInfo.toggle() } label: { Image(systemName: "info.circle") }
@@ -46,7 +48,8 @@ struct TopicKnowledgeView: View {
             }
             if study == nil {
                 if let coverage, coverage.needsUpdate {
-                    KnowledgeCoverageControl(coverage: coverage, localization: localization, openPaper: openPaper)
+                    KnowledgeCoverageControl(coverage: coverage, ledger: store.paperLedger.snapshot,
+                                             localization: localization, openPaper: openPaper)
                 }
                 if !progress.isActive {
                     Group {
@@ -127,7 +130,7 @@ struct TopicKnowledgeView: View {
             Text(localization.text("knowledge.title")).font(.radar(14, bold: true))
             HStack(spacing: 12) {
                 count(summary.groupCount, "knowledge.groups")
-                count(summary.relationCount, "knowledge.relations")
+                count(model.graph(for: topicID).map { works.connections($0.relations).count } ?? summary.relationCount, "knowledge.relations")
             }
             Text(TopicKnowledgePresentation.localDate(summary.createdAt)).monospacedDigit().foregroundStyle(.secondary)
             if model.study(for: topicID) == nil, model.coverage(for: topicID)?.status == .current {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct KnowledgePaperDetailView: View {
     let graph: KnowledgeGraphV1
+    let works: KnowledgeWorks
     let selection: KnowledgeGraphSelection
     let papers: [KnowledgePaperV1]
     let relations: [KnowledgeRelationV1]
@@ -70,9 +71,9 @@ struct KnowledgePaperDetailView: View {
     }
 
     private func paperLink(_ paper: KnowledgePaperV1, compact: Bool = false) -> some View {
-        Button { inspect(.paper(paper.id)) } label: {
+        Button { inspect(.paper(works.key(paper.id))) } label: {
             HStack(alignment: .top) {
-                Text(graph.paperLabel(paper, compact: compact, includeVersion: compact))
+                Text(graph.paperLabel(paper, compact: compact, includeVersion: compact, works: compact ? .init() : works))
                     .font(.radar(14, bold: true)).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
@@ -87,7 +88,7 @@ struct KnowledgePaperDetailView: View {
 
     private func names(_ edge: KnowledgeRelationV1, excluding paper: String? = nil) -> String {
         papers.filter { $0.id != paper && ($0.id == edge.source || $0.id == edge.target) }
-            .map { graph.paperLabel($0, compact: true) }.joined(separator: " ↔ ")
+            .map { graph.paperLabel($0, compact: true, works: works) }.joined(separator: " ↔ ")
     }
 
     @ViewBuilder private func links(_ edges: [KnowledgeRelationV1], excluding paper: String? = nil) -> some View {
@@ -127,18 +128,15 @@ struct KnowledgePaperDetailView: View {
 
     @ViewBuilder private func relationDetail(_ edge: KnowledgeRelationV1) -> some View {
         let choices = relations.filter { $0.pair == edge.pair }
-        if choices.count == 1 {
-            Text(kind(edge)).font(.radar(17, bold: true))
-        } else {
+        if choices.count > 1 {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { relationChoices(choices, selectedID: edge.id) }
                 VStack(alignment: .leading, spacing: 2) { relationChoices(choices, selectedID: edge.id) }
             }
         }
-        Text(localization.text("graph.basis.\(edge.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
-        Text(edge.reason).lineSpacing(4).textSelection(.enabled)
+        relationExplanation(edge, showKind: choices.count == 1)
         let refs = graph.referencesByPaper(for: edge.refIDs)
-        ForEach(papers) { paper in
+        ForEach(graph.papers) { paper in
             if let sources = refs[paper.id] {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
@@ -150,24 +148,36 @@ struct KnowledgePaperDetailView: View {
         }
     }
 
+    @ViewBuilder private func relationExplanation(_ edge: KnowledgeRelationV1, showKind: Bool) -> some View {
+        if showKind { Text(kind(edge)).font(.radar(17, bold: true)) }
+        Text(localization.text("graph.basis.\(edge.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
+        Text(edge.reason).lineSpacing(4).textSelection(.enabled)
+    }
+
     @ViewBuilder private func groupDetail(_ group: KnowledgeGroupV1) -> some View {
         Text(group.label).font(.radar(17, bold: true))
-        let ids = Set(group.members.map(\.paperKey))
+        let ids = Set(group.members.map { works.key($0.paperKey) })
         let edges = relations.filter { ids.contains($0.source) && ids.contains($0.target) }
         Text(localization.text("graph.within_group")).font(.radar(12)).foregroundStyle(.secondary)
         if edges.isEmpty { Text(localization.text("graph.no_relations")).foregroundStyle(.secondary) }
         links(edges)
-        ForEach(group.members, id: \.paperKey) { member in
-            if let paper = papers.first(where: { $0.id == member.paperKey }) {
-                Divider()
-                paperLink(paper)
+        ForEach(papers.filter { ids.contains($0.id) }) { paper in
+            Divider()
+            paperLink(paper)
+            ForEach(group.members.filter { works.key($0.paperKey) == paper.id }, id: \.paperKey) { member in
+                if works.versions(of: paper.id, in: graph).count > 1,
+                   let source = graph.papers.first(where: { $0.id == member.paperKey }) {
+                    Text(graph.paperLabel(source, compact: true, includeVersion: true)).font(.radar(12)).foregroundStyle(.secondary)
+                }
                 groupReason(member, key: member.paperKey)
             }
         }
     }
 
     @ViewBuilder private func paperDetail(_ paper: KnowledgePaperV1) -> some View {
-        Text(graph.paperLabel(paper, includeVersion: true)).font(.radar(17, bold: true)).textSelection(.enabled)
+        let versions = works.versions(of: paper.id, in: graph)
+        Text(graph.paperLabel(paper, includeVersion: versions.count == 1, works: works))
+            .font(.radar(17, bold: true)).textSelection(.enabled)
         HStack {
             Spacer()
             Button { openHistory(paper) } label: {
@@ -176,6 +186,30 @@ struct KnowledgePaperDetailView: View {
                 .help(localization.text(historyPaperIDs.contains(paper.paperID) ? "graph.history" : "graph.history_unavailable"))
         }.font(.radar(12)).controlSize(.small)
         links(relations.filter { $0.source == paper.id || $0.target == paper.id }, excluding: paper.id)
+        let comparisons = graph.relations.filter { works.key($0.source) == paper.id && works.key($0.target) == paper.id }
+        if !comparisons.isEmpty {
+            DisclosureGroup(localization.text("graph.versions"), isExpanded: $position["versions"]) {
+                ForEach(comparisons) { edge in
+                    relationExplanation(edge, showKind: true)
+                    let refs = graph.referencesByPaper(for: edge.refIDs)
+                    ForEach(graph.papers) { source in
+                        if let items = refs[source.id] {
+                            evidence(items, key: edge.id + source.id, label: graph.paperLabel(source, compact: true, includeVersion: true))
+                        }
+                    }
+                }
+            }
+        }
+        ForEach(versions) { version in
+            if versions.count > 1 {
+                Divider()
+                Text(graph.paperLabel(version, includeVersion: true)).font(.radar(14, bold: true))
+            }
+            versionFacts(version)
+        }
+    }
+
+    @ViewBuilder private func versionFacts(_ paper: KnowledgePaperV1) -> some View {
         ForEach(graph.groups) { group in
             if let member = group.members.first(where: { $0.paperKey == paper.id }) {
                 Divider()
@@ -184,27 +218,27 @@ struct KnowledgePaperDetailView: View {
                         .font(.radar(12)).foregroundStyle(.secondary)
                 }
                 Text(group.label).font(.radar(14, bold: true))
-                groupReason(member, key: group.id)
+                groupReason(member, key: group.id + paper.id)
             }
         }
         if !paper.keywords.isEmpty {
             Divider()
-            DisclosureGroup(localization.text("graph.keywords") + " · \(paper.keywords.count)", isExpanded: $position["keywords"]) {
+            DisclosureGroup(localization.text("graph.keywords") + " · \(paper.keywords.count)", isExpanded: $position["keywords:" + paper.id]) {
                 ForEach(Array(paper.keywords.enumerated()), id: \.offset) { index, keyword in
-                    evidence(graph.references(for: keyword.refIDs), key: "keyword:\(index)", label: keyword.label).padding(.top, 6)
+                    evidence(graph.references(for: keyword.refIDs), key: "keyword:\(paper.id):\(index)", label: keyword.label).padding(.top, 6)
                 }
             }
         }
         if !paper.features.isEmpty {
             Divider()
-            DisclosureGroup(localization.text("graph.features") + " · \(paper.features.count)", isExpanded: $position["features"]) {
+            DisclosureGroup(localization.text("graph.features") + " · \(paper.features.count)", isExpanded: $position["features:" + paper.id]) {
                 ForEach(Array(paper.features.enumerated()), id: \.offset) { index, feature in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(feature.name).font(.radar(14, bold: true))
                         Text(localization.text("graph.basis.\(feature.basis.rawValue)")).font(.radar(12)).foregroundStyle(.secondary)
                         Text(feature.value ?? feature.missingReason ?? "").lineSpacing(4).textSelection(.enabled)
                         if !feature.refIDs.isEmpty {
-                            evidence(graph.references(for: feature.refIDs), key: "feature:\(index)")
+                            evidence(graph.references(for: feature.refIDs), key: "feature:\(paper.id):\(index)")
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
                 }

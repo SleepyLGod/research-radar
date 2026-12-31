@@ -28,7 +28,7 @@
 "confirm.run_again_detail" = "This starts another research run for today and may incur model costs. The report won’t be delivered automatically.";
 "today.codex_setup" = "Codex unavailable";
 "today.setup" = "Setup required";
-"today.last_successful_report" = "Last successful report";
+"today.last_successful_report" = "Latest deep-reading report";
 "action.retry_research" = "Retry Research";
 "error.model_transport_failed" = "The model request failed or returned an unusable response. Check provider settings and Diagnostics before retrying research.";
 "error.model_response_interrupted" = "The model response was interrupted and could not be retried this time. You can run research again later.";
@@ -487,7 +487,7 @@
 "ledger.filter.sourceOnly" = "Source only";
 "ledger.reading" = "Deep read";
 "ledger.source_only" = "Source only";
-"ledger.version_unknown" = "Version not recorded";
+"graph.work_counts" = "Works: %ld · Relations: %ld";
 "ledger.report" = "View report";
 "ledger.evidence" = "View evidence";
 "ledger.empty" = "No matching papers";
@@ -638,3 +638,6 @@
 "paper.other_version" = "Another version is available:";
 "error.paper_url_invalid" = "Use an arXiv link, OpenReview link with just its paper ID, or a public .pdf link without credentials or extra parameters.";
 "error.paper_pdf_unavailable" = "Could not obtain readable PDF full text. Check that the PDF is publicly accessible and contains text.";
+"knowledge.one_work" = "%ld work · %ld versions";
+"knowledge.works" = "%ld works · %ld versions";
+"graph.versions" = "Version comparison";

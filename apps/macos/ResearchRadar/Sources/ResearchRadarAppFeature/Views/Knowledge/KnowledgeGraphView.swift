@@ -5,6 +5,7 @@ struct KnowledgeGraphView: View {
     let topicID: String
     let model: TopicKnowledgeModel
     let localization: LocalizationStore
+    var works = KnowledgeWorks()
     let historyPaperIDs: Set<String>
     let openHistory: (KnowledgePaperV1) -> Void
     var availableReferences: Set<String> = []
@@ -15,7 +16,7 @@ struct KnowledgeGraphView: View {
     var body: some View {
         if let graph {
             if selection.mode == .synthesis {
-                KnowledgeSynthesisView(graph: graph, summary: model.current(for: topicID),
+                KnowledgeSynthesisView(graph: graph, works: works, summary: model.current(for: topicID),
                     isStudy: model.study(for: topicID) != nil, localization: localization,
                     availableReferences: availableReferences, openEvidence: openEvidence,
                     position: selection.synthesisPosition) {
@@ -23,7 +24,7 @@ struct KnowledgeGraphView: View {
                     }
                     .id(graph.snapshotID)
             } else {
-                KnowledgeRelationView(topicID: topicID, model: model, graph: graph, localization: localization,
+                KnowledgeRelationView(topicID: topicID, model: model, graph: graph, works: works, localization: localization,
                     historyPaperIDs: historyPaperIDs, openHistory: openHistory,
                     availableReferences: availableReferences, openEvidence: openEvidence)
                     .id(graph.snapshotID)

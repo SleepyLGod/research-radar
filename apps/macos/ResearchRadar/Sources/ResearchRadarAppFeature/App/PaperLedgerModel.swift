@@ -2,13 +2,83 @@ import Foundation
 import Observation
 import ResearchRadarCore
 
+/// Only the displayed name is ambiguous. Selection and navigation still use IDs.
+func paperLabelText(_ base: String, version: String?, matchingVersions: [String?],
+                    includeVersion: Bool = true, sourceURL: @autoclosure () -> String?) -> String {
+    let ambiguous = matchingVersions.filter { $0 == version }.count > 1
+    let host = ambiguous ? ReportContents.safeURL(sourceURL())?.host : nil
+    return [base, includeVersion || matchingVersions.count > 1 ? version : nil, host]
+        .compactMap { $0 }.joined(separator: " · ")
+}
+
+extension KnowledgeCoverageV1.Paper {
+    func label(_ base: String, among papers: [Self], ledger: TopicPaperLedgerV1?) -> String {
+        let versions = papers.filter { $0.title == title }.map(\.version)
+        return paperLabelText(base, version: version, matchingVersions: versions,
+            sourceURL: ledger?.papers.first { $0.id == paperID }?.occurrences.first {
+                $0.paperIndex != nil && $0.version == version && reportIDs.contains($0.reportID)
+            }?.sourceURL)
+    }
+}
+
+struct LedgerRow: Identifiable {
+    let paper: LedgerPaperV1
+    let reading: PaperOccurrenceV1?
+    var id: String { paper.id }
+    var source: PaperOccurrenceV1? { reading ?? paper.occurrences.first }
+    var title: String { source?.title ?? paper.title }
+}
+
 extension LedgerPaperV1 {
-    // Use the report list order, including creation time for same-day reruns.
+    // The same report can contain two editions. Use its reading order, not the graph's order.
+    fileprivate func preferredReading(_ reportOrder: [UUID: Int], matching: (PaperOccurrenceV1) -> Bool)
+        -> (rank: (Int, Int), item: PaperOccurrenceV1)? {
+        occurrences.compactMap { item -> ((Int, Int), PaperOccurrenceV1)? in
+            guard let index = item.paperIndex, matching(item), let order = reportOrder[item.reportID] else { return nil }
+            return ((order, index), item)
+        }.min { $0.0 < $1.0 }
+    }
+
     func latestReading(reportOrder: [UUID: Int]) -> PaperOccurrenceV1? {
-        occurrences.compactMap { item -> (Int, PaperOccurrenceV1)? in
-            guard item.paperIndex != nil, let order = reportOrder[item.reportID] else { return nil }
-            return (order, item)
-        }.min { $0.0 < $1.0 }?.1
+        preferredReading(reportOrder) { _ in true }?.item
+    }
+}
+
+/// A work changes where we draw a node, never where we open a citation.
+struct KnowledgeWorks {
+    private var main: [String: String] = [:]
+    var hasEditions: Bool { !main.isEmpty }
+
+    init(papers: [KnowledgePaperV1] = [], ledger: TopicPaperLedgerV1? = nil, reportOrder: [UUID: Int] = [:]) {
+        let rows = Dictionary(uniqueKeysWithValues: (ledger?.papers ?? []).map { ($0.id, $0) })
+        let groups = Dictionary(grouping: papers) { rows[$0.paperID]?.groupID ?? $0.paperID }
+        for versions in groups.values where versions.count > 1 {
+            // A focused study or old snapshot may not contain today's preferred edition.
+            let preferred = versions.compactMap { paper -> ((Int, Int), KnowledgePaperV1)? in
+                let reading = rows[paper.paperID]?.preferredReading(reportOrder) { $0.version == paper.version }
+                return reading.map { ($0.rank, paper) }
+            }.min { $0.0 < $1.0 }?.1 ?? versions[0]
+            for paper in versions { main[paper.id] = preferred.id }
+        }
+    }
+
+    func key(_ id: String) -> String { main[id] ?? id }
+
+    func representatives(_ papers: [KnowledgePaperV1]) -> [KnowledgePaperV1] {
+        papers.filter { key($0.id) == $0.id }
+    }
+
+    func versions(of id: String, in graph: KnowledgeGraphV1) -> [KnowledgePaperV1] {
+        graph.papers.filter { key($0.id) == key(id) }
+    }
+
+    func connections(_ edges: [KnowledgeRelationV1]) -> [KnowledgeRelationV1] {
+        guard hasEditions else { return edges }
+        return edges.compactMap { edge in
+            let source = key(edge.source), target = key(edge.target)
+            guard source != target else { return nil }
+            return edge.connecting(source, target)
+        }
     }
 }
 
@@ -50,12 +120,29 @@ struct KnowledgeEvidenceTarget {
     }
     var query: String { topicID.flatMap { topics[$0]?.query } ?? "" }
     var filter: Filter { topicID.flatMap { topics[$0]?.filter } ?? .all }
+    // Group before filtering. Evidence and manual paper lookup still use the original snapshot.
+    private var library: [LedgerPaperV1] {
+        guard let papers = snapshot?.papers else { return [] }
+        var groups = Dictionary(grouping: papers) { $0.groupID ?? $0.id }
+        return papers.compactMap { paper in
+            let id = paper.groupID ?? paper.id
+            guard let members = groups.removeValue(forKey: id) else { return nil }
+            guard members.count > 1 else { return paper }
+            let history = members.flatMap(\.occurrences).sorted { $0.reportDate > $1.reportDate }
+            return LedgerPaperV1(paperID: id, title: history.first { $0.paperIndex != nil }?.title ?? paper.title,
+                                 occurrences: history)
+        }
+    }
     var selectedPaper: LedgerPaperV1? {
         guard let topicID, let id = topics[topicID]?.selectedID else { return nil }
-        return snapshot?.papers.first { $0.id == id }
+        let primary = snapshot?.papers.first { $0.id == id }?.groupID ?? id
+        return library.first { $0.id == primary }
+    }
+    func paperID(for occurrence: PaperOccurrenceV1) -> String? {
+        snapshot?.papers.first { $0.occurrences.contains(occurrence) }?.id
     }
     var papers: [LedgerPaperV1] {
-        (snapshot?.papers ?? []).filter { paper in
+        library.filter { paper in
             (filter == .all || (filter == .publicReading ? paper.hasPublicReading : !paper.hasPublicReading))
             && (query.isEmpty || paper.occurrences.contains { $0.title.localizedCaseInsensitiveContains(query) })
         }

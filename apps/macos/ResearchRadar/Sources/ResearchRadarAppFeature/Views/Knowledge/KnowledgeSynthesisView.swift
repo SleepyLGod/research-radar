@@ -45,6 +45,7 @@ struct KnowledgeDisclosureButton: View {
 /// Read the snapshot independently of graph filters and relation endpoints.
 struct KnowledgeSynthesisView: View {
     let graph: KnowledgeGraphV1
+    let works: KnowledgeWorks
     let summary: KnowledgeSummaryV1?
     let isStudy: Bool
     let localization: LocalizationStore
@@ -99,9 +100,15 @@ struct KnowledgeSynthesisView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let summary { Text(summary.model).foregroundStyle(.secondary) }
                     Text(localization.text("graph.synthesis_scope"))
-                    ForEach(graph.papers) { paper in
+                    ForEach(works.representatives(graph.papers)) { paper in
+                        let versions = works.versions(of: paper.id, in: graph)
                         StudyMaterialLabel(title: graph.paperLabel(paper, includeVersion: true),
                             limitations: paper.limitations, localization: localization)
+                        ForEach(versions.filter { $0.id != paper.id }) { other in
+                            StudyMaterialLabel(title: graph.paperLabel(other, includeVersion: true),
+                                limitations: other.limitations, localization: localization)
+                                .padding(.leading, 18)
+                        }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
             } label: {
@@ -194,7 +201,8 @@ struct KnowledgeSynthesisView: View {
                 KnowledgeDisclosureButton(title: localization.text(label), expanded: $position[key])
             }
             if !sources.isEmpty {
-                KnowledgeDisclosureButton(title: "\(localization.text("paper.evidence")) · \(localization.paperCount(sources.count))",
+                let count = localization.workCount(Set(sources.keys.map(works.key)).count, versions: sources.count)
+                KnowledgeDisclosureButton(title: "\(localization.text("paper.evidence")) · \(count)",
                                           expanded: $position[evidenceKey])
             }
         }.font(.radar(13))

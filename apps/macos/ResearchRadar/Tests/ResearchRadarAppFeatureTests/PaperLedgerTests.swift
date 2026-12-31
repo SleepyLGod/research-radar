@@ -136,6 +136,28 @@ import Testing
         #expect(store.jobs.isEmpty && restarted.jobs.isEmpty)
         await store.shutdown(); await restarted.shutdown()
     }
+    @Test func mirrorsShareOneLibraryRowButKeepTheirOriginalReportTargets() async throws {
+        let model = PaperLedgerModel()
+        let fixture = ledgerFixture(topic: "memory", report: UUID())
+        let read = fixture.papers[0], source = fixture.papers[1]
+        let mirror = LedgerPaperV1(paperID: source.id, title: source.title,
+                                   occurrences: source.occurrences, groupID: read.id)
+        let ledger = TopicPaperLedgerV1(topicID: "memory", reportIDs: fixture.reportIDs, papers: [mirror, read])
+        await model.load(topicID: "memory", reports: []) { _, _ in ledger }
+        #expect(model.papers.map(\.id) == [read.id])
+        model.setQuery(source.title)
+        model.setFilter(.publicReading)
+        let row = try #require(model.papers.first)
+        #expect(row.latestReading(reportOrder: [fixture.reportIDs[0]: 0]) == read.occurrences.first)
+        model.setFilter(.sourceOnly)
+        #expect(model.papers.isEmpty)
+        model.select(mirror.id)
+        #expect(model.selectedPaper?.occurrences.count == 2)
+        #expect(model.paperID(for: mirror.occurrences[0]) == mirror.id)
+        #expect(model.paperID(for: read.occurrences[0]) == read.id)
+        #expect(model.snapshot == ledger)
+    }
+
     @Test func filtersAndSelectionsAreTopicScopedAndCacheUsesReportReferences() async throws {
         let model = PaperLedgerModel()
         let report = UUID()
@@ -223,6 +245,34 @@ import Testing
         #expect(model.papers.count == 2 && !model.loading)
     }
 
+    @Test func materialLabelsUseOnlyTheMatchingReadingAndNeverGuessByTitle() {
+        let report = UUID(), other = UUID()
+        func paper(_ id: String, version: String? = nil) -> KnowledgeCoverageV1.Paper {
+            .init(paperKey: id, paperID: id, version: version, title: "Same title",
+                  status: .included, reportIDs: [report])
+        }
+        func source(_ host: String, _ id: UUID, version: String? = nil, index: Int? = 0) -> PaperOccurrenceV1 {
+            .init(occurrenceID: host, reportID: id, reportDate: "2026-12-28", version: version,
+                  sourceURL: "https://\(host)/paper", title: "Same title", paperIndex: index)
+        }
+        let a = paper("a"), b = paper("b")
+        let ledger = TopicPaperLedgerV1(topicID: "topic", reportIDs: [report, other], papers: [
+            .init(paperID: b.paperID, title: b.title, occurrences: [source("journal.org", report)]),
+            .init(paperID: a.paperID, title: a.title, occurrences: [
+                source("other.org", other), source("listed.org", report, index: nil),
+                source("revision.org", report, version: "v2"), source("preprint.org", report)
+            ])
+        ])
+        #expect(a.label(a.title, among: [a, b], ledger: ledger) == "Same title · preprint.org")
+        #expect(b.label("Updated", among: [a, b], ledger: ledger) == "Updated · journal.org")
+        #expect(a.label(a.title, among: [a], ledger: ledger) == a.title)
+        #expect(a.label(a.title, among: [a, b], ledger: nil) == a.title)
+        let v2 = paper("a", version: "v2")
+        #expect(v2.label(v2.title, among: [v2, b], ledger: ledger) == "Same title · v2")
+        #expect(paperLabelText("Reading", version: nil, matchingVersions: [nil, nil],
+                               sourceURL: "file:///private/material.pdf") == "Reading")
+    }
+
     @Test func libraryOpensTheLatestReadingNotANewerSourceOnlyVersion() async {
         let older = ledgerFixture(topic: "memory", report: UUID()).papers[0].occurrences[0]
         let rerun = ledgerFixture(topic: "memory", report: UUID()).papers[0].occurrences[0]
@@ -232,6 +282,9 @@ import Testing
         let order = [source.reportID: 0, rerun.reportID: 1, older.reportID: 2]
         #expect(paper.latestReading(reportOrder: order)?.reportID == rerun.reportID)
         #expect(paper.latestReading(reportOrder: [source.reportID: 0]) == nil)
+        let row = LedgerRow(paper: paper, reading: paper.latestReading(reportOrder: order))
+        #expect(row.title == rerun.title && row.source == rerun)
+        #expect(LedgerRow(paper: paper, reading: nil).source == source)
 
         let model = PaperLedgerModel()
         await model.load(topicID: "memory", reports: []) { topic, _ in

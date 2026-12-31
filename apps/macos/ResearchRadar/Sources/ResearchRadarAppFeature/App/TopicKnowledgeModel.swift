@@ -116,10 +116,12 @@ import ResearchRadarCore
             selections[topicID, default: .init()].relationKinds.remove(kind)
         }
     }
-    func visibleRelations(for topicID: String) -> [KnowledgeRelationV1] {
-        let ids = Set(visibleGraphPapers(for: topicID).map(\.id))
+    func visibleRelations(for topicID: String, works: KnowledgeWorks = .init()) -> [KnowledgeRelationV1] {
+        let ids = Set(visibleGraphPapers(for: topicID, works: works).map(\.id))
         let kinds = graphSelection(for: topicID).relationKinds
-        return graph(for: topicID)?.relations.filter { kinds.contains($0.kind) && ids.contains($0.source) && ids.contains($0.target) } ?? []
+        return works.connections(graph(for: topicID)?.relations ?? []).filter {
+            kinds.contains($0.kind) && ids.contains($0.source) && ids.contains($0.target)
+        }
     }
     func clearGraphFilters(topicID: String) {
         setGraphQuery("", topicID: topicID)
@@ -140,16 +142,19 @@ import ResearchRadarCore
         let selection = graphSelection(for: topicID)
         return graph(for: topicID)?.groups.filter { $0.facetID == selection.facetID } ?? []
     }
-    func visibleGraphPapers(for topicID: String) -> [KnowledgePaperV1] {
+    func visibleGraphPapers(for topicID: String, works: KnowledgeWorks = .init()) -> [KnowledgePaperV1] {
         let selection = graphSelection(for: topicID)
         let papers = graph(for: topicID)?.papers ?? []
-        guard !selection.query.isEmpty || !selection.keywords.isEmpty else { return papers }
-        return papers.filter { paper in
+        let nodes = works.representatives(papers)
+        guard !selection.query.isEmpty || !selection.keywords.isEmpty else { return nodes }
+        let matches = papers.filter { paper in
             let terms = Set(paper.keywords.map(\.label)), selected = selection.keywords
             let matchesKeywords = selected.isEmpty || (selection.matchAll ? selected.isSubset(of: terms) : !selected.isDisjoint(with: terms))
             let text = ([paper.title] + paper.keywords.map(\.label) + paper.features.compactMap(\.value)).joined(separator: "\n")
             return matchesKeywords && (selection.query.isEmpty || text.localizedCaseInsensitiveContains(selection.query))
         }
+        let keys = Set(matches.map { works.key($0.id) })
+        return nodes.filter { keys.contains($0.id) }
     }
 
     private func reconcileSelection(topicID: String, previous: TopicKnowledgeV1?, reopening: Bool) {

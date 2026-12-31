@@ -28,7 +28,7 @@
 "confirm.run_again_detail" = "将重新开展今天的研究，可能产生模型费用。报告不会自动投递。";
 "today.codex_setup" = "Codex 暂不可用";
 "today.setup" = "需要配置";
-"today.last_successful_report" = "最近一次成功报告";
+"today.last_successful_report" = "最近一期精读";
 "action.retry_research" = "重试研究";
 "error.model_transport_failed" = "模型请求失败，或返回了无法使用的响应。请先检查服务配置和诊断信息，再重试研究。";
 "error.model_response_interrupted" = "模型响应中断，本次未能重试。可以稍后重新运行。";
@@ -487,7 +487,10 @@
 "ledger.filter.sourceOnly" = "仅收录";
 "ledger.reading" = "精读";
 "ledger.source_only" = "仅收录";
-"ledger.version_unknown" = "未记录版本";
+"graph.work_counts" = "%ld 项研究 · %ld 条关系";
+"knowledge.one_work" = "%ld 项研究 · %ld 个版本";
+"knowledge.works" = "%ld 项研究 · %ld 个版本";
+"graph.versions" = "版本对照";
 "ledger.report" = "查看报告";
 "ledger.evidence" = "查看证据";
 "ledger.empty" = "暂无符合条件的论文";

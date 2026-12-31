@@ -5,6 +5,7 @@ struct KnowledgeRelationView: View {
     let topicID: String
     let model: TopicKnowledgeModel
     let graph: KnowledgeGraphV1
+    let works: KnowledgeWorks
     let localization: LocalizationStore
     let historyPaperIDs: Set<String>
     let openHistory: (KnowledgePaperV1) -> Void
@@ -17,9 +18,9 @@ struct KnowledgeRelationView: View {
     @GestureState private var dragHeight: CGFloat = 0
 
     var body: some View {
-        let papers = model.visibleGraphPapers(for: topicID)
-        let relations = model.visibleRelations(for: topicID)
-        let sections = KnowledgeClassificationLayout.sections(groups: model.visibleGraphGroups(for: topicID), papers: papers)
+        let papers = model.visibleGraphPapers(for: topicID, works: works)
+        let relations = model.visibleRelations(for: topicID, works: works)
+        let sections = KnowledgeClassificationLayout.sections(groups: model.visibleGraphGroups(for: topicID), papers: papers, works: works)
         if papers.isEmpty {
             WorkspaceEmptyState(title: localization.text("graph.no_match"), symbol: "line.3.horizontal.decrease",
                 clearTitle: localization.text("action.clear_filters"), clearFilters: {
@@ -29,7 +30,7 @@ struct KnowledgeRelationView: View {
             GeometryReader { geometry in
                 let narrow = geometry.size.width < 840
                 let detailBelow = narrow && selection.focus != nil
-                let detail = KnowledgePaperDetailView(graph: graph, selection: selection, papers: papers,
+                let detail = KnowledgePaperDetailView(graph: graph, works: works, selection: selection, papers: papers,
                     relations: relations, localization: localization, historyPaperIDs: historyPaperIDs,
                     openHistory: openHistory, availableReferences: availableReferences, openEvidence: openEvidence,
                     inspect: { model.inspect($0, topicID: topicID, drillDown: true) },
@@ -39,7 +40,7 @@ struct KnowledgeRelationView: View {
                     }.id(selection.focus)
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        KnowledgeRelationCanvas(graph: graph, papers: papers, relations: relations, sections: sections,
+                        KnowledgeRelationCanvas(graph: graph, works: works, papers: papers, relations: relations, sections: sections,
                             showGroups: selection.groupsExpanded && !detailBelow,
                             camera: Binding(get: { selection.relationCamera },
                                 set: { model.setRelationCamera($0, topicID: topicID) }),

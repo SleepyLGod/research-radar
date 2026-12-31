@@ -86,6 +86,11 @@ public final class LocalizationStore {
         "\(count) \(text(count == 1 ? "knowledge.paper" : "knowledge.papers"))"
     }
 
+    func workCount(_ count: Int, versions: Int) -> String {
+        guard count < versions else { return paperCount(count) }
+        return String(format: text(count == 1 ? "knowledge.one_work" : "knowledge.works"), count, versions)
+    }
+
     public func refresh() {
         let resolved = AppLanguageResolver.resolve(
             preference: preference,

@@ -63,6 +63,9 @@ public struct KnowledgeRelationV1: Codable, Equatable, Sendable, Identifiable {
     public let basis: Basis
     public let reason: String
     public let refIDs: [String]
+    public func connecting(_ source: String, _ target: String) -> Self {
+        Self(id: id, source: source, target: target, kind: kind, basis: basis, reason: reason, refIDs: refIDs)
+    }
     private enum CodingKeys: String, CodingKey { case id, source, target, kind, basis, reason, refIDs = "ref_ids" }
 }
 
